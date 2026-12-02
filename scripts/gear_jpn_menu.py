@@ -16,7 +16,7 @@ NEW_RX_END = 0xC64000
 PAGE = 0x4000
 
 
-def linked_callbacks(llvm_bin, linker_script=None):
+def linked_callbacks(llvm_bin, linker_script=None, locale_sources=()):
     def tool(name):
         exe = shutil.which(name, path=str(llvm_bin) if llvm_bin else None)
         if not exe:
@@ -31,19 +31,24 @@ def linked_callbacks(llvm_bin, linker_script=None):
         out = obj.with_suffix(".bin")
         subprocess.run([tool("clang"), "--target=aarch64-linux-android29", "-c",
                         SCRIPTS / "gear_jpn_menu.S", "-o", obj], check=True)
-        for source, dest in (("gear_jpn_touch.c", touch), ("gear_jpn_aids.c", aids)):
-            subprocess.run([tool("clang"), "--target=aarch64-linux-android29", "-c", "-Oz",
+        objects = [obj, touch, aids]
+        for source, dest in ((SCRIPTS / "gear_jpn_touch.c", touch), (SCRIPTS / "gear_jpn_aids.c", aids),
+                             *((source, Path(temp) / f"locale{i}.o") for i, source in enumerate(locale_sources))):
+            flags = [] if source.suffix == ".S" else ["-Oz",
                             "-ffreestanding", "-fno-stack-protector", "-fno-pic", "-fno-unwind-tables",
-                            "-fno-asynchronous-unwind-tables", "-mno-outline-atomics",
-                            SCRIPTS / source, "-o", dest], check=True)
+                            "-fno-asynchronous-unwind-tables", "-mno-outline-atomics"]
+            subprocess.run([tool("clang"), "--target=aarch64-linux-android29", "-c", *flags,
+                            source, "-o", dest], check=True)
+            if source in locale_sources:
+                objects.append(dest)
         linker = SCRIPTS / "gear_jpn_menu.ld"
         if linker_script is not None:
             linker = obj.with_suffix(".ld")
             linker.write_text(linker_script, encoding="ascii")
         subprocess.run([tool("ld.lld"), "-T", linker, "-e",
-                        "register_menu_hook", obj, touch, aids, "-o", elf], check=True)
+                        "register_menu_hook", *objects, "-o", elf], check=True)
         subprocess.run([tool("llvm-objcopy"), "-O", "binary", "--only-section=.text", "--only-section=.qol",
-                        elf, out], check=True)
+                        *(["--only-section=.locale"] if locale_sources else []), elf, out], check=True)
         symbols = {}
         for line in subprocess.check_output([tool("llvm-nm"), "--defined-only", elf], text=True).splitlines():
             fields = line.split()

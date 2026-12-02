@@ -11,12 +11,13 @@ import zlib
 
 from gear_dex_brand import brand_smali
 from gear_official_host import patch_official_host
+from gear_public_locale import OFL_SHA256, sha256
 from patch_local_gear_apk import BUILDER_ASSET, builder_library_id, patch_builder_zip, patch_dump_prepare
 
 OFFICIAL_APK_SHA256 = "cec830b501f53359a3661d5646a88d7910373144d5af7d82dd9f4d130aa0b772"
-PACKAGE = "com.mh4g.gear"
+PACKAGE = "com.mh4g.gearui"
 BASE_PACKAGE = "com.mh4u.native"
-VERSION_CODE = 33
+VERSION_CODE = 34
 ELF = "lib/arm64-v8a/libmain.so"
 
 OLD_TITLES = "1220 2301 9102 1a02 9002 1203 4d02 0103 1a02 8f02 1214 4d02 0104"
@@ -93,11 +94,15 @@ def main():
     parser.add_argument("--apktool", required=True, type=Path)
     parser.add_argument("--java", default="java")
     parser.add_argument("--llvm-bin", type=Path)
+    parser.add_argument("--font", required=True, type=Path, help="pinned upstream Noto Sans SC variable font")
+    parser.add_argument("--font-license", required=True, type=Path, help="OFL.txt for the upstream font")
     args = parser.parse_args()
     if hashlib.sha256(args.official_apk.read_bytes()).hexdigest() != OFFICIAL_APK_SHA256:
         parser.error("expected the official khorne-hub v1.0.2 Android APK")
+    if sha256(args.font_license) != OFL_SHA256:
+        parser.error("expected the accompanying Noto Sans SC OFL notice")
     with zipfile.ZipFile(args.official_apk) as original:
-        replacements = {ELF: patch_official_host(original.read(ELF), args.llvm_bin)}
+        replacements = {ELF: patch_official_host(original.read(ELF), args.llvm_bin, args.font)}
         replacements.update(rebuild_app(original, args.apktool, args.java))
         builder = patch_builder_zip(original.read(BUILDER_ASSET))
         replacements.update({BUILDER_ASSET: builder, "assets/code_library_id.txt": builder_library_id(builder)})
@@ -107,6 +112,7 @@ def main():
                     continue
                 contents = replacements.get(entry.filename)
                 output.writestr(entry, contents if contents is not None else original.read(entry))
+            output.writestr("assets/licenses/MH4G-Menu-Font-OFL.txt", args.font_license.read_bytes())
 
 
 if __name__ == "__main__":

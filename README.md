@@ -6,7 +6,7 @@
 
 ## 安装与手机构建
 
-1. 打开 [最新发行](https://github.com/LeoFYF/mh4g-gear/releases/latest)，下载 Assets 里的 MH4G Gear APK 并安装。公开版使用独立包名和签名，可与此前的私库版并存。已有兼容游戏库时可选回原游戏目录，存档可从旧版导出后导入。首次使用请继续下面两步。
+1. 打开 [最新发行](https://github.com/LeoFYF/mh4g-gear/releases/latest)，下载 Assets 里的 MH4G Gear APK 并安装。从 v34 起，公开仓库和私库提供同一个安装包。v32 保持安装时可覆盖升级并保留原设置及存档。v33 试行公开包的数据仍在原应用，可从 v33 导出存档后导入。已有兼容游戏库时可选回原游戏目录。首次使用请继续下面两步。
 2. 首次使用时，将自己的日版 MH4G 本体（已解密 CCI）和对应的 1.2 汉化更新（已解密 CIA）放在同一个文件夹。在启动器选择 **选择文件夹 → 使用此文件夹 → 在本机构建**。
 3. 构建完成会写出 `libmh4g_code_native.so` 和 `libmh4g_code_native.id`。两者放在同一目录。看到 **游戏库已就绪** 后点 **开始游戏**。
 
@@ -67,10 +67,12 @@ python scripts/build_mh4g_library.py --mh4g-update "MH4G-JPN-1.2-zh.cia" --mh4g-
 
 公开 APK 从 khorne-hub 的 [MH4U Android v1.0.2 官方发行](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 构建。固定输入是 `MH4U-1.0.2.apk`，SHA-256 为 `cec830b501f53359a3661d5646a88d7910373144d5af7d82dd9f4d130aa0b772`。此仓库保留了该版本的上游源码、许可证以及本项目的补丁和构建脚本。
 
-需要 Python 3.10+、Java、Apktool 2.11.1、含 Clang 与 LLD 的 LLVM、Android SDK Build Tools 和自己的签名密钥。
+需要 Python 3.10+、Java、Apktool 2.11.1、含 Clang 与 LLD 的 LLVM、Android SDK Build Tools、fonttools 和自己的签名密钥。
+
+菜单字体使用 [Noto Sans SC](https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc) 的 OFL 子集。构建时提供该版本的 NotoSansSC[wght].ttf 和 OFL.txt。仓库的签名证书历史用于验证升级。
 
 ```sh
-python scripts/patch_official_gear_apk.py "MH4U-1.0.2.apk" "mh4g-unsigned.apk" --apktool "apktool_2.11.1.jar" --llvm-bin "path/to/llvm/bin"
+python scripts/patch_official_gear_apk.py "MH4U-1.0.2.apk" "mh4g-unsigned.apk" --apktool "apktool_2.11.1.jar" --llvm-bin "path/to/llvm/bin" --font "NotoSansSC[wght].ttf" --font-license OFL.txt
 zipalign -P 16 -f 4 mh4g-unsigned.apk mh4g-aligned.apk
 apksigner sign --ks your-signing-key.jks --out mh4g-signed.apk mh4g-aligned.apk
 apksigner verify --verbose mh4g-signed.apk

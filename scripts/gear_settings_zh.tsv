@@ -1,0 +1,502 @@
+SETTINGS	设置
+Settings	设置
+Mods & Cheats	模组与金手指
+Control profiles	控制布局
+Keyboard and mouse	键盘与鼠标
+Picture and sound	画面与声音
+Colour	色彩
+Brick	极简模式
+Screen and HUD	屏幕与 HUD
+Advanced	高级设置
+Monster health	怪物血量
+Play with emulators	与模拟器联机
+How to play online	联机说明
+DLC and event quests	DLC 和活动任务
+Texture packs	高清材质包
+Pack texture size	材质包纹理大小
+Full	完整
+Half	减半
+This menu	菜单设置
+Game code	游戏代码
+Reset this section	重置此分类
+Reset this page	重置此页面
+Reset this section?	重置此分类？
+Reset this page?	重置此页面？
+%d of %d on	已启用 %d / %d
+%d on	已启用 %d 项
+No mods	无模组
+No cheats	无金手指
+Sound	声音
+Help	帮助
+Sections	分类
+Join a room	加入房间
+Hunters in the room	房间内的猎人
+Room open	房间已开启
+Graphics & Audio	图形与音频
+Display	屏幕
+Controls	操作
+Gameplay	游戏玩法
+Menu Options	菜单选项
+Save	保存
+Saved	已保存
+Saved - restart pending	已保存，重启后生效
+* Restart required	* 需重启
+Could not save the settings.	无法保存设置。
+On	开启
+Off	关闭
+Auto	自动
+Always	始终
+Never	从不
+Back	返回
+Cancel	取消
+Reset	重置
+Reset this tab	重置此页
+Reset this tab?	重置此页？
+Unsaved changes	有未保存的改动
+Save them before closing?	关闭前保存改动？
+Save and close	保存并关闭
+Discard and close	放弃并关闭
+Restart	重启
+Restart the game?	重启游戏？
+Save and restart	保存并重启
+Low-end mode	低性能模式
+Frame rate	帧率
+Frame rate limit	帧率上限
+Toaster	省电模式
+Anti-aliasing	抗锯齿
+Shadows	阴影
+Frame generation	帧生成
+Reverb	混响
+Sound in screen recordings	录屏声音
+The picture	画面
+Field of view	视野范围
+Pause in the background	切到后台时暂停
+Exit game	退出游戏
+Exit game?	退出游戏？
+Save and exit	保存并退出
+Exit without saving	直接退出
+Checking for conflicts...	正在检查冲突……
+No conflicts found	未发现冲突
+Which mod is used?	使用哪个模组？
+Use %s	使用 %s
+Mod conflicts	模组冲突
+Apply suggested order	应用建议顺序
+Rescan mods	重新扫描模组
+3D resolution	3D 分辨率
+3DS (1x)	3DS 原始分辨率（1 倍）
+Adreno fix	Adreno 兼容模式
+Widescreen	宽屏
+Match the screen	适配手机屏幕
+HUD at the screen's edges	HUD 贴近屏幕边缘
+Single-screen mode	单屏模式
+Off (no widescreen)	关闭（原始比例）
+Screen filters	画面滤镜
+Bloom	泛光
+Motion blur	动态模糊
+Depth of field	景深
+Radial blur	径向模糊
+Heat haze	热浪效果
+Dither pattern	抖动纹理
+Steady frame rate	稳定帧率
+Audio and readout	音频与显示
+Volume	音量
+FPS counter	帧率计数器
+Show the touch screen	显示下屏
+Layout	布局
+In a corner	角落浮窗
+Stacked	上下排列
+Side by side	左右排列
+On the second screen	在第二屏幕显示
+Corner	浮窗位置
+Bottom right	右下
+Bottom left	左下
+Top right	右上
+Top left	左上
+Size	大小
+Opacity	不透明度
+Touch controls	触屏操作
+Controls and HUD	操作与 HUD
+A device	设备
+Show the touch controls	显示触屏按键
+Camera speed	视角转动速度
+Attack buttons	攻击按键
+Pill	胶囊样式
+Two buttons	双按键
+Corner band	边角按键区
+Buttons on the screen	屏幕按键
+Customize controls and HUD	自定义操作与 HUD
+Vibrate on touch	触控振动
+Controller	手柄
+Face buttons	正面按键
+Position	位置
+Label	标签
+Right stick	右摇杆
+Camera	视角
+C-stick	C 摇杆
+Stick camera speed	摇杆视角速度
+Invert the camera across	反转水平视角
+Invert the camera up and down	反转垂直视角
+Right stick click	按下右摇杆
+Town actions	集会所操作
+Town actions button	集会所操作按钮
+Weapon tree	武器派生图
+Chat button	聊天按钮
+Weapon tree button	武器派生按钮
+Left stick click	按下左摇杆
+Guild Cards	公会名片
+Gestures	动作
+Friends	好友
+Hunters for Hire	聘用猎人
+Choose	选择
+Tap	点按
+Close	关闭
+Thank you	致谢
+Show the thanks	查看致谢
+TOWN	据点
+Menu pad	菜单方向键
+Y (menus)	Y 键（菜单）
+Item bar: previous	上一个道具
+Item bar: next	下一个道具
+Sprint lock	锁定奔跑
+Item bar arrows	道具栏方向键
+Stick or D-pad: move	摇杆或方向键移动
+Lock-on	锁定
+Stick dead zone	摇杆死区
+Keyboard	键盘
+Map a controller	映射手柄按键
+No controller connected	未连接手柄
+Mapped	已映射
+In use	使用中
+Mapped, in use	已映射，使用中
+Forget the map of %s	清除 %s 的映射
+Before the buttons	开始映射前
+Continue	继续
+Skip	跳过
+Previous	上一步
+That's all of them	映射完成
+A (right button: confirm, special attack)	A（右键，确认或特殊攻击）
+B (bottom button: cancel, dodge)	B（下键，取消或回避）
+X (top button: attack)	X（上键，攻击）
+Y (left button: use item, sheathe)	Y（左键，使用道具或收刀）
+L (camera)	L（视角）
+R (guard, run)	R（防御或奔跑）
+START (the game's menu)	START（游戏菜单）
+Lock-on button	锁定按钮
+Aim with the gyro	陀螺仪瞄准
+Gyro sensitivity	陀螺仪灵敏度
+Combined buttons	组合按键
+Button %d	按键 %d
+Empty	空
+D-pad up	方向键上
+D-pad down	方向键下
+D-pad left	方向键左
+D-pad right	方向键右
+Left stick up	左摇杆上
+Left stick down	左摇杆下
+Left stick left	左摇杆左
+Left stick right	左摇杆右
+Right stick up	右摇杆上
+Right stick down	右摇杆下
+Right stick left	右摇杆左
+Right stick right	右摇杆右
+Controller button	手柄按键
+None	无
+Hunting	狩猎
+Bows and bowguns	弓与弩
+Menus and the rest	菜单与其他
+Attacks (A / X)	攻击（A / X）
+Evade (B)	回避（B）
+Guard / dash (R)	防御或奔跑（R）
+Sheathe (Y)	收刀（Y）
+Kick (ZR)	踢击（ZR）
+Target (ZL)	锁定目标（ZL）
+Camera (L)	视角（L）
+Movement stick	移动摇杆
+Run with the stick	推摇杆奔跑
+Keep guarding while sliding	滑动时保持防御
+Run  R	奔跑  R
+Run	奔跑
+SELECT in hunts	狩猎中显示 SELECT
+D-pad in hunts	狩猎中显示方向键
+L and R in menus	菜单中显示 L 与 R
+Keybinds	键位绑定
+Mouse sensitivity	鼠标灵敏度
+Move forward	向前
+Move back	向后
+Move left	向左
+Move right	向右
+Walk	行走
+Camera up	视角向上
+Camera down	视角向下
+Camera left	视角向左
+Camera right	视角向右
+Item left	上一个道具
+Item right	下一个道具
+Buttons	按键
+Set key	设置按键
+Add a key	添加按键
+Reset keybinds	重置键位
+in use:	当前使用：
+That key can't be used.	无法使用该按键。
+Press a key or mouse button for %s	为 %s 按下键盘键或鼠标键
+D-pad in menus	菜单方向键
+Layout for bows and bowguns	弓弩布局
+Fire / shoot	射击
+Reload / melee	装填或近战
+Aim	瞄准
+Crouching fire / coating	蹲射或装瓶
+Ammo arrows	弹药方向键
+Game menu (START)	游戏菜单（START）
+Touch screen button	下屏按钮
+Kick button	踢击按钮
+Target camera button	目标视角按钮
+Skip button	跳过按钮
+After a quest	任务结束后
+End the wait (held)	长按结束等待
+Hold for	长按时长
+Send all rewards to the box	全部奖励送入箱子
+Send all to the box	全部送入箱子
+DLC in every save	所有存档使用 DLC
+Multiplayer	联机
+Status	状态
+Room	房间
+Nickname	昵称
+Choose one	请选择
+Room address	房间地址
+No address	未填写地址
+Password	密码
+No password	无密码
+Stop joining	取消加入
+Leave the room	离开房间
+Join the room	加入房间
+Host a room on this phone	在此手机创建房间
+Port (UDP)	端口（UDP）
+Hunters	猎人
+Close the room	关闭房间
+Host a room	创建房间
+Hunters in the room: %d / %d	房间内的猎人：%d / %d
+You	你
+nothing yet	暂无
+Kick	踢出
+Ban	封禁
+Chat	聊天
+Say something	输入消息
+You are not in a room.	当前未加入房间。
+Nothing has been said yet.	暂无消息。
+Room messages over the game	在游戏上显示房间消息
+Public rooms	公开房间
+Join a hub	加入集会所
+Create a hub	创建集会所
+Online, %d ms, %d hub(s)	在线，延迟 %d ms，%d 个集会所
+Lobby	大厅
+No lobby	无大厅
+Default	默认
+Custom...	自定义……
+Custom: %s	自定义：%s
+Off: no list of public rooms	关闭：隐藏公开房间列表
+Playing online	联机游玩
+Show its rooms	查看房间
+Rooms on this Wi-Fi	本地 Wi-Fi 房间
+Search this Wi-Fi	搜索本地 Wi-Fi
+Searching...	正在搜索……
+None found	未找到
+This phone	此手机
+Asking...	正在查询……
+%d room(s)	%d 个房间
+No answer	无响应
+This room has a password.	此房间需要密码。
+Choose a nickname first.	请先设置昵称。
+Type the room's address first.	请先输入房间地址。
+Waiting for the game...	正在等待游戏……
+Connecting...	正在连接……
+Hosting, in the room	已加入，正在主持房间
+In the room	已加入房间
+In the room, moderator	已加入，拥有管理权限
+Room open on UDP %d	房间已开启，UDP 端口 %d
+Not in a room	未加入房间
+%s joined the room.	%s 加入了房间。
+%s left the room.	%s 离开了房间。
+%s was kicked from the room.	%s 被移出了房间。
+%s was banned from the room.	%s 被房间封禁。
+You joined the room.	你已加入房间。
+You joined %s.	你已加入 %s。
+You left the room.	你已离开房间。
+Shift	切换
+Letters	字母
+Symbols	符号
+Space	空格
+Delete	删除
+Clear	清空
+Paste	粘贴
+Phone keyboard	手机键盘
+Accept	接受
+Type	输入
+Cursor	光标
+GPU driver	GPU 驱动
+Driver	驱动
+System	系统
+Running now	当前运行
+Starting...	正在启动……
+Import a driver	导入驱动
+Remove a driver	移除驱动
+Remove	移除
+Remove this driver?	移除此驱动？
+Restart the game	重启游戏
+Removed: %s.	已移除：%s。
+Mods	模组
+Cheats	金手指
+Add a mod	添加模组
+Add a mod (folder)	从文件夹添加模组
+Mods, in load order	模组加载顺序
+Code	代码
+Turn on	启用
+Turn off	停用
+Move up	上移
+Move down	下移
+Code library	游戏库
+Checking...	正在检查……
+Can't tell	无法判断
+Matches the mods	与模组匹配
+Doesn't match	不匹配
+Remove this mod?	移除此模组？
+Remove this cheat?	移除此金手指？
+Open	打开
+Add cheats	添加金手指
+Remove a cheat	移除金手指
+Make a code mod	制作代码模组
+Comforts	便利功能
+Hold A to gather	长按 A 连续采集
+Move to skip the flex	移动跳过喝药动作
+B cancels sharpening	B 键取消磨刀
+No time limit on rewards	取消奖励选择倒计时
+Language	菜单语言
+Phone's	随手机（默认简体中文）
+Menu colours	菜单配色
+Hunter	猎人
+Gold	金色
+Blue	蓝色
+Menu size	菜单大小
+Your game	你的游戏
+Import save	导入存档
+Export save	导出存档
+Game folder	游戏文件夹
+Save folder	存档文件夹
+Check for updates	检查更新
+Pause in this menu	在此菜单暂停
+Share log	分享日志
+Licenses	许可证
+Credits & Licenses	致谢与许可证
+Official download:	原版官方下载：
+The single-screen mod is by jM5557.	单屏模组由 jM5557 制作。
+Build the game code	构建游戏库
+Only the links khorne-hub gives are official.	khorne-hub 提供的链接是原版官方链接。
+Show the credits	查看原版致谢
+Also by khorne-hub: MHGU for Android,	khorne-hub 的另一个项目：MHGU Android 版，
+Version	版本
+by	作者
+Free and open source (GPL-3.0)	免费开源（GPL-3.0）
+Based on MH4UltimateDC by CompaLarios18	基于 CompaLarios18 的 MH4UltimateDC
+The app	应用
+Back to the game	返回游戏
+Move	移动
+Confirm	确认
+Tabs	标签页
+Defaults	恢复默认
+Touch screen	下屏
+Attack  A / X	攻击  A / X
+Evade  B	回避  B
+Guard / dash  R	防御或奔跑  R
+Kick  ZR	踢击  ZR
+Target  ZL	锁定目标  ZL
+Camera  L	视角  L
+Menu  START	菜单  START
+Sheathe  Y	收刀  Y
+D-pad	方向键
+Next ammo	下一种弹药
+Previous ammo	上一种弹药
+Movement	移动
+Confirm and back	确认和返回
+Clock	任务时间
+Health and stamina	体力与耐力
+Sharpness	斩味
+Name plates	角色名牌
+Area map	区域地图
+Target camera	锁定视角
+Item bar	道具栏
+HUD size	HUD 大小
+Map button	地图按钮
+Touch area	触摸区域
+Map: show / hide	显示或隐藏地图
+Floating stick	浮动摇杆
+Camera on the right half only	仅右半屏转动视角
+Export	导出
+Import	导入
+Exported: %s	已导出：%s
+Imported into profile %d	已导入到布局 %d
+That .zip is not a control profile of this game.	此 ZIP 不是本游戏的控制布局。
+That file is not a .zip, or it is damaged.	文件不是 ZIP 或已损坏。
+Press a controller button	按下手柄按键
+Profile %d is empty	布局 %d 为空
+Emulator style	模拟器样式
+Ours	适配版样式
+Editing	编辑中
+Load	载入
+Save here	保存到此
+New: ours	新建：适配版样式
+New: emulator style	新建：模拟器样式
+Hold: On	长按：开启
+Hold: Off	长按：关闭
+Picture	图片
+Picture for: %s	%s 的图片
+Add pictures	添加图片
+No picture	无图片
+Long press hides the controls	长按隐藏触屏按键
+Slide between buttons: both pressed	在按键间滑动会同时按下两键
+Camera smoothing	视角平滑
+Pictures (.png, .bmp)	图片（.png、.bmp）
+(hidden)	（已隐藏）
+Monster health bars	怪物血条
+Monster health bar	怪物血条
+Quick items	快捷道具
+Hide	隐藏
+Show	显示
+Combined button	组合键
+Profile %d	布局 %d
+Control profile	控制布局
+Use	使用
+Save the current layout here	保存当前布局到此
+Tap again to replace it	再次点按替换
+Tap again to start it over	再次点按重置
+Edit	编辑
+Tap again to empty it	再次点按清空
+Emptied	已清空
+Button images	按键图片
+Verify game files	验证游戏文件
+All good	验证通过
+1 problem	1 个问题
+%d problems	%d 个问题
+Cancelled	已取消
+Listing the files...	正在列出文件……
+Reading the files: %s of %s GB (%d %%)	正在读取文件：%s / %s GB（%d %%）
+ · about %d min left	 · 预计剩余 %d 分钟
+ · less than 2 min left	 · 剩余不足 2 分钟
+Check cancelled	验证已取消
+All good: your game files are right	游戏文件验证通过
+1 problem found	发现 1 个问题
+%d problems found	发现 %d 个问题
+What to do	处理方法
+Check again	重新验证
+Upscale filter	放大滤镜
+Damage numbers	伤害数字
+Gather all with one press	一键采集全部
+Gathering	采集
+Hunting aids	狩猎辅助
+Stereo 3D	立体 3D
+Stereoscopic 3D	立体 3D
+Sharp pixels	锐利像素
+Smooth	平滑
+Nearest	最近邻
+Stop and return	停止并返回
+Chat & Multiplayer	聊天与联机
+English	English
+Español	Español

@@ -6,10 +6,13 @@ the local Gear build. Offsets are validated against the pinned official ELF.
 import hashlib
 import re
 import struct
+import tempfile
+from pathlib import Path
 
 from gear_jpn_layout_table import INSTRUCTIONS
 from gear_jpn_menu import SCRIPTS, linked_callbacks
 from gear_native_brand import _code, _immediate, patch_runtime_messages
+from gear_public_locale import locale_sources
 
 OFFICIAL_HOST_SHA256 = "34535a88ddb0da92727577b500a80103896ec8b752594ae0e087e5d7d2195849"
 PAGE = 0x4000
@@ -81,16 +84,28 @@ def runtime_address(name: str, address: int) -> int:
     raise ValueError(f"unmapped official callback symbol {name} = {address:#x}")
 
 
-def official_linker_script() -> str:
+def official_linker_script(with_locale=False) -> str:
     base = (SCRIPTS / "gear_jpn_menu.ld").read_text(encoding="ascii")
 
     def relocate(match):
         name, address = match.groups()
         return f"{name} = {runtime_address(name, int(address, 16)):#x};"
 
-    return (re.sub(r"(?m)^(\w+) = (0x[0-9a-f]+);", relocate, base)
+    relocated = (re.sub(r"(?m)^(\w+) = (0x[0-9a-f]+);", relocate, base)
             .replace(". = 0xc623c0;", f". = {CODE:#x};")
             .replace(". = 0xc63600;", f". = {CODE+0x1240:#x};"))
+    if not with_locale:
+        return relocated
+    symbols = """menu_language = 0xc9d994;
+    menu_tr_continue = 0x5ab8c0;
+    menu_touch_text_continue = 0x54b2f8;
+    imgui_alloc = 0x6b7b28;
+    imgui_font_file = 0x6e7c88;
+    imgui_font_memory = 0x6e7e58;
+    """
+    return symbols + relocated.replace(
+        "    /DISCARD/", f"    . = {CODE+0x2000:#x};\n"
+        "    .locale : { *locale*.o(.text .rodata .rodata.*) }\n    /DISCARD/")
 
 
 def branch(pc: int, destination: int, link: bool = False) -> int:
@@ -151,19 +166,20 @@ def _append_executable_segment(data: bytearray, payload: bytes) -> None:
     offset = (len(data)+PAGE-1) & -PAGE
     table_size = (count+1)*entsize
     headers[0][2:7] = [offset, SEGMENT, SEGMENT, table_size, table_size]
-    if table_size > CODE-SEGMENT or CODE-SEGMENT+len(payload) > PAGE:
-        raise ValueError("official callback segment exceeds its page")
-    headers.append([1, 5, offset, SEGMENT, SEGMENT, PAGE, PAGE, PAGE])
+    if table_size > CODE-SEGMENT:
+        raise ValueError("official callback headers overlap code")
+    length = (CODE-SEGMENT+len(payload)+PAGE-1) & -PAGE
+    headers.append([1, 5, offset, SEGMENT, SEGMENT, length, length, PAGE])
     struct.pack_into("<Q", data, 32, offset)
     struct.pack_into("<H", data, 56, count+1)
-    data.extend(bytes(offset-len(data) + PAGE))
+    data.extend(bytes(offset-len(data) + length))
     for i, header in enumerate(headers):
         struct.pack_into("<II6Q", data, offset+i*entsize, *header)
     start = offset+CODE-SEGMENT
     data[start:start+len(payload)] = payload
 
 
-def patch_official_host(original: bytes, llvm_bin=None) -> bytes:
+def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes:
     if hashlib.sha256(original).hexdigest() != OFFICIAL_HOST_SHA256:
         raise ValueError("unexpected official 1.0.2 libmain.so")
     data = bytearray(original)
@@ -176,7 +192,9 @@ def patch_official_host(original: bytes, llvm_bin=None) -> bytes:
     _code(data, 0x64C804, "1a891173", "1a8912d3")
     _immediate(data, 0x567438, 0x7534, 0x6734)
 
-    code, symbols = linked_callbacks(llvm_bin, official_linker_script())
+    with tempfile.TemporaryDirectory() as temp:
+        sources = locale_sources(Path(temp), menu_font) if menu_font else ()
+        code, symbols = linked_callbacks(llvm_bin, official_linker_script(bool(sources)), sources)
     if symbols["register_menu_hook"] != CODE:
         raise ValueError("unexpected official callback load address")
     payload = bytearray(code)
@@ -187,5 +205,16 @@ def patch_official_host(original: bytes, llvm_bin=None) -> bytes:
     payload[start:start+len(layout)] = layout
     for pc, expected, dst, link in HOOKS:
         _patch_branch(data, pc, expected, symbols[dst], link)
+    if menu_font:
+        for pc, expected, name, link in (
+            (0x5AB8BC, 0xD10143FF, "mh4g_settings_tr", False),
+            (0x54B2F4, 0xA9BD7BFD, "mh4g_touch_text", False),
+            (0x52DB6C, 0x9406E847, "mh4g_menu_font", True),
+            (0x52DBA4, 0x9406E839, "mh4g_menu_font", True),
+        ):
+            _patch_branch(data, pc, expected, symbols[name], link)
+        # The embedded font can be used even if the device has no stock sans path.
+        _patch_branch(data, 0x52DB2C, 0x3600017A, 0x52DB58)
+        _code(data, 0x52DB54, "3700011a", "d503201f")
     _append_executable_segment(data, payload)
     return bytes(data)

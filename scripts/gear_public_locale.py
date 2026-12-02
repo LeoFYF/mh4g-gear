@@ -1,0 +1,91 @@
+"""Generate relocatable Chinese labels and an OFL font subset for the official host."""
+import hashlib
+import json
+import re
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+FONT_SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+OFL_SHA256 = "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def catalog():
+    texts = {}
+    for line in (SCRIPTS / "gear_settings_zh.tsv").read_text(encoding="utf-8").splitlines():
+        old, new = line.split("\t")
+        if old in texts or not old or not new:
+            raise ValueError(f"invalid or duplicate Chinese settings label {old!r}")
+        args = r"%(?:%|[-+.0-9]*[a-z])"
+        if re.findall(args, old) != re.findall(args, new):
+            raise ValueError(f"format arguments differ in {old!r}")
+        texts[old] = new
+    return texts
+
+
+def fnv(data):
+    result = 2166136261
+    for byte in data:
+        result = ((result ^ byte) * 16777619) & 0xFFFFFFFF
+    return result
+
+
+def locale_sources(work, font_path):
+    from fontTools import subset
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib.instancer import instantiateVariableFont
+
+    if sha256(font_path) != FONT_SHA256:
+        raise ValueError("unexpected upstream Noto Sans SC font")
+    texts = catalog()
+    glyphs = set(range(32, 0x250))
+    glyphs.update(ord(c) for c in "".join(texts.values()) + "✓▶◆→←↑↓⇦⇧⇨⇩⊕×⋯")
+    font = TTFont(font_path, recalcTimestamp=False)
+    if not glyphs.intersection(range(0x4E00, 0x9FFF)).issubset(font.getBestCmap()):
+        raise ValueError("the font is missing a Chinese menu character")
+    options = subset.Options()
+    options.name_IDs = ["*"]
+    options.name_languages = ["*"]
+    sub = subset.Subsetter(options=options)
+    sub.populate(unicodes=glyphs)
+    sub.subset(font)
+    instantiateVariableFont(font, {"wght": 400}, inplace=True)
+    for name in font["name"].names:
+        replacement = {1: "MH4G Menu", 2: "Regular", 3: "MH4GMenu-Regular",
+                       4: "MH4G Menu Regular", 6: "MH4GMenu-Regular", 16: "MH4G Menu",
+                       17: "Regular", 25: "MH4GMenu"}.get(name.nameID)
+        if replacement:
+            name.string = replacement.encode(name.getEncoding())
+    trimmed = work / "menu.ttf"
+    font.save(trimmed)
+
+    rows = []
+    pool = bytearray()
+    for original, translated in texts.items():
+        en, zh = original.encode(), translated.encode()
+        rows.append((fnv(en), len(pool), len(pool) + len(en) + 1))
+        pool.extend(en + b"\0" + zh + b"\0")
+    strings = work / "labels.bin"
+    strings.write_bytes(pool)
+    strings_asm = json.dumps(strings.resolve().as_posix())
+    font_asm = json.dumps(trimmed.resolve().as_posix())
+    asm = work / "locale_data.S"
+    table = "\n".join("    .word " + ", ".join(str(x) for x in row) for row in sorted(rows))
+    asm.write_text(f""".section .rodata
+.p2align 2
+.global gear_zh_count, gear_zh_rows, gear_zh_pool, gear_zh_font, gear_zh_font_end
+gear_zh_count:
+    .word {len(rows)}
+gear_zh_rows:
+{table}
+gear_zh_pool:
+    .incbin {strings_asm}
+.p2align 2
+gear_zh_font:
+    .incbin {font_asm}
+gear_zh_font_end:
+""", encoding="ascii")
+    return (SCRIPTS / "gear_menu_zh.S", SCRIPTS / "gear_menu_zh.c", asm)

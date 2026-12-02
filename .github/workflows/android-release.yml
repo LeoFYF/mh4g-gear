@@ -5,7 +5,7 @@ on:
     inputs:
       tag:
         description: Draft release tag matching the package version
-        default: v1.0.2-mh4g.33
+        default: v1.0.2-mh4g.34
         required: true
         type: string
 
@@ -33,7 +33,13 @@ jobs:
           toolchain=llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64
           curl --fail --location --retry 3 -o "release/$toolchain.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20241217/$toolchain.tar.xz"
           tar -xJf "release/$toolchain.tar.xz" -C release
-          python3 source/scripts/patch_official_gear_apk.py release/MH4U-1.0.2.apk release/unsigned.apk --apktool release/apktool.jar --llvm-bin "release/$toolchain/bin"
+          font_url='https://raw.githubusercontent.com/google/fonts/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc'
+          curl --fail --location --retry 3 -o release/NotoSansSC.ttf "$font_url/NotoSansSC%5Bwght%5D.ttf"
+          curl --fail --location --retry 3 -o release/OFL.txt "$font_url/OFL.txt"
+          python3 -m pip install --disable-pip-version-check --target release/font-tools fonttools==4.62.1
+          PYTHONPATH="$PWD/release/font-tools" python3 source/scripts/patch_official_gear_apk.py \
+            release/MH4U-1.0.2.apk release/unsigned.apk --apktool release/apktool.jar \
+            --llvm-bin "release/$toolchain/bin" --font release/NotoSansSC.ttf --font-license release/OFL.txt
       - name: Sign and verify the public APK
         env:
           MH4G_RELEASE_KEYSTORE: ${{ secrets.MH4G_RELEASE_KEYSTORE }}
@@ -51,11 +57,14 @@ jobs:
           version="${RELEASE_TAG##*.}"
           name="MH4G-Gear-v$version.apk"
           "$build_tools/zipalign" -P 16 -f 4 release/unsigned.apk release/aligned.apk
-          "$build_tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias mh4g-release --ks-pass env:MH4G_RELEASE_PASSWORD --out "release/$name" release/aligned.apk
+          "$build_tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias mh4g-release \
+            --ks-pass env:MH4G_RELEASE_PASSWORD --lineage source/android/upgrade-signing.lineage \
+            --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false \
+            --v3-signing-enabled true --v4-signing-enabled false --out "release/$name" release/aligned.apk
           unset MH4G_RELEASE_PASSWORD
           "$build_tools/apksigner" verify --verbose --print-certs "release/$name"
           "$build_tools/zipalign" -c -P 16 4 "release/$name"
-          "$build_tools/aapt" dump badging "release/$name" | grep -F "name='com.mh4g.gear' versionCode='$version'"
+          "$build_tools/aapt" dump badging "release/$name" | grep -F "name='com.mh4g.gearui' versionCode='$version'"
           (cd release && sha256sum "$name" > SHA256SUMS.txt)
       - name: Attach the verified APK to the draft
         env:
