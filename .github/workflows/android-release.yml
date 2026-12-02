@@ -62,5 +62,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true ]]
-          gh release upload "$RELEASE_TAG" "release/MH4G-Gear-v${RELEASE_TAG##*.}.apk" release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.draft and .tag_name == \"$RELEASE_TAG\" and .target_commitish == \"$GITHUB_SHA\") | .id")
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo 'No matching release draft for this commit'; exit 1; }
+          apk="MH4G-Gear-v${RELEASE_TAG##*.}.apk"
+          url="https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets"
+          curl --fail-with-body --silent --show-error -o release/apk-upload.json \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' \
+            --data-binary "@release/$apk" "$url?name=$apk"
+          curl --fail-with-body --silent --show-error -o release/checksum-upload.json \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: text/plain' \
+            --data-binary @release/SHA256SUMS.txt "$url?name=SHA256SUMS.txt"
