@@ -1,12 +1,12 @@
 # MH4G Gear · Android 日版适配测试版
 
-这是针对日版《怪物猎人 4G》1.2 汉化更新的非官方 Android 适配。这里提供适配源码、地址表和本地构建脚本。请使用自己持有的游戏本体、更新与 Gear 基础 APK。
+这是针对日版《怪物猎人 4G》1.2 汉化更新的非官方 Android 适配。可以从 Releases 下载已经签名的 Android 安装包。游戏本体和 1.2 汉化更新需由玩家自行提供。
 
 原版 **MH4U for Android and PC** 由 khorne-hub 开发。原版说明、致谢和官方发行请访问 [4u-native 上游项目](https://github.com/khorne-hub/4u-native)。本项目的源码、问题反馈和变更在 [MH4G Gear](https://github.com/LeoFYF/mh4g-gear)。
 
 ## 安装与手机构建
 
-1. 按下方 [从 Gear 基础 APK 构建适配版](#从-gear-基础-apk-构建适配版) 生成并安装 APK。已生成兼容游戏库的玩家可以直接点 **开始游戏**。首次使用请继续下面两步。
+1. 打开 [最新发行](https://github.com/LeoFYF/mh4g-gear/releases/latest)，下载 Assets 里的 MH4G Gear APK 并安装。已生成兼容游戏库的玩家覆盖安装后可直接点 **开始游戏**。首次使用请继续下面两步。
 2. 首次使用时，将自己的日版 MH4G 本体（已解密 CCI）和对应的 1.2 汉化更新（已解密 CIA）放在同一个文件夹。在启动器选择 **选择文件夹 → 使用此文件夹 → 在本机构建**。
 3. 构建完成会写出 `libmh4g_code_native.so` 和 `libmh4g_code_native.id`。两者放在同一目录。看到 **游戏库已就绪** 后点 **开始游戏**。
 
@@ -63,12 +63,14 @@ python scripts/build_mh4g_library.py --mh4g-update "MH4G-JPN-1.2-zh.cia" --mh4g-
 
 生成的两个文件在 `build/mh4g/recomp/android/`。脚本校验日版更新的解压代码 SHA-1 为 `f00840e97a70165e5abd7171b3db5e050314778f`。使用手机构建时，APK 自带该版本的地址表，只需手机上的日版本体和汉化更新。
 
-## 从 Gear 基础 APK 构建适配版
+## 从源码和官方 APK 重做公开版
 
-以下步骤需要自己的 Gear v1.0.2 原包、Java、Apktool 2.11.1、Android SDK Build Tools 和自己的签名密钥。原包 SHA-256 为 `28ed78e3064fd8ab2eecf7c562f09bb461907b62ee2bd386558cfcf43a95f315`。适配脚本修改启动器的版本识别、Android 包名和名称，并把日版构建脚本和地址表打入 APK。基础 APK 的中文界面和附带模块由用户自行提供。公开仓库提供源码和脚本。
+公开 APK 从 khorne-hub 的 [MH4U Android v1.0.2 官方发行](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 构建。固定输入是 `MH4U-1.0.2.apk`，SHA-256 为 `cec830b501f53359a3661d5646a88d7910373144d5af7d82dd9f4d130aa0b772`。此仓库保留了该版本的上游源码、许可证以及本项目的补丁和构建脚本。
+
+需要 Python 3.10+、Java、Apktool 2.11.1、含 Clang 与 LLD 的 LLVM、Android SDK Build Tools 和自己的签名密钥。
 
 ```sh
-python scripts/patch_local_gear_apk.py "original-gear.apk" "mh4g-unsigned.apk" --apktool "apktool_2.11.1.jar" --llvm-bin "path/to/llvm/bin"
+python scripts/patch_official_gear_apk.py "MH4U-1.0.2.apk" "mh4g-unsigned.apk" --apktool "apktool_2.11.1.jar" --llvm-bin "path/to/llvm/bin"
 zipalign -P 16 -f 4 mh4g-unsigned.apk mh4g-aligned.apk
 apksigner sign --ks your-signing-key.jks --out mh4g-signed.apk mh4g-aligned.apk
 apksigner verify --verbose mh4g-signed.apk

@@ -16,7 +16,7 @@ NEW_RX_END = 0xC64000
 PAGE = 0x4000
 
 
-def linked_callbacks(llvm_bin):
+def linked_callbacks(llvm_bin, linker_script=None):
     def tool(name):
         exe = shutil.which(name, path=str(llvm_bin) if llvm_bin else None)
         if not exe:
@@ -36,7 +36,11 @@ def linked_callbacks(llvm_bin):
                             "-ffreestanding", "-fno-stack-protector", "-fno-pic", "-fno-unwind-tables",
                             "-fno-asynchronous-unwind-tables", "-mno-outline-atomics",
                             SCRIPTS / source, "-o", dest], check=True)
-        subprocess.run([tool("ld.lld"), "-T", SCRIPTS / "gear_jpn_menu.ld", "-e",
+        linker = SCRIPTS / "gear_jpn_menu.ld"
+        if linker_script is not None:
+            linker = obj.with_suffix(".ld")
+            linker.write_text(linker_script, encoding="ascii")
+        subprocess.run([tool("ld.lld"), "-T", linker, "-e",
                         "register_menu_hook", obj, touch, aids, "-o", elf], check=True)
         subprocess.run([tool("llvm-objcopy"), "-O", "binary", "--only-section=.text", "--only-section=.qol",
                         elf, out], check=True)

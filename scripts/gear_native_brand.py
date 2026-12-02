@@ -60,12 +60,8 @@ def _brand_text(text: str) -> str:
     return text.replace("mh4u-game", "mh4g-game").replace("mh4u-vsync", "mh4g-vsync").replace("mh4u-place", "mh4g-place")
 
 
-def patch_gear_native(data: bytes) -> bytes:
-    """Return a patched libmain.so. The JNI exports and ELF loader tables stay byte-identical."""
-    if hashlib.sha256(data).hexdigest() != GEAR_MAIN_SHA256:
-        raise ValueError("unsupported Gear libmain.so")
-    result = bytearray(data)
-    rodata = data[RODATA_START:RODATA_END]
+def patch_runtime_messages(result: bytearray, rodata_start: int, rodata_end: int) -> None:
+    rodata = result[rodata_start:rodata_end]
     for match in re.finditer(rb"[^\0]+", rodata):
         raw = match[0]
         if not any(token in raw for token in (b"MH4U", b"mh4u", b"Monster Hunter", b"MH4G", b"1.3.0", b"0004000000126300", b"Everyone needs the same region", b"Todos necesitan la misma regi")):
@@ -79,8 +75,16 @@ def patch_gear_native(data: bytes) -> bytes:
             continue
         if len(branded) > len(raw):
             raise ValueError(f"Gear message exceeds its slot: {value[:70]}")
-        start = RODATA_START + match.start()
+        start = rodata_start + match.start()
         result[start:start+len(raw)] = branded.ljust(len(raw), b" ")
+
+
+def patch_gear_native(data: bytes) -> bytes:
+    """Return a patched libmain.so. The JNI exports and ELF loader tables stay byte-identical."""
+    if hashlib.sha256(data).hexdigest() != GEAR_MAIN_SHA256:
+        raise ValueError("unsupported Gear libmain.so")
+    result = bytearray(data)
+    patch_runtime_messages(result, RODATA_START, RODATA_END)
 
     # Verify Files, app_native/verify_files.cpp. Compare title IDs before the
     # Japanese note so a valid mixed-region pair still reaches the mismatch

@@ -50,15 +50,15 @@ def dex_words(text: str) -> bytes:
     return b"".join(struct.pack("<H", int(word, 16)) for word in text.split())
 
 
-def patch_dump_prepare(data: bytes) -> bytes:
+def patch_dump_prepare(data: bytes, offset: int = DEX_OFFSET) -> bytes:
     original, replacement = dex_words(DEX_ORIGINAL), dex_words(DEX_MH4G)
-    end = DEX_OFFSET + len(original)
-    if len(replacement) != len(original) or data[DEX_OFFSET:end] != original:
+    end = offset + len(original)
+    if len(replacement) != len(original) or data[offset:end] != original:
         raise ValueError("Dump.prepare does not match the expected Gear build")
     dex = bytearray(data)
     # Allow the Japanese program after checking its title type. The original
     # update validation and the existing USA/EUR checks follow this branch.
-    dex[DEX_OFFSET:end] = replacement
+    dex[offset:end] = replacement
     dex[12:32] = hashlib.sha1(dex[32:]).digest()
     struct.pack_into("<I", dex, 8, zlib.adler32(dex[12:]))
     return bytes(dex)
