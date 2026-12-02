@@ -14,7 +14,7 @@ from gear_official_host import patch_official_host
 from patch_local_gear_apk import BUILDER_ASSET, builder_library_id, patch_builder_zip, patch_dump_prepare
 
 OFFICIAL_APK_SHA256 = "cec830b501f53359a3661d5646a88d7910373144d5af7d82dd9f4d130aa0b772"
-PACKAGE = "com.mh4g.gearui"
+PACKAGE = "com.mh4g.gear"
 BASE_PACKAGE = "com.mh4u.native"
 VERSION_CODE = 33
 ELF = "lib/arm64-v8a/libmain.so"

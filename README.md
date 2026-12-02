@@ -6,7 +6,7 @@
 
 ## 安装与手机构建
 
-1. 打开 [最新发行](https://github.com/LeoFYF/mh4g-gear/releases/latest)，下载 Assets 里的 MH4G Gear APK 并安装。已生成兼容游戏库的玩家覆盖安装后可直接点 **开始游戏**。首次使用请继续下面两步。
+1. 打开 [最新发行](https://github.com/LeoFYF/mh4g-gear/releases/latest)，下载 Assets 里的 MH4G Gear APK 并安装。公开版使用独立包名和签名，可与此前的私库版并存。已有兼容游戏库时可选回原游戏目录，存档可从旧版导出后导入。首次使用请继续下面两步。
 2. 首次使用时，将自己的日版 MH4G 本体（已解密 CCI）和对应的 1.2 汉化更新（已解密 CIA）放在同一个文件夹。在启动器选择 **选择文件夹 → 使用此文件夹 → 在本机构建**。
 3. 构建完成会写出 `libmh4g_code_native.so` 和 `libmh4g_code_native.id`。两者放在同一目录。看到 **游戏库已就绪** 后点 **开始游戏**。
 
