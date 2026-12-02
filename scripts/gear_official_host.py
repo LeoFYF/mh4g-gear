@@ -4,6 +4,7 @@ This variant uses the official GPL runtime and the same adaptation callbacks as
 the local Gear build. Offsets are validated against the pinned official ELF.
 """
 import hashlib
+import json
 import re
 import struct
 import tempfile
@@ -102,6 +103,16 @@ def official_linker_script(with_locale=False) -> str:
     imgui_font_config = 0x6e5628;
 
     imgui_add_font = 0x6e69f4;
+    phone_spanish_cache = 0xc8fb68;
+    stock_menu_measure = 0x6ba474;
+    stock_font_measure = 0x6eeb18;
+    stock_menu_draw = 0x6e3b60;
+    stock_verify_format_continue = 0x655230;
+    verify_mismatched_regions = 0x64bc54;
+    verify_requires_japan = 0x64bc80;
+    verify_update_details = 0x64bef8;
+    verify_base_record = 0xc636b8;
+    verify_show_base = 0x64c18c;
     """
     return symbols + relocated.replace(
         "    /DISCARD/", f"    . = {CODE+0x2000:#x};\n"
@@ -184,12 +195,29 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes
         raise ValueError("unexpected official 1.0.2 libmain.so")
     data = bytearray(original)
     patch_runtime_messages(data, 0xF9980, 0x424FBC)
-    _code(data, 0x64BC34,
-          "37000269 35000248 b94133e8 0a180108 7100051f 54001581 6b1c02df 54001540",
-          "6b1c02df 54000081 35000228 37000209 140000ad b94133e8 6a18011f 54001540")
-    _code(data, 0x64BD68, "940021a3", "94002485")
-    _code(data, 0x64C7F4, "1a9f17e8", "52800028")
-    _code(data, 0x64C804, "1a891173", "1a8912d3")
+    if menu_font:
+        _code(data, 0x64BF00, "1a9803e8", "1a9813e8")  # Verify an update only for the Japanese title.
+        # Unknown code reaches the SHA-1 diagnostic. CIA metadata can differ between compatible copies.
+        _patch_branch(data, 0x64BF44, 0x37F80F79, 0x64C130)
+        _code(data, 0x64C174, "1a8803e8", "1a8813e8")  # Report the Japanese base game.
+        _code(data, 0x64C7DC, "528c200b", "529ae00b")
+        _code(data, 0x64C7E8, "72a0024b", "72a0022b")
+        _code(data, 0x64C804, "1a891173", "2a0b03f3")  # Inspect MH4G main and extra save data.
+        config = Path(__file__).resolve().parents[1] / "mh4n/config/mh4g-jpn-zh-onescreen-versions.json"
+        expected_code = json.loads(config.read_text(encoding="utf-8"))["versions"][0]["code_sha1"].encode("ascii")
+        before = b"c9225f87ca3f65e8537484d029b08b8b04c3717d" + b"\0"
+        if data[0x1A5773:0x1A5773 + len(before)] != before or len(expected_code) != 40:
+            raise ValueError("unexpected update hash in the official verifier")
+        data[0x1A5773:0x1A5773 + 40] = expected_code
+        # The other stock entries recognize 4U code, which cannot be a 4G update.
+        _patch_branch(data, 0x65539C, 0xD0FFD661, 0x6553E4)
+    else:
+        _code(data, 0x64BC34,
+              "37000269 35000248 b94133e8 0a180108 7100051f 54001581 6b1c02df 54001540",
+              "6b1c02df 54000081 35000228 37000209 140000ad b94133e8 6a18011f 54001540")
+        _code(data, 0x64BD68, "940021a3", "94002485")
+        _code(data, 0x64C7F4, "1a9f17e8", "52800028")
+        _code(data, 0x64C804, "1a891173", "1a8912d3")
     _immediate(data, 0x567438, 0x7534, 0x6734)
 
     with tempfile.TemporaryDirectory() as temp:
@@ -209,10 +237,31 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes
         for pc, expected, name, link in (
             (0x5AB8BC, 0xD10143FF, "mh4g_settings_tr", False),
             (0x54B2F4, 0xA9BD7BFD, "mh4g_touch_text", False),
+            (0x64BC34, 0x37000269, "mh4g_verify_regions", False),
+            (0x64C180, 0x12167AC8, "mh4g_verify_japan_base", False),
+            (0x64C1A0, 0xF9401722, "mh4g_verify_base_en", True),
+            (0x64C208, 0xF9401B22, "mh4g_verify_base_es", True),
+            (0x64D5E8, 0xF9401682, "mh4g_verify_patch_en", True),
+            (0x64D654, 0xF9401A82, "mh4g_verify_patch_es", True),
+            (0x65522C, 0xA9BC7BFD, "mh4g_verify_format", False),
             (0x52DB6C, 0x9406E847, "mh4g_menu_font", True),
             (0x52DBA4, 0x9406E839, "mh4g_menu_font", True),
         ):
             _patch_branch(data, pc, expected, symbols[name], link)
+        # Only the settings UI's draw calls are redirected. Measuring and drawing
+        # the same translated text preserves wrapping and row placement.
+        menu_calls = {
+            0x6BA474: "mh4g_menu_measure",
+            0x6EEB18: "mh4g_font_measure",
+            0x6E3B60: "mh4g_menu_draw",
+        }
+        for pc in range(0x594D04, 0x5BFE00, 4):
+            op, = struct.unpack_from("<I", data, pc)
+            if op >> 26 != 0x25:
+                continue
+            target = pc + (((op & 0x1FFFFFF) - (op & 0x2000000)) * 4)
+            if target in menu_calls:
+                _patch_branch(data, pc, op, symbols[menu_calls[target]], True)
         # The embedded font can be used even if the device has no stock sans path.
         _patch_branch(data, 0x52DB2C, 0x3600017A, 0x52DB58)
         _code(data, 0x52DB54, "3700011a", "d503201f")

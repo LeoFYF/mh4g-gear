@@ -18,8 +18,8 @@ RODATA_END = RODATA_START + 0x32F77C
 # change third-party credits, the common chat protocol, environment names, the
 # profile ZIP format, old settings filenames or JNI class names.
 MESSAGES = {
-    "This is Monster Hunter 4G (Japan).": "Japanese Monster Hunter 4G detected. The phone builder verifies the exact code of the MH4G 1.2 Chinese update. This check also reads both game files.",
-    "Esto es Monster Hunter 4G (Japón).": "Monster Hunter 4G de Japón detectado. El constructor del teléfono verifica el código de la actualización china de MH4G 1.2. Aquí también se comprueban los archivos y la librería en uso.",
+    "This is Monster Hunter 4G (Japan).": "This adaptation requires the Japanese MH4G base game and its matching 1.2 Chinese update.",
+    "Esto es Monster Hunter 4G (Japón).": "Esta adaptación requiere el juego base japonés MH4G y su actualización china 1.2.",
     "This copy of the game has no hubs": "Online hubs are unavailable for Japanese MH4G.",
     "Esta copia del juego no tiene hubs": "Los hubs en línea no están disponibles para MH4G de Japón.",
     "Crossplay: these rooms": "MH4G uses the Japanese game and its matching update. Hub discovery is unavailable for this game.",

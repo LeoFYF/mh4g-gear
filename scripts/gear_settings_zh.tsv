@@ -477,7 +477,7 @@ All good	验证通过
 %d problems	%d 个问题
 Cancelled	已取消
 Listing the files...	正在列出文件……
-Reading the files: %s of %s GB (%d %%)	正在读取文件：%s / %s GB（%d %%）
+Reading the files: %s of %s GB (%d %%)	正在检查游戏文件：已读取 %s GB，共 %s GB（%d %%）
  · about %d min left	 · 预计剩余 %d 分钟
  · less than 2 min left	 · 剩余不足 2 分钟
 Check cancelled	验证已取消
@@ -500,3 +500,386 @@ Stop and return	停止并返回
 Chat & Multiplayer	聊天与联机
 English	English
 Español	Español
+Bow aims at the monster	弓箭自动瞄准怪物
+Gather everything in one press	一键采集全部
+One gather at a gathering point (herbs, mushrooms, honey, bugs, bones, ore...) or one carve gives everything it had left at once, with the game's own rules: your gathering and carving skills, and pickaxes and bug nets that can break. It stops if the pouch fills up: the rest stays. Off: one item each time, as the game does it.	采集或剥取一次即可取得剩余物品。采集和剥取技能照常生效，镐和捕虫网仍可能损坏。道具袋满后停止，剩余物品会保留。关闭后按原版规则每次取得一件。
+With a bow, letting go of the shot sends the arrow to the monster: the one you locked on to or chose with the Target Cam, or else the nearest large monster in view. Your own aim still counts: drag on the shot (or turn the camera) away from the monster and the arrow goes where you aim; the aiming mode is left alone. Off: the arrow goes where the hunter faces, as the game does it.	弓箭松手时，优先射向已锁定或用目标镜头选中的怪物，否则射向画面内最近的大型怪物。拖动射击键或转动镜头仍可手动瞄准，瞄准模式照常。关闭后，箭按原版规则射向猎人面朝的方向。
+Aiming a bow or a bowgun (a gun's aim, its scope, crouching fire; a bow's aiming mode), turning the phone turns the aim too, from where it was as the aim began, with what your fingers or the sticks do. A controller with a gyro is read instead of the phone. The gyroscope is read only while you aim.	使用弓或弩瞄准时，可转动手机微调准星，触屏或摇杆也可同时操作。连接带陀螺仪的手柄时，优先读取手柄。陀螺仪仅在瞄准时生效。
+A bowgun: a tap, the scope; held, the quick aim. A bow: the aiming mode.	弩轻点进入瞄准镜，长按快速瞄准。弓按下进入瞄准模式。
+A bowgun reloads. A bow does its melee attack.	弩装填弹药，弓使出近战攻击。
+A bowgun fires. A bow draws while you hold it and shoots when you let go; drag on it to aim.	弩发射弹药。弓长按蓄力，松手射箭，拖动按键可以瞄准。
+A bowgun's crouching fire. A bow applies its coating.	弩进入蹲射，弓装填瓶。
+With a bow or a bowgun in hand, in a hunt, the touch controls change to a layout of their own.	狩猎时，弓或弩出鞘后切换为专用触屏布局。
+Hold A to carve, gather, mine and catch bugs again and again, as in later Monster Hunter games, until you let go. jM5557's idea.	长按 A 可连续剥取、采集、挖矿或捕虫，松手停止。此功能由 jM5557 提议。
+Buttons held together to end the wait before the return, the carving time, as if it had run out. Online it ends once every player with the port has held them.	同时长按指定按键，提前结束任务返程前的等待。联机时，使用本移植版的玩家都长按确认后才会结束。
+The rewards screen after a quest no longer counts down: take your time choosing. jM5557's idea.	任务奖励界面取消倒计时，可慢慢选择。此功能由 jM5557 提议。
+Effects	特效
+Clear shader cache	清除着色器缓存
+At the next start	下次启动时
+FSR 1 sharpness	FSR 1 锐度
+Fast scaling (more FPS)	快速缩放（提高帧率）
+Wait for a player who stalls	等待卡顿的玩家
+All at 0	全部归零
+Colour preset %d	色彩预设 %d
+Preset %d	预设 %d
+Reset colour	重置色彩
+Save the current colour here	将当前色彩保存到此预设
+Text outline	文字描边
+How much FSR 1 sharpens the picture after scaling it up: 0 % none, 100 % the most. 80 % as it comes.	调整 FSR 1 放大后的锐化强度。0 % 为关闭，100 % 为最强，默认 80 %。
+Puts every colour control back to 0: the picture exactly as the game draws it.	把所有色彩设置归零，还原游戏原本的画面。
+Puts this preset on the Colour page's controls: the picture changes at once, and Save keeps it.	将此预设应用到色彩设置，画面立即更新。点保存可保留。
+Empties this preset. The colour you play with stays as it is.	清空此预设，当前画面色彩保持不变。
+The game's particle effects: hits, sparks, fire, breath, dust, rain, the glow of a charged attack. Off: faster where there are many of them on a weak phone, but the effects that warn of a monster's attack go too. It applies at once.	控制命中、火花、火焰、吐息、尘土、雨和蓄力光效等粒子特效。关闭时可减轻渲染负担，也会隐藏部分怪物攻击提示。设置立即生效。
+A (right)	A（右）
+B (bottom)	B（下）
+X (top)	X（上）
+Y (left)	Y（左）
+Touchpad	触控板
+Paddle 1	背键 1
+Paddle 2	背键 2
+Paddle 3	背键 3
+Paddle 4	背键 4
+Home screen shortcut	桌面快捷方式
+Import DLC and event quests	导入 DLC 和活动任务
+Choose which of the game's buttons show on the screen, and add buttons of your own that press several at once.	选择要显示的触屏按键，也可新增同时按下多个键的组合键。
+Move both sticks and press the triggers once, then let everything go	转动两根摇杆并按下两侧扳机，然后松开所有按键
+Leave this one out: the buttons your controller does not have.	手柄没有这个按键时，可以跳过。
+START and SELECT together open these settings from any controller.	任何手柄都可同时按下 START 和 SELECT 打开此设置。
+Press the controller button you want for it, even one the list doesn't name (a paddle, say).	按下想绑定的手柄按键。列表里未命名的按键（例如背键）也可使用。
+Saved: the controller is read with its new map.	已保存，手柄现在使用新映射。
+Shows or hides the touch screen, as a controller's left stick click.	显示或隐藏下屏，效果与按下手柄左摇杆相同。
+Turns the camera as the right stick does, all the way.	像将右摇杆推到底一样转动视角。
+Turns the item bar one item, as a swipe on it. The mouse's wheel by default.	切换道具栏中的一格，效果和滑动道具栏相同。鼠标默认使用滚轮。
+Play with this profile's layout from now on.	切换到这套控制布局。
+Saves this profile with its pictures and combined buttons in a .zip, in a folder you choose.	将这套布局、图片和组合键打包为 ZIP，保存到你选择的文件夹。
+Puts a profile from a .zip made with Export in this slot, with its pictures.	将导出的 ZIP 布局和图片导入此栏位。
+Opens the layout editor on this profile: it is the one in use from then on.	打开此布局的编辑器，并切换到这套布局。
+The layout you play with now goes into this profile, which is the one in use from then on.	将当前布局保存到此栏位，并切换到这套布局。
+It couldn't be saved.	保存失败。
+Could not remove the cheat.	无法移除金手指。
+Could not remove the driver.	无法移除驱动。
+Could not remove the mod.	无法移除模组。
+Could not save the GPU driver's choice.	无法保存 GPU 驱动选项。
+Could not save the cheats.	无法保存金手指。
+Could not save the mods' order.	无法保存模组排序。
+It couldn't be done. Is the save folder there?	操作失败，请检查存档文件夹是否存在。
+No mods yet. Add one here, or put it in a mods folder beside the game.	还没有模组。可以在这里添加，或将模组放到游戏目录下的 mods 文件夹。
+No cheats yet. Add cheats takes a .txt of cheats for MH4G JPN 1.2 in the format of Azahar and Citra.	还没有金手指。添加时请选择日版 MH4G 1.2 对应的 Azahar 或 Citra 格式 TXT 文件。
+It changes the game's code.	会修改游戏代码。
+It changes the game's files.	会修改游戏文件。
+It changes the game's files and its code.	会修改游戏文件和代码。
+Off (a code mod is on)	已关闭（已启用代码模组）
+Mods load from top to bottom: where two change the same file, the later one is used. A tap chooses which.	模组从上到下加载。如果改的是同一个文件，后加载的会覆盖先加载的。点按可选择顺序。
+Mods load when the game starts: this closes the game and opens it again. Save your hunt in the game first.	模组在启动时加载。此操作会重启游戏，请先在游戏里保存。
+The file could not be read.	无法读取文件。
+The file is not a .zip.	文件格式应为 ZIP。
+The file is too large for a cheats file.	金手指文件过大。
+The file has no cheats in it: a cheat starts with its [Name], then its code lines.	文件中找不到金手指。每项先写 [名称]，再接代码。
+The .zip has no driver library (.so) in it.	ZIP 内缺少驱动库（.so）。
+The .zip is too large for a driver.	驱动 ZIP 过大。
+The file could not be read as a driver's .zip.	无法将此文件读取为驱动 ZIP。
+It has nothing the game reads: no romfs and no exefs.	找不到游戏可读取的内容，缺少 romfs 和 exefs。
+It comes from the mods folder beside the game: to remove it, delete it there.	此模组来自游戏目录下的 mods 文件夹。要移除，请从该目录删除。
+Puts this page's options back as they come. Nothing changes until you save.	恢复本页的默认设置，保存后生效。
+Puts this section's options back as they come, on its pages too. Nothing changes until you save.	恢复本分区及其子页面的默认设置，保存后生效。
+Added %d cheat(s) from %s. They are off: turn on the ones you want, then save.	已添加 %d 项金手指，来源为 %s。默认关闭，按需开启后保存。
+Added: %s. It changes the game's code: checking the code library...	已添加 %s。它会修改游戏代码，正在检查游戏库……
+Added: %s. It is on, and loads when the game starts again.	已添加并启用 %s，重启游戏后加载。
+Added: %s. The code library was made with it, so it is on: save, then restart the game.	已添加并启用 %s。当前游戏库已包含此模组，保存后重启游戏即可。
+Installed: %s. It is chosen: save, then restart the game.	已安装并选中 %s。请保存设置后重启。
+Could not join the hub.	无法加入联机大厅。
+Play online with	联机对象
+Hubs (this app's players)	联机大厅（本应用玩家）
+Rooms (also Azahar and Citra)	联机房间（兼容 Azahar 和 Citra）
+Azahar and Citra rooms	Azahar 和 Citra 房间
+This app's hubs	本应用的联机大厅
+Both	两者
+Hub server	大厅服务器
+Hub name	大厅名称
+Hub open	大厅已开放
+In the hub	已加入大厅
+Hosting a hub, in it	正在主持大厅
+Description	说明
+Check hub server	检查大厅服务器
+Check hub server shows its hubs.	检查服务器并显示其中的大厅。
+Choose a hub server first.	请先选择大厅服务器。
+No hub server: choose one above.	还没有选择大厅服务器，请在上方选择。
+Create the hub	创建大厅
+Close the hub	关闭大厅
+Off: no hubs	关闭大厅功能
+No hubs	暂无大厅
+It has a password.	已设密码。
+No password.	无需密码。
+Empty: anyone can join.	留空时任何人都可加入。
+Not checked	尚未检查
+Listed	已列出
+Not listed	未列出
+Listing...	正在列出……
+Asking the hub server...	正在查询大厅服务器……
+Connection lost	连接已断开
+Busy	服务器繁忙
+Refused	连接被拒绝
+Not found	未找到
+Unreachable	无法连接
+Other version	版本不同
+Wrong password for this room.	房间密码错误。
+The room is full.	房间已满。
+You are banned from this room.	你已被此房间封禁。
+The room is joined as soon as the game has started.	游戏启动完成后会加入房间。
+The room runs another version of the multiplayer protocol.	此房间使用不同版本的联机协议。
+The connection to the room was lost, or the room closed.	连接已断开，或房间已关闭。
+The network could not be used: check that the phone is online.	网络不可用，请检查手机是否已联网。
+The game has not started yet: try again in a moment.	游戏尚未启动，请稍后重试。
+The game is starting its GPU.	游戏正在初始化 GPU。
+The game is starting: its cheats show in a moment.	游戏正在启动，金手指稍后会显示。
+The room does not answer. Check the address and the port, and that the host's UDP port is open.	房间未响应。请检查地址、端口以及房主是否已开放对应 UDP 端口。
+A console with the same ID is already in the room: the same save folder copied to two devices?	房间内已有相同主机 ID 的玩家。请确认两台设备是否共用了同一份存档目录。
+A moderator removed you from the room.	你已被管理员移出房间。
+A room on this phone, which the others join.	在这台手机创建房间，其他玩家可加入。
+A port is a number from 1 to 65535.	端口必须在 1 到 65535 之间。
+A nickname has 4 to 20 letters, digits, spaces, '.', '_' or '-'.	昵称须为 4 到 20 个字符，只可使用字母、数字、空格和 . _ -。
+A lobby's address, as http://name:port.	房间列表服务器地址，格式为 http://名称:端口。
+%d of %d: press it on the controller, or Skip if it has none.	第 %d 项，共 %d 项。请按下手柄上的对应键，若没有此键就点跳过。
+Button %d (no name)	按键 %d（未命名）
+Press a controller button for combined button %d (8 seconds)	请在 8 秒内为组合键 %d 按下一个手柄键
+Presses %s together while held: the buttons of combined button %d.	长按时同时按下 %s，为组合键 %d 的按键。
+The full list is in the log: System › Your game › Share log.	完整结果见日志，可从「系统 → 你的游戏 → 分享日志」打开。
+You can leave this page or close the menu: the check goes on.	离开此页或关闭菜单后，检查仍会在后台继续。
+The game folder isn't there: no folder was chosen, or it was moved or deleted.	找不到游戏目录。请选择目录，或确认原目录是否已移动或删除。
+The game started from files that aren't there now (moved or deleted).	启动游戏时使用的文件已移动或删除。
+The game (.3ds or .cci, decrypted) is missing from the game folder.	游戏目录缺少已解密的游戏本体（.3ds 或 .cci）。
+The MH4G 1.2 Chinese update (.cia, decrypted) is missing from the game folder.	游戏目录缺少已解密的 MH4G 1.2 汉化补丁（.cia）。
+This adaptation requires the Japanese MH4G base game and its matching 1.2 Chinese update.	此适配版需要日版 MH4G 游戏本体和对应的 1.2 汉化补丁。
+The update is not this game's: the game is %s's and the update %s's. They have to be of the same region.	补丁与游戏不匹配。本体地区为 %s，补丁地区为 %s，两者地区必须一致。
+%s: its code is no version of the game the port knows (SHA-1 %s): a changed or another update.	%s 的代码与支持的 MH4G 1.2 汉化补丁不符（SHA-1 %s）。请核对补丁版本。
+%s: %s, the version the port runs	%s：已识别适配版本（%s）
+%s: the game (%s)	%s：游戏本体（%s）
+MH4G (Japan)	日版 MH4G
+MH4G 1.2 Chinese update	MH4G 1.2 汉化补丁
+The game runs another copy of the update's code than the one in your game folder: the folder changed since it was chosen.	已载入的补丁和当前目录中的补丁不一致。请重新选择游戏目录。
+libmh4g_code_native.so is missing from the game folder: the game code, made once from your own game.	游戏目录缺少 libmh4g_code_native.so。请选择配套游戏库，或在本机重新构建。
+%s is not an Android (arm64) library.	%s 不是适用于 Android ARM64 的游戏库。
+%s and the .id beside it come from different builds (copied from two places). Don't use a library someone else made.	%s 和同目录的 .id 来自不同的构建，请换成同一次构建生成的一对文件。
+%s has no .id beside it: it was made with an older version of the tool.	%s 缺少配套的 .id，可能是使用旧版工具构建的。
+%s is from another version of the app (id %s; this one runs %s).	%s 的游戏库 ID 为 %s，当前应用需要 %s。
+%s: made for this version of the app (%s)%s.	%s：与当前应用兼容（%s）%s。
+, with its .id	，配套 .id 已找到
+The game folder's code library changed since the game started: the new one is used at the next start.	游戏目录中的游戏库已更换，下次启动时会读取新的游戏库。
+No save yet: the game makes one when you start a new game.	未找到日版 MH4G 存档。开始新游戏后会创建存档。
+Your save is there, but not its extra data (guild cards, event quests, the Palico): the game makes it new at its start.	已找到主存档，未找到额外存档。额外存档可包含公会卡片、活动任务、随从猫等资料。
+Your save and its extra data are there.	已找到主存档和额外存档。
+If you brought your save from elsewhere, import it again with its extra data: System › Your game › Import save.	如需恢复旧存档，请在「系统 → 你的游戏 → 导入存档」选择同时包含主存档和额外存档的目录。
+Choose the game folder again: System › Your game › Game folder.	请在「系统 → 你的游戏 → 游戏目录」重新选择文件夹。
+Make the code library again, with this version: System › Game code › Build the game code, or the guide's tool on a PC.	请在「系统 → 游戏代码」重新构建游戏库，也可以使用项目提供的电脑构建工具。
+The game folder holds more than one game or update: %s and %s are the ones used.	游戏目录里有多个本体或补丁，本次检查的是 %s 和 %s。
+%s: its ExeFS (the game's code, icon and banner) doesn't match its hashes: the file is damaged or was edited.	%s 的 ExeFS（游戏代码、图标和横幅）校验失败。文件可能已损坏或被修改。
+%s is damaged: blocks of its RomFS (the game's files) don't match their hashes, %d of %d.	%s 的 RomFS 校验失败，共 %d 个块不匹配，总计 %d 个块。
+%s has no ExeFS: it is not a whole game.	%s 缺少 ExeFS，游戏文件不完整。
+Cancelled after reading %s of %s GB: what wasn't read was checked by its size only.	检查取消。已读取 %s GB，共 %s GB。其余部分只检查了大小。
+Make your copy again from your own game, as the README's steps say: %s	请按项目说明从自己的游戏重新准备文件：%s
+MH4G JPN and the MH4G 1.2 Chinese update, both decrypted.	已解密的日版 MH4G 游戏本体和 1.2 汉化补丁。
+Doubles the frames you see: a picture made between each two of the game's, so 30 FPS look like 60. It works only when the FPS limit is half the screen's refresh rate or less (30 FPS on a 60 Hz screen) and not in the game's menus. It adds a little input delay (about one refresh of the screen), fast movement can show artifacts (smears at the edges of what moves), and it costs GPU work: if the game falls below its FPS limit with it for a few seconds (a weak phone), it pauses itself. The HUD is never warped. Off by default.	在两帧之间插入一帧，使 30 帧看起来更接近 60 帧。仅在帧率上限不超过屏幕刷新率一半、且游戏菜单关闭时生效。会增加少量输入延迟和 GPU 负载，快速移动时可能有拖影。如果设备无法稳定达到帧率上限，插帧会自动暂停。
+The shadows of the hunters, the monsters and the scenery. Off: none are drawn, faster on a weak phone. It applies at once.	控制猎人、怪物和场景的阴影。关闭可减轻渲染负担，立即生效。
+The resolution the 3D picture is drawn at: 100 % is your phone's own, as sharp as its screen shows; less is lighter on the phone. In brackets, the times the 3DS's (400x240) it comes to. 3DS: the console's own, for the weakest phones. It can only be a whole number of times the 3DS's screen (1x, 2x, 3x...), so each percent comes to the nearest of them: a 55 % or an exact size can't be drawn as such. The game draws its HUD and text into the same picture, so they are as sharp as this resolution.	调整 3D 渲染分辨率。100 % 对应手机分辨率，调低可减轻 GPU 负担。游戏只能按 3DS 屏幕分辨率的整数倍渲染，界面文字和 HUD 也会受影响。
+With this phone's Adreno driver it is drawn at 3x at least while the Adreno fix is on Auto.	使用部分 Adreno 驱动时，自动修正会将 3D 分辨率保持在至少 3 倍。
+This phone's GPU can't make pictures that large: it is drawn at the most it can, after the dot.	设备无法渲染到所选尺寸，将使用 GPU 能支持的最高分辨率。
+Some old Adreno drivers draw coloured flashes over the 3D picture at a low 3D resolution: Auto draws it at 3x at least there. If your phone shows no flashes, or for more speed, choose Off.	部分旧 Adreno 驱动会在低分辨率下产生闪烁。自动模式会将其提高到至少 3 倍分辨率。如果画面正常，可以关闭以提高性能。
+Match the screen: the top screen as wide as your phone's, with nothing left over. 16:9: that shape, with bars on a wider screen. Off: the 3DS's own shape.	「适配屏幕」让上屏填满手机宽度。选 16:9 时，超宽屏两侧留黑边。关闭时使用原版 3DS 的比例。
+The menus of the 3DS's touch screen drawn on the top screen, by the game, in every language: the title menu, quest lists and boards, the canteen, shops, Palico menus, help pages and yes / no questions. The touch screen starts hidden (its button brings it back) and keeps what needs a finger: the town's map, the World Map, the keyboard and the character creation. Off while a code mod is on (jM5557's single-screen mod, Heavenfall): they move the same menus themselves. Based on Heavenfall's single-screen mode, by popzol and BlitzWOLF. It applies at once. To see the map on the main screen, take the Map off your panels in Customize Panels (quest menu): the game draws it there.	将可移到上屏的游戏菜单移到上屏显示，包括标题、任务列表、任务板、商店和确认框。地图、键盘和角色创建仍可用下屏按钮打开。启用其他单屏代码模组时，此设置暂时停用。该功能基于 popzol 与 BlitzWOLF 的 Heavenfall 单屏模式。
+The size of the game's HUD on the main screen, 60 to 100 %: every part goes smaller toward its corner (the clock, health, stamina, sharpness and names at the top left, the map and the target camera at the top right, the items at the bottom right), with the talk and yes / no windows of the quests and the rest of the game's HUD. It applies at once. Each part can also be made smaller, larger or hidden in Customize controls and HUD.	调整上屏 HUD 的尺寸，范围为 60 到 100 %。各元素向原本所在的角落缩放。也可在「自定义操作与 HUD」单独调整或隐藏。
+On a wide picture the hunting HUD's sides go to the screen's edges: health, stamina and sharpness at the left, the items at the right. Off: it stays in the middle.	宽屏时将狩猎 HUD 移到屏幕边缘，左侧是体力、耐力和斩味，右侧是道具。关闭后居中。
+The glow over the bright parts of the picture. Off: sharper, with more contrast, and a little faster.	控制画面亮部的辉光。关闭后边缘更清晰，也能略微减轻渲染负担。
+The blending of earlier frames that some effects add.	控制部分特效对前几帧画面的混合，也就是动态模糊。
+The focus blur of cutscenes. For now they stay sharp with it: the original blurs what is far from the camera's focus, and that part isn't drawn yet. Off skips its work, a little faster.	控制过场动画的景深处理。关闭可以减少部分渲染开销。
+The zoom blur around a roaring monster, and in the cutscenes that use it.	控制怪物咆哮或部分过场的径向模糊。
+The heat shimmer of hot areas.	控制炎热区域的空气扭曲。
+How fast the right stick turns the camera at full tilt. A small tilt turns it slowly, for aiming.	调整右摇杆推到底时的视角旋转速度。轻推时可慢速瞄准。
+A button of the port's that shows or hides the map the game draws on the main screen (the HUD's Area map), in quests. The game draws it there when the Map isn't among your touch screen panels (Customize Panels, quest menu). Customize controls and HUD places it.	狩猎中显示或隐藏上屏地图。先在任务菜单的「自定义面板」里移除下屏地图，再在 HUD 布局中调整按钮位置。
+The port's own button, not one of the game's: a tap locks the camera on the monster and it keeps turning to it; another tap lets go. The target button changes the monster. It lights up while the lock-on is on, and shows while Lock-on is on in Controls.	点击锁定怪物，镜头会持续朝向目标，再点一次取消。可用目标键切换怪物。
+The port's own button, in the Smithy while it shows a weapon (Forge, Upgrade): a tap opens that weapon's tree, with what you have and wear, the weapons before it and the next ones as ?. The right stick's click opens it too. Move it or make it bigger with Customize controls and HUD.	在铁匠铺的锻造或升级界面点击此按钮可打开武器树。按下手柄右摇杆也可打开。
+Change the ammo or the coating. A swipe up or down on the item bar does it too.	切换弹药或瓶。也可在道具栏上向上或向下滑动。
+On: the movement stick comes to where your thumb lands near it, and goes back to its place when you lift it. Off: it stays where it is.	开启后，移动摇杆会跟随摇杆附近的触点，松手后回到原位置。关闭后固定在原位。
+On: push the movement stick past its edge to run, as before. Slide it up onto the small circle with a padlock that shows above it, which lights up, and lift your thumb there: the run locks and the hunter keeps running forward (steer with the camera), until you touch the stick or the circle again, draw the weapon or open a menu. Off: the stick only walks, and a Run button shows above the attacks instead: it runs while held.	开启后，摇杆推出外圈可疾跑。滑到上方锁定区域并松手可保持奔跑，重新触碰摇杆、拔刀或打开菜单会取消。关闭后使用独立的奔跑键。
+With Slide between buttons off: with the weapon out, a thumb that lands on Guard and slides onto the attacks keeps guarding (R held), for the moves that need R and an attack together, like a lance's counter or a shield's thrust. Off: the slide lets go of R. With Slide between buttons on, every slide keeps both.	从防御键滑向攻击键时可保持按住 R，用于需要同时按 R 和攻击键的招式。如果开启了「在按键间滑动会同时按下两键」，滑动始终保留两键。
+Japan	日本
+USA	美版
+Europe	欧版
+This copy of the game has no hubs: they are for MH4U, USA or Europe (Monster Hunter 4G can't join them).	日版 MH4G 无法加入美版或欧版 MH4U 专用大厅。
+Online hubs are unavailable for Japanese MH4G.	日版 MH4G 不支持此大厅服务。
+This copy looks modified (a repack from a download site?): %s. The port needs a copy made from your own game, untouched.	文件存在异常：%s。请重新准备自己游戏的日版本体与匹配的 1.2 汉化补丁。
+· and %d more	· 还有 %d 项
+Its options go back as they come. Nothing changes until you save.	恢复此处默认设置，保存后生效。
+The game closes and opens again. Save your hunt in the game first.	游戏将重启，请先保存游戏进度。
+The game closes. Save your hunt in the game first: what was not saved there is lost.	游戏将关闭，请先在游戏中保存进度。
+Code mods clash: %s, %s	代码模组冲突：%s、%s
+%s replaces the game's program	%s 会替换游戏程序
+%s and %s both replace the game's code: only %s's runs. Turn one of them off.	%s 和 %s 都会替换游戏代码，目前仅使用 %s。请关闭其中一个。
+Mods change the same files (%d): select to review	有模组修改了相同文件（%d），点击查看
+%s and %s both change %d file(s); %s is used	%s 和 %s 都修改了 %d 个文件，当前使用 %s。
+The chat button: drag to move, a pinch or - / + for its size  -  Reset puts it back	拖动聊天按钮可移动，双指缩放或按 −／＋可调大小，重置可恢复原位。
+Press each of the 3DS's buttons on it, one by one. From then on it is read that way.	按提示逐一绑定 3DS 的各个按键，之后会按此映射读取手柄。
+It is read as SDL reads it again: at once if SDL knew it, else from the next start.	如果 SDL 已识别此设备，修改立即生效。否则需要重启应用。
+%s: read as before again.	%s：已恢复原来的读取方式。
+%s: read as before from the next start.	%s：下次启动时恢复原来的读取方式。
+On the screen, or with another controller: the one being mapped is not read by the menu meanwhile.	请用触屏或另一个手柄操作。正在映射的手柄暂时无法操作菜单。
+A button of your own presses several of the game's together (A+X, say). Place it with Customize controls and HUD.	组合键可同时按下多个游戏按键（例如 A＋X）。在「自定义操作与 HUD」中可调整位置。
+A button of your own presses several of the game's together (A+X, say). Give it a controller's button here.	组合键可同时按下多个游戏按键（例如 A＋X）。在这里绑定它对应的手柄键。
+Buttons of your own that press several of the game's at once, on a controller's button.	把同时按下多个游戏按键的操作绑定到一个手柄键。
+That button of a controller does the same, and no longer does what it did.	绑定后，此手柄键会执行组合键操作，代替原有功能。
+What a controller's right stick click does (its row in Controls, Controller): the lock-on by default.	设置按下右摇杆时的动作，默认是锁定怪物。也可以在「操作 → 手柄」里调整。
+Combined button %d has no buttons yet: choose them in Buttons on the screen.	组合键 %d 尚未绑定按键，请在「屏幕上的按键」中设置。
+4 to 20 letters, digits, spaces, '.', '_' or '-'.	4 到 20 个字符，可使用字母、数字、空格和 . _ -。
+Its IP or name, and :port if it is not 24872.	填写 IP 或主机名。若端口不是 24872，在地址后添加端口号。
+The room's, if it has one.	房间设有密码时，请填写该密码。
+1 to 65535; rooms use 24872.	可用端口范围为 1 到 65535，房间默认使用 24872。
+A tap kicks this hunter out of the room, or bans them.	点击可将该玩家移出房间或封禁该玩家。
+A lobby's address, as http://name:port. None comes with the app.	填写房间列表服务器地址，格式为 http://名称:端口。应用未预设服务器。
+UDP port %s is in use on this phone: choose another one.	此手机的 UDP 端口 %s 已被占用，请改用其他端口。
+That is not an address: an IP or a name, and :port if it is not 24872.	地址无效，请填写 IP 或主机名。若端口不是 24872，请附上端口号。
+%s did not work: the system's driver was used instead.	%s 无法使用，已改用系统驱动。
+%s: its files are deleted. To use it again, import its .zip again.	%s 的文件已删除。若要使用，请重新导入 ZIP。
+%s: its files are deleted from the app. To use it again, add it again.	%s 的文件已从应用中删除，重新添加后可再次使用。
+%s: it is deleted from the cheats file. To use it again, import it again.	%s 已从金手指文件中移除。若要使用，请重新导入。
+No app here can open web pages.	此设备上找不到能打开网页的应用。
+Open the project's page?	打开项目主页？
+It opens in your browser. On phones with little memory, Android may close the game, so save in the game first.	将在浏览器打开。内存不足时 Android 可能关闭游戏，请先保存进度。
+Open the community's Discord?	打开社区 Discord？
+Shows the thank-you again, as it showed the first time the game opened.	重新显示首次启动时的致谢。
+It finds where to write while the game runs (a pointer): that can't be built into the code library.	此金手指在运行时通过指针寻找写入位置，无法编入游戏库。
+It writes values it reads while the game runs: that can't be built into the code library.	此金手指使用游戏运行时读取的值，无法编入游戏库。
+It could not be made a code mod (%s).	无法转换为代码模组（%s）。
+Drag to move  -  pinch or use - / + for its size	拖动可移动，双指缩放或用 −／＋调整大小
+The panel: drag its title to move it  -  pinch or use - / + for its size	拖动面板标题可移动，双指缩放或用 −／＋调整大小
+Tap a control or a part of the game's screen to pick it, drag it to move it	点按控件或画面元素可选中，拖动可移动
+Drag it where you want it in your hunts	拖动到狩猎时想使用的位置
+Drag it where you want it  -  to see the map here, take the Map off your panels: Customize Panels (quest menu)	拖动到合适位置。要显示上屏地图，请在任务菜单的「自定义面板」里移除下屏地图。
+Shows while a menu of the game's is open - drag to move, pinch or use - / + for its size	游戏菜单打开时显示。拖动可移动，双指缩放或用 −／＋调整大小。
+Attacks: pill	攻击布局：胶囊式
+Attacks: buttons	攻击布局：独立按键
+Attacks: corner	攻击布局：角落式
+Layout: ranged	布局：远程
+Layout: melee	布局：近战
+Hunt / menus	狩猎／菜单
+Attack  A	攻击  A
+Draw / attack  X	拔刀／攻击  X
+Attack and guard	攻击与防御
+Hidden: Show brings it back	已隐藏，点显示可恢复
+Drag it where you want it in your hunts  -  pinch or use - / + for its size	拖到狩猎时适合的位置，双指缩放或用 −／＋调整大小
+Drag it where you want it  -  - / + for its size, a pinch for the area a tap uses it in	拖动可移动，−／＋调整大小，双指缩放可调整触摸区域
+With an emulator-style layout in use, this shows or hides its own button, as Hide does in its editor.	使用模拟器风格布局时，这里可显示或隐藏对应按键，效果与编辑器中的「隐藏」相同。
+The layout is in use, but profile %d couldn't be saved in its folder. Is the save folder there?	布局已经启用，但无法保存到栏位 %d。请检查存档目录是否存在。
+Pick a profile. They are kept in your save folder, and go with it to your other devices.	选择控制布局。布局保存在存档文件夹，可随存档迁移到其他设备。
+Pick a profile. Save in the editor plays with the one you are editing.	选择控制布局。在编辑器保存后即可使用当前布局。
+Profile %d is empty: New makes a layout in it	布局栏位 %d 为空。点击新建可创建布局。
+You are editing profile %d already	正在编辑布局 %d
+Profile %d can't be read. Is the save folder there?	无法读取布局 %d。请检查存档目录是否存在。
+Profile %d loaded: Save plays with it, Cancel goes back	已加载布局 %d。保存后应用，取消可返回。
+Profile %d holds a layout: tap Save here again to replace it	栏位 %d 已有布局。再次点保存可覆盖。
+Profile %d couldn't be saved. Is the save folder there?	无法保存布局 %d。请检查存档目录是否存在。
+Saved in profile %d, which the editor edits now: its Save plays with it	已保存到布局 %d，并在编辑器打开。点击保存即可使用。
+Profile %d holds a layout: tap New again to start it over	栏位 %d 已有布局。再次点新建将重新创建。
+That .zip has files that would go outside its folder: it was not imported.	ZIP 包包含超出目标目录的文件路径，导入已中止。
+Profile %d has changes you haven't saved: tap again to leave them	布局 %d 有未保存的修改，再点一次将放弃修改。
+That controller button presses these buttons instead of its own (%s). Only one combined button can have it.	此手柄键将按下这些按键，替代原有功能（%s）。同一个手柄键只能绑定一个组合键。
+A new layout in profile %d: Save keeps it and plays with it	已在栏位 %d 新建布局，保存后即可使用。
+Profile %d is in use or being edited: it can't be emptied	布局 %d 正在使用或编辑，无法清空。
+Tap Delete again to empty profile %d	再次点击删除可清空布局 %d
+Profile %d couldn't be emptied	无法清空布局 %d
+Profile %d emptied	布局 %d 已清空
+Profile %d: an emulator-style layout	布局 %d：模拟器风格
+Profile %d: a port layout	布局 %d：本移植版风格
+Profile %d: emulator style	布局 %d：模拟器风格
+Profile %d: ours	布局 %d：本移植版风格
+No pictures yet: Add pictures copies yours in (PNG or JPG). They are your own responsibility.	还没有图片。点击「添加图片」可导入 PNG 或 JPG。
+Page %d of %d. The pictures you add are your own responsibility.	第 %d 页，共 %d 页。添加的图片由你自行管理。
+For: base	用于：摇杆底座
+For: knob	用于：摇杆帽
+the stick's knob	摇杆帽
+For: pad	用于：方向键
+For: SELECT	用于：SELECT 键
+the menu pad's SELECT	菜单方向键的 SELECT 键
+Drag it where you want it  -  pinch or use - / + for the area a tap uses it in	拖动可移动，双指缩放或用 −／＋调整触摸区域
+Touch controls hidden: long-press an empty spot to show them again.	触屏操作已隐藏，长按空白处可恢复。
+You can turn this off in Settings › Controls › Touch controls.	可在「设置 → 操作 → 触屏操作」中关闭此功能。
+Plus  +	加号  +
+The FPS counter: drag it to move it  -  Reset puts it back at the top	拖动可移动帧率面板，重置可放回顶部。
+Quick items: drag to move, its corner handle, a pinch or - / + for its size  -  Reset puts it back	拖动可移动快捷道具。拖动角落、双指缩放或用 −／＋可调整大小，重置可恢复原位。
+The monsters' health bar: drag to move, its corner handle, a pinch or - / + for its size  -  Reset puts it back	拖动可移动怪物血条。拖动角落、双指缩放或用 −／＋可调整大小，重置可恢复原位。
+Kept in the "layout profiles" folder of your save folder (or of the app's), with your saves.	控制布局与存档一起保存在存档目录（或应用目录）下的 layout profiles 文件夹。
+Combined button 1	组合键 1
+Combined button 2	组合键 2
+Combined button 3	组合键 3
+Combined button 4	组合键 4
+Combined button 5	组合键 5
+Combined button 6	组合键 6
+Combined button 7	组合键 7
+Combined button 8	组合键 8
+Combined button 9	组合键 9
+Combined button 10	组合键 10
+Combined button 11	组合键 11
+Combined button 12	组合键 12
+Combined button 13	组合键 13
+Combined button 14	组合键 14
+Combined button 15	组合键 15
+Off: the game as the options below make it, at the resolution and frame rate you chose. On trades looks for frames on a weak phone; Toaster trades them for battery and a cool phone.	关闭性能预设，使用下方手动选择的分辨率、画质和帧率。
+On: frames before looks, for a weak phone. 60 FPS (30 on a phone without a fast core), the 3D picture at a third of your screen's resolution (the 3DS's own on a 720-line screen), and no screen filters, anti-aliasing or shadows. The picture is softer and plainer; a Moto g06 runs twice the frames of 30. You can still change each of them afterwards.	适合性能较低的手机。降低 3D 分辨率，关闭画面滤镜、抗锯齿和阴影以提高帧率。各项仍可手动修改。
+Toaster: the battery and the phone's heat before everything. A steady 30 FPS, the 3DS's own rate (half the phone's work of 60), the 3DS's own resolution, no screen filters, anti-aliasing or shadows, and no reverb. The plainest picture, for long hunts on one charge. You can still change each of them afterwards.	优先省电与控温。限制为 30 帧，使用 3DS 原始分辨率，关闭滤镜、抗锯齿、阴影和混响。各项仍可手动修改。
+Brick: below Toaster, for the weakest phones. Everything Toaster does (a steady 30 FPS, the 3DS's own resolution, no screen filters, anti-aliasing, shadows or reverb), and the 3D world's textures at a sixteenth of their size, drawn as big sharp blocks, with the top screen's pixels sharp: less for the phone to read each frame. It looks blocky, a little like the PS1, but nothing is added for the look (that is the PS1 filter). You can still change each of Toaster's settings afterwards.	用于性能最低的设备。在省电预设基础上进一步缩小 3D 纹理，画面会呈现明显像素块，以减少渲染开销。
+When the phone cannot hold the frame rate limit, the game runs at an even half of it (a third, ...) instead of swinging between the two: 60 steady rather than 70 to 110 on a 120 FPS limit. It tries the full rate again now and then, and keeps it when the phone holds it. Smoother to the eye, fewer frames.	无法稳定达到帧率上限时，会尝试使用更均匀的帧率。例如上限为 120 帧时，可稳定为 60 帧。设备性能恢复后会再次尝试较高帧率。
+The most frames a second, 15 to 240: left and right change it by one, a tap offers the usual ones. 60 is smoother; 30 is the 3DS's, heats the phone less and saves battery. Above 60 for fast phones with a screen that fast: the game keeps its speed, only more frames are drawn. 15, 20 and 25 for a phone that cannot hold 30, or for the longest battery: the game still keeps its speed, with fewer frames. 15 and 20 are shown as evenly as 30; 25 does not divide a 60 Hz screen, so its frames last two and three refreshes in turn (less even than 20 or 30).	设定每秒最高帧数，范围为 15 到 240。更高帧率更流畅，更低帧率有助于控温和省电。帧率设置不改变游戏运行速度。
+The game's own anti-aliasing, which smooths the edges. Off saves its pass: at a high 3D resolution the edges stay fine, and a weak phone gains frames.	平滑画面边缘。关闭可减轻渲染负担，较高的 3D 分辨率也能使边缘更平滑。
+Full: each texture of the pack as it comes, the pack's own look. Half: half its width and height, a quarter of the memory, for a phone that runs short of it with a whole pack (only textures four times the game's or more, so they stay at least twice as sharp as the game's own). It applies at the next start.	原尺寸保留材质包画质。半尺寸将大纹理的宽高减半，占用约四分之一内存，下次启动生效。
+The game's dither pattern, which hides banding on the 3DS's screens. Above 1x it shows as a fine grid over everything: turn it off.	原版 3DS 画面上的抖动图案可减轻色带。高分辨率下如果出现细网格，可关闭此项。
+The game's volume. It applies at once.	调整游戏音量，立即生效。
+The echo of caves and rooms. Off: the sound is dry. It applies at once.	控制洞穴和房间里的回声，立即生效。
+At your own risk: a Vulkan driver of your own for this phone's GPU (Turnip for an Adreno, PanVK for a Mali...), from the next start. System is the phone's own. A driver that fails at the start is given up by itself, and the system's is used. Reports of a game with a driver of its own are not looked into: try it with System first.	选择系统驱动或自行导入的 Vulkan 驱动，下次启动生效。所选驱动无法启动时会回退到系统驱动。
+Adds a driver from a .zip with meta.json and its library, the format of the emulators' driver packages. It is copied into the app: the .zip can be deleted afterwards.	导入带 meta.json 和驱动库的模拟器格式 ZIP 驱动包。
+How far the aim turns for a turn of the phone or the controller: 1.0x the same angle.	调整陀螺仪转动对应的瞄准幅度。1.0 倍表示转动角度相同。
+Camera: the right stick turns the camera smoothly, as far as you tilt it, without the game's Circle Pad Pro option. C-stick: it is the New 3DS's C-stick, which the game reads only with that option on and turns in steps.	「镜头」可用右摇杆平滑转动视角。「C 摇杆」模拟 New 3DS 的 C 摇杆，需要启用游戏内的扩展摇杆选项。
+The camera turns the other way when the right stick goes left or right.	让右摇杆的左右方向和镜头转向相反。
+The camera turns the other way when the right stick goes up or down.	让右摇杆的上下方向和镜头转向相反。
+How far a stick has to move before it counts. More if your controller's sticks drift; less to feel the smallest movement.	决定摇杆推到多远才算输入。摇杆漂移时可提高，想感应更小的动作可降低。
+For a controller the game does not read well: press each button once and it works from then on. The map is kept for that controller.	为识别异常的手柄逐个绑定按键。映射会按手柄保存。
+Tap the Lock-on button on the screen (or click the right stick of a controller) and the camera keeps turning to the monster, the one the Target Cam chose or the nearest large one, until you tap it again. The target button changes the monster. Turning the camera yourself pauses it for a moment.	点击锁定键或按下手柄右摇杆，镜头会追踪目标怪物。再次点击取消，手动转动视角会暂时暂停追踪。
+On: dragging to turn the camera only works on the right half of the screen, so a missed touch near the stick doesn't move the camera. Off: a drag anywhere no control is turns it.	开启后只有在屏幕右半边拖动才会转动镜头。关闭时，触屏上没有按键的位置都可以转动镜头。
+On: a finger that slides from one button onto another keeps the first pressed with the second, as two fingers would: R onto A or X for the Insect Glaive's kinsect, R onto B, Guard onto the attacks. Back onto the first, that one alone. Not in the game's menus. Off: as before, the slide lets go of the first.	手指从一个按键滑到另一个时保留前一个按键，例如同时按下 R 和攻击键。此设置在游戏菜单中不生效。
+The D-pad during a hunt. In the game's menus the menu pad takes its place, unless D-pad in menus is on.	在狩猎时显示方向键。菜单内默认改用菜单方向键。
+On: the D-pad stays on the screen in the game's menus too, beside the menu pad, and moves their cursor. Off: the menu pad takes its place while a menu is open.	开启后，游戏菜单中也会保留普通方向键，并可用它移动光标。
+The menu pad's L and R tabs above it, which turn the menus' pages. Off: the menu pad without them.	在菜单方向键上方显示 L 和 R，用来切换页签。
+While a menu of the game's is open, a small pad under your right thumb moves its cursor, with L and R above it to turn the pages (and a small SELECT below it while SELECT in hunts is off). The movement stick moves the cursor too, in the menus that read it. If the pad covers a combined button, move it with Customize controls and HUD. Off: no pad in the menus; a drag on the screen moves their cursor, and the movement stick in the menus that read it.	游戏菜单打开时显示方向键，使右手可以移动光标或用 L／R 翻页。关闭后可滑动屏幕移动菜单光标。
+How long they are held, so nobody ends the quest by accident.	设置需要同时长按多久才会结束等待，以免误操作。
+Your name in the room: 4 to 20 letters, digits, spaces, '.', '_' or '-'. Two hunters in one room can't share one.	设置房间昵称，允许 4 到 20 个字符，同一房间内昵称不能重复。
+The room's address: its IP or name, and :port if it is not 24872, as 203.0.113.7:24872. Rooms of Azahar, of its room server and of other phones with this app all work. Empty: none.	填写联机房间的 IP 或主机名。如果端口不是 24872，需要附上端口号。
+The room's password, if it has one. A room you host on this phone asks for this one too. Empty: none.	填写联机房间的密码。自己创建房间时也会使用这里的密码，留空则无需密码。
+Joins the room at the address above, and remembers it. It works while the game runs: join before going to the Gathering Hall, and the game's Local Play finds the room's hunters.	加入所填地址的房间。建议进入集会所前先加入，再在游戏内使用本地联机。
+Leaves the room. A Gathering Hall or a hunt with its hunters ends for you.	退出房间。如果正在与房间内的玩家狩猎或在集会所，本次联机会结束。
+How many hunters the room takes, you included.	设置房间可容纳的总人数，包括房主。
+Opens a room on this phone and joins it as its moderator; the others join it with this phone's address. It stays open until you close it or close the app.	在本机创建并加入一个联机房间。其他玩家可通过本机地址加入。
+Closes the room on this phone: everyone in it leaves.	关闭这台手机创建的房间，所有玩家都会退出。
+Writes a line to everyone in the room.	向房间内所有玩家发送消息。
+The language of this menu. Phone's: the one your phone uses.	设置此菜单的语言。自动模式使用简体中文。
+The colours of this menu.	更改设置菜单的配色。
+The size of this menu, 50 % to 200 %.	将菜单大小调整为 50 % 到 200 %。
+The game stops while you are in another app, and goes on where it was when you come back. Off: it keeps running, as a hunt with others online needs; it uses battery meanwhile.	切换到其他应用时暂停游戏。联机需要保持游戏运行，可以关闭此项。
+The game waits while this menu is open, when you play alone. With others in a room it goes on.	单人游戏中打开设置菜单时暂停画面，联机时继续运行。
+At most once a day the app asks GitHub for the latest version (nothing else is sent) and tells you at the next start when there is a new one. It never downloads or installs anything by itself.	应用会查询 GitHub 的最新版本并提示更新。安装需要你手动操作。
+Where your save is kept. Choose a folder that a sync app shares with your other devices to carry your hunt between them. Your save is copied there first, and the game restarts to use it. The guild cards, event quests and the Palico go with it.	选择存档存放位置。更换目录时会复制主存档与额外存档，并重启游戏。
+Brings your save from an emulator or another device. It replaces the one on this device, and the current save is kept in a copy.	从模拟器或另一台设备导入存档。现有存档会先备份，再由导入内容替换。
+Copies your save to a folder you choose, to take it to an emulator or another device.	将存档复制到你选择的目录，以便在模拟器或另一台设备上使用。
+Where the game's files are read from. A new folder is used the next time the game starts.	游戏从此目录读取文件。重新选择目录后，在下次启动时使用新文件。
+Reads every game file and compares it with the version the port needs: says what is missing, cut short, changed or from another version, and what to do. It can take a few minutes; it changes and downloads nothing.	检查日版 MH4G 游戏本体、1.2 汉化补丁、游戏库和存档。文件检查可能需要几分钟，过程中不会修改游戏文件。
+Makes the game's code library on this phone, from your own game and update in the game folder, with the code mod you choose (the single-screen mod, for one). No PC needed. The first time it downloads the tools (about 100 MB). It takes 15 minutes to 2 hours and goes on in the background; the game starts again to use it.	在手机上用你自己的游戏本体和 1.2 汉化补丁生成配套的 .so 与 .id。首次构建需要下载工具，可在后台继续。
+Sends the game's log to the app you choose, for whoever is helping you with a problem.	将游戏日志分享到你选择的应用，以便排查问题。
+The licenses of the software this app is made with, and this app's own with its additional terms.	查看本应用及第三方组件的许可证和附加条款。
+Shows again the credits that appear when the app opens.	查看首次启动时显示的致谢。
+Closes the game and opens it again, for the options marked *. Save in the game first.	重启游戏以应用标有星号的设置。请先在游戏里保存进度。
+Closes the game and the app. Save your hunt in the game first.	关闭游戏与应用。请先保存游戏进度。
+Closes this menu.	关闭设置菜单。
+A mod with an exefs folder changes the game's code, and this port runs that code translated ahead of time: your code library has to be made with the same code mods turned on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC). If they don't match, the game won't start.	代码模组会改变游戏代码，需用相同的模组重新构建游戏库，否则无法启动。
+Mods that change the same game files: where both are on, the one lower in the list is used. Select it to see each pair and choose which mod is used.	查看修改同一个文件的模组。都开启时，列表中靠后的模组会覆盖前面的。
+Orders the mods that change the same files from the biggest to the smallest, so a small tweak wins over a large overhaul. The others keep their places.	按文件覆盖范围调整冲突模组的顺序，让较小的模组可以覆盖大型模组。
+Reads the mods folder again: a mod added there joins the end of the list, on; one deleted there leaves it.	重新扫描游戏目录的 mods 文件夹，同步增删的模组。
+Deletes a cheat from the cheats file.	从金手指文件中删除此项。
+After a potion or a ration, moving, rolling or any other action ends the flex at once. What you drank still works; standing still, the flex plays whole. jM5557's idea.	使用药剂或口粮后，可以移动、翻滚或执行其他动作来取消收尾动作，已获得的效果仍会保留。此功能由 jM5557 提议。
+B while sharpening rolls out of it, as in later Monster Hunter games. jM5557's idea.	磨刀期间按 B 可以翻滚取消。此功能由 jM5557 提议。
+Puts the options of this section (or of this page) back as they come. Nothing changes until you save.	恢复此页面或分区的默认设置，保存后生效。

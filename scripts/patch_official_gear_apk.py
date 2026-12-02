@@ -17,7 +17,7 @@ from patch_local_gear_apk import BUILDER_ASSET, builder_library_id, patch_builde
 OFFICIAL_APK_SHA256 = "cec830b501f53359a3661d5646a88d7910373144d5af7d82dd9f4d130aa0b772"
 PACKAGE = "com.mh4g.gearui"
 BASE_PACKAGE = "com.mh4u.native"
-VERSION_CODE = 35
+VERSION_CODE = 36
 ELF = "lib/arm64-v8a/libmain.so"
 
 OLD_TITLES = "1220 2301 9102 1a02 9002 1203 4d02 0103 1a02 8f02 1214 4d02 0104"

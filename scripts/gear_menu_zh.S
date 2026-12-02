@@ -19,3 +19,82 @@ mh4g_touch_text:
 .Lkeep_language:
     stp x29, x30, [sp, #-0x30]!
     b menu_touch_text_continue
+
+.global mh4g_verify_format
+mh4g_verify_format:
+    // Preserve the variadic integer, SIMD, and indirect return arguments.
+    sub sp, sp, #224
+    stp x0, x1, [sp]
+    stp x2, x3, [sp, #16]
+    stp x4, x5, [sp, #32]
+    stp x6, x7, [sp, #48]
+    stp x8, x30, [sp, #64]
+    stp q0, q1, [sp, #80]
+    stp q2, q3, [sp, #112]
+    stp q4, q5, [sp, #144]
+    stp q6, q7, [sp, #176]
+    bl mh4g_local_menu_text
+    ldr x1, [sp, #8]
+    ldp x2, x3, [sp, #16]
+    ldp x4, x5, [sp, #32]
+    ldp x6, x7, [sp, #48]
+    ldp x8, x30, [sp, #64]
+    ldp q0, q1, [sp, #80]
+    ldp q2, q3, [sp, #112]
+    ldp q4, q5, [sp, #144]
+    ldp q6, q7, [sp, #176]
+    add sp, sp, #224
+    stp x29, x30, [sp, #-0x40]!
+    b stock_verify_format_continue
+
+.global mh4g_verify_regions
+mh4g_verify_regions:
+    // The two validity flags and the low title IDs come from the container check.
+    ldr w10, [sp, #0x130]
+    and w11, w10, w24
+    cbz w11, .Lpartial
+    cmp w22, w28
+    b.eq .Lpartial
+    b verify_mismatched_regions
+.Lpartial:
+    cmp w10, w9
+    b.ne .Lwrong_region
+    cmp w24, w8
+    b.eq .Lcorrect_region
+.Lwrong_region:
+    b verify_requires_japan
+.Lcorrect_region:
+    b verify_update_details
+
+.global mh4g_verify_japan_base
+mh4g_verify_japan_base:
+    // The base is identified by program ID. The known code is in the update.
+    adrp x25, verify_base_record
+    add x25, x25, :lo12:verify_base_record
+    b verify_show_base
+
+.macro verify_label dst, literal
+.global \dst
+\dst:
+    adrp x2, \literal
+    add x2, x2, :lo12:\literal
+    ret
+.endm
+// For dynamic report lines the two localized arguments are chosen before formatting.
+.macro verify_chinese_label dst, english, chinese
+.global \dst
+\dst:
+    adrp x2, \english
+    add x2, x2, :lo12:\english
+    adrp x16, menu_language
+    ldr w16, [x16, :lo12:menu_language]
+    cbnz w16, 1f
+    adrp x2, \chinese
+    add x2, x2, :lo12:\chinese
+1:
+    ret
+.endm
+verify_chinese_label mh4g_verify_base_en, mh4g_verify_region_en, mh4g_verify_region_zh
+verify_label mh4g_verify_base_es, mh4g_verify_region_es
+verify_chinese_label mh4g_verify_patch_en, mh4g_verify_update_en, mh4g_verify_update_zh
+verify_label mh4g_verify_patch_es, mh4g_verify_update_es
