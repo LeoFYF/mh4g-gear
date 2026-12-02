@@ -297,11 +297,11 @@ final class DlcImport {
             else if (firstState == null && !k.state.equals("missing")) firstState = k.state;
         }
         String low = t.low();
-        if (!low.equals("00126300") && !low.equals("00126100"))
+        if (!low.equals("00126300") && !low.equals("00126100") && !low.equals("0011d700"))
             t.problem = t("El DLC " + t.id() + " no es de Monster Hunter 4 Ultimate.", "The DLC " + t.id() + " is not Monster Hunter 4 Ultimate's.");
         else if (!low.equals(game))
-            t.problem = t("Ese DLC es de la versión " + (low.equals("00126100") ? "europea" : "de EE. UU.") + " y tu juego es de la otra: solo sirve el de la misma región.",
-                          "That DLC is for the " + (low.equals("00126100") ? "European" : "USA") + " game and yours is the other one: only the same region's works.");
+            t.problem = t("Ese DLC es de otra región. Elige el DLC de la misma región que tu juego.",
+                          "That DLC is from a different region. Choose DLC for your game's region.");
         else if (t.readable == 0)
             t.problem = t("El DLC " + t.id() + " ", "The DLC " + t.id() + " ") + why(firstState != null ? firstState : "missing");
         else if (firstState != null)  // some contents can be read, some can't: one bad copy, refused as a whole

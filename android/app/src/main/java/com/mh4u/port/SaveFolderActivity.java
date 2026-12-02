@@ -235,12 +235,12 @@ public class SaveFolderActivity extends Activity {
 
     private void browse() {
         File f = SaveFolder.chosen(this);
-        File at = f != null ? (f.getName().equals(SaveFolder.SUB) ? f.getParentFile() : f) : null;
+        File at = f != null ? (SaveFolder.namedRoot(f.getName()) ? f.getParentFile() : f) : null;
         FolderBrowser.open(this, at, es ? "ELIGE LA CARPETA DE PARTIDAS" : "CHOOSE THE SAVE FOLDER",
                 SaveFolder::holdsSave,
                 (dir, holds) -> holds ? (es ? "✓ Aquí hay una partida." : "✓ There is a save here.")
-                                      : (es ? "Tu partida va en una carpeta llamada MH4U save, que se crea aquí."
-                                            : "Your save goes in a folder named MH4U save, made here."),
+                                      : (es ? "Tu partida va en una carpeta llamada MH4G save, que se crea aquí."
+                                            : "Your save goes in a folder named MH4G save, made here."),
                 this::picked, this::systemPicker, true);
     }
 
@@ -268,7 +268,7 @@ public class SaveFolderActivity extends Activity {
     private void picked(File dir) {
         String no = SaveFolder.refusal(this, dir, es);
         if (no != null) { say(no, true); return; }
-        File to = SaveFolder.resolve(dir), from = SaveFolder.active(this);
+        File to = SaveFolder.resolve(dir, SaveFolder.chosen(this)), from = SaveFolder.active(this);
         if (to.equals(SaveFolder.chosen(this))) {
             say(es ? "Esa ya es tu carpeta de partidas." : "That is your save folder already.", false);
             return;

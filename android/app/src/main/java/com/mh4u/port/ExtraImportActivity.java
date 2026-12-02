@@ -247,12 +247,13 @@ public class ExtraImportActivity extends Activity {
         return out;
     }
 
-    /** The game an extra data folder's path says: its id, 00001263 (USA) or 00001261 (Europe). */
+    /** The game named by an emulator's extra data folder or a Checkpoint backup. */
     private static String titleOf(File dir) {
         for (File d = dir; d != null; d = d.getParentFile()) {
             String n = d.getName().toLowerCase(Locale.ROOT);
             if (n.equals("00001263") || n.contains("0x01263")) return "00126300";
             if (n.equals("00001261") || n.contains("0x01261")) return "00126100";
+            if (n.equals("000011d7") || n.contains("0x011d7")) return "0011d700";
         }
         return null;
     }
@@ -262,7 +263,7 @@ public class ExtraImportActivity extends Activity {
      * extdata/00000000/0000126x/user, as SaveActivity finds a save), or a couple of levels down (a Checkpoint backup's
      * folder of dates). null: none.
      */
-    private static Found find(File dir, int depth) {
+    private static Found find(File dir, int depth, String preferredTitle) {
         if (dir == null || depth > 3) return null;
         List<File> here = questsIn(dir);
         if (!here.isEmpty()) {
@@ -270,7 +271,7 @@ public class ExtraImportActivity extends Activity {
             f.quests = here;
             f.from = here.get(0).getParentFile();
             f.title = titleOf(f.from);
-            return f;
+            return preferredTitle != null && f.title != null && !preferredTitle.equals(f.title) ? null : f;
         }
         File n3ds = dir.getName().equals("Nintendo 3DS") ? dir : new File(dir, "Nintendo 3DS");
         if (!n3ds.isDirectory() && new File(dir, "sdmc/Nintendo 3DS").isDirectory()) n3ds = new File(dir, "sdmc/Nintendo 3DS");
@@ -282,8 +283,8 @@ public class ExtraImportActivity extends Activity {
                     File[] ids1 = id0.listFiles(File::isDirectory);
                     if (ids1 == null) continue;
                     for (File id1 : ids1)
-                        for (String ext : new String[] {"00001263", "00001261"}) {
-                            Found f = find(new File(id1, "extdata/00000000/" + ext), 3);
+                        for (String ext : new String[] {"00001263", "00001261", "000011D7", "000011d7"}) {
+                            Found f = find(new File(id1, "extdata/00000000/" + ext), 3, preferredTitle);
                             if (f != null && (best == null || f.quests.size() > best.quests.size())) best = f;
                         }
                 }
@@ -294,7 +295,7 @@ public class ExtraImportActivity extends Activity {
         if (kids == null || kids.length > 40) return null;
         Arrays.sort(kids, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));  // (a Checkpoint backup: the newest)
         for (File k : kids) {
-            Found f = find(k, depth + 1);
+            Found f = find(k, depth + 1, preferredTitle);
             if (f != null) return f;
         }
         return null;
@@ -311,7 +312,8 @@ public class ExtraImportActivity extends Activity {
         leave.setEnabled(false);
         say(es ? "Revisando la carpeta..." : "Checking the folder...", false);
         new Thread(() -> {
-            Found q = find(dir, 0);
+            Found q = find(dir, 0, playerTitle());
+            if (q == null) q = find(dir, 0, null);  // Report a foreign save if it is the only candidate.
             List<DlcImport.Title> dlc = DlcImport.find(dir);
             if (q == null && !dlc.isEmpty()) {
                 q = new Found();
@@ -375,8 +377,8 @@ public class ExtraImportActivity extends Activity {
                       : "There is no room for the DLC (" + (need >> 20) + " MB). Free some space and try again.";
         if (f.quests.isEmpty()) return null;
         if (f.title != null && !f.title.equals(mine))
-            return es ? "Esas misiones son de la versión " + (f.title.equals("00126100") ? "europea" : "de EE. UU.") + " y tu juego es de la otra: solo sirven las de la misma región."
-                      : "Those quests are for the " + (f.title.equals("00126100") ? "European" : "USA") + " game and yours is the other one: only the same region's work.";
+            return es ? "Esas misiones son de otra región. Elige las de la misma región que tu juego."
+                      : "Those quests are from a different region. Choose quests for your game's region.";
         for (File q : f.quests) {
             long n = q.length();
             if (n <= 0 || n > MAX_SIZE)

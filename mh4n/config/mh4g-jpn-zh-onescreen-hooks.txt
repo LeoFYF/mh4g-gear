@@ -1,0 +1,9 @@
+# Canonical USA addresses, translated through the single-screen version map.
+0x00af5250 sMhMain::frame
+0x00ae65a4 nLayout::objectConstants
+0x00bfcfd8 sMhCamera::turnByInput
+0x00c46380 uMhCamera::getProjMatrix
+0x0065c18c aQuest::playing
+0x00694c98 sMhPad::update
+0x003b0804 uMotionBlurFilter::render
+0x002d3168 uMultiBlurFilter::render

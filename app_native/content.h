@@ -32,6 +32,10 @@ unsigned long long content_title_of(const std::string& game_folder);
 // android_main.cpp: the game folder of this run, before the pages are used; content_title() is then its title.
 void content_set_game(const std::string& game_folder);
 unsigned long long content_title();
+inline bool content_has_menu_layout() {
+    const auto title = content_title();
+    return title == kContentTitle || title == 0x000400000011D700ull;
+}
 
 // ---- cheats ---------------------------------------------------------------------------------------------------
 struct ContentCheat {

@@ -41,9 +41,10 @@ import java.util.Map;
  */
 final class SaveFolder {
     private static final String TAG = "MH4U";
-    static final String SUB = "MH4U save", MARKER = ".mh4u-in-use";
+    static final String SUB = "MH4G save", MARKER = ".mh4u-in-use";
+    private static final String OLD_SUB = "MH4U save";
     static final String ZEROS = "00000000000000000000000000000000";
-    static final String[] TITLES = {"00126300", "00126100"};
+    static final String[] TITLES = {"00126300", "00126100", "0011d700"};
     static final String[] FILES = {"system", "user1", "user2", "user3"};
     static final long FRESH_S = 15 * 60;  // (the marker is renewed every 5 minutes: older than this, nobody has it open)
 
@@ -59,13 +60,13 @@ final class SaveFolder {
     static File dataDir(File root, String t) { return new File(sdmc(root), "title/00040000/" + t + "/data/00000001"); }
     static File metaFile(File root, String t) { return new File(sdmc(root), "title/00040000/" + t + "/data/00000001.metadata"); }
     static File extDir(File root, String t) {
-        return new File(sdmc(root), "extdata/00000000/" + (t.equals("00126100") ? "00001261" : "00001263"));
+        return new File(sdmc(root), "extdata/00000000/" + SaveActivity.extId(t));
     }
 
     /**
-     * The game the app runs, as its save's title folder is named (USA 00126300, Europe 00126100): the program id of the
-     * game folder's exheader.bin (an update's counts as the game's), else the one with a save in the save folder, else
-     * the USA one. A save goes there whatever region its own place names (an import checks that first).
+     * The game the app runs, as its save's title folder is named: the program id of the
+     * game folder's exheader.bin (an update's counts as the game's), or the Japanese title before first boot.
+     * An import checks the backup against that region.
      */
     static String gameTitle(Context c) {
         try (java.io.FileInputStream in = new java.io.FileInputStream(new File(c.getFilesDir(), "game/exheader.bin"))) {
@@ -80,8 +81,7 @@ final class SaveFolder {
             }
         } catch (IOException ignored) {
         }
-        for (String t : TITLES) if (new File(dataDir(active(c), t), "system").isFile()) return t;
-        return TITLES[0];
+        return "0011d700"; // The Japanese APK can import a save before its first boot.
     }
 
     static File chosen(Context c) {
@@ -130,17 +130,26 @@ final class SaveFolder {
     }
 
     // ---- choosing a folder
-    /** A folder with the save in it as it is (an Export folder, another device's); else its "MH4U save" folder. */
+    static boolean namedRoot(String name) {
+        return SUB.equals(name) || OLD_SUB.equals(name);
+    }
+
+    /** Preserve an earlier shared root when its parent is selected again, even if both names exist. */
+    static File resolve(File picked, File chosen) {
+        if (chosen != null && namedRoot(chosen.getName()) && picked.equals(chosen.getParentFile())) return chosen;
+        return resolve(picked);
+    }
+
     static File resolve(File picked) {
-        if (describe(picked).valid) return picked;
+        if (namedRoot(picked.getName()) || describe(picked).valid) return picked;
         File sub = new File(picked, SUB);
-        if (sub.isDirectory()) return sub;
-        if (picked.getName().equals(SUB)) return picked;
+        File old = new File(picked, OLD_SUB);
+        if (old.isDirectory() && (!sub.isDirectory() || (describe(old).valid && !describe(sub).valid))) return old;
         return sub;
     }
 
     static boolean holdsSave(File dir) {
-        return describe(dir).valid || describe(new File(dir, SUB)).valid;
+        return describe(resolve(dir)).valid;
     }
 
     static String refusal(Context c, File picked, boolean es) {

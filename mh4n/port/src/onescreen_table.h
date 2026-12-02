@@ -8,6 +8,7 @@ namespace Port::OneScreen::Table {
 
 constexpr std::uint16_t kBlockCount = 327;
 constexpr std::uint32_t kNameCount = 461;
+constexpr int kWeaponGuideScreen = 17;
 // group name hash (1 a yes / no prompt is open, 2 a quest's scene), its block (0xFFFF none)
 constexpr Name kNames[] = {
     {0x00000001u, 65535},  // @prompt

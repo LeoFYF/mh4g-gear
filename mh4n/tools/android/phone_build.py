@@ -28,6 +28,8 @@ Resuming: the work folder stays between runs. The recompiled C is written only w
 compiled again only when its C is newer (tools/recomp/build.py), so a run cut short (the app closed, the phone too hot,
 no battery) goes on from the objects already made; an object the cut left half written is found here and made again.
 The library reaches --dest only whole (written beside it, then renamed), with its .id.
+After successful installation, the phone retains the translation and object cache.
+It drops the duplicate Zig cache unless a full cleanup was requested.
 The stages before the compile (the extraction, the code mods, the analysis and the translation to C with its function
 list, the geometry shaders: minutes of every core on a phone) are done again only when what they are made from changed:
 once they are through, the work folder's inputs.txt keeps a hash of their inputs (the update and the game, the code
@@ -61,7 +63,7 @@ sys.path.insert(0, TOOLS)
 import build_game  # noqa: E402
 
 TITLE = "0004000000126300"
-LIBRARY = "libmh4u_code_native.so"
+LIBRARY = "libmh4g_code_native.so"
 # room the work folder needs: the recompiled C (about 330 MB), its objects (140 MB) and Zig's copies of them (140 MB)
 WORK_SPACE = 800 << 20
 
@@ -307,15 +309,21 @@ class CompileProgress(threading.Thread):
         last = None
         while not self.stop.wait(3):
             try:
-                sources = [f[:-2] for f in os.listdir(self.src) if f.endswith(".c")]
-                done = 0
-                objects = os.listdir(self.obj) if os.path.isdir(self.obj) else []
-                for s in sources:
-                    src_time = os.path.getmtime(os.path.join(self.src, s + ".c"))
-                    if any(o.startswith(s + "-") and o.endswith(".o") and os.path.getmtime(os.path.join(self.obj, o)) >= src_time
-                           for o in objects):
-                        done += 1
-                now = (done, len(sources) + 1)  # (+1: rc_dll.c, the glue)
+                with os.scandir(self.src) as listing:
+                    sources = {entry.name[:-2]: entry.stat().st_mtime_ns
+                               for entry in listing if entry.name.endswith(".c")}
+                done = set()
+                if os.path.isdir(self.obj):
+                    with os.scandir(self.obj) as listing:
+                        for entry in listing:
+                            if not entry.name.endswith(".o"):
+                                continue
+                            source = entry.name.split("-", 1)[0]
+                            if source in sources and entry.stat().st_mtime_ns >= sources[source]:
+                                done.add(source)
+                            elif source == "rc_dll":
+                                done.add(source)
+                now = (len(done), len(sources) + 1)  # (+1: rc_dll.c, the glue)
                 if now != last:
                     emit(f"@@progress compile {now[0]} {now[1]}")
                     last = now
@@ -557,6 +565,46 @@ def translation_progress(tap: Stages) -> None:
     rc.code_cover, rc.data_pointer_entries, rc.recompile = code_cover, data_pointer_entries, recompiled
 
 
+def mobile_title(path):
+    """Read the same container headers as the launcher, without unpacking the game."""
+    reader = build_game.extract_ncch
+    with open(path, "rb") as stream:
+        kind = reader.detect(stream)
+        cia = reader.cia_content0(stream) if kind == "cia" else None
+        base = reader.ncsd_partition0(stream)[0] if kind == "ncsd" else cia.offset if cia else 0
+        ncch = reader.parse_ncch(stream, base)
+        sci = reader._read_at(stream, base + 0x200, 0x200) if ncch.exheader_size else b""
+    return ncch, cia, sci
+
+
+def mh4g_profile_options(args):
+    """Activate only the verified Japanese update; build_game checks its decompressed code hash."""
+    game_id = 0x000400000011D700
+    update_id = 0x0004000E0011D700
+    update, cia, sci = mobile_title(args.update)
+    game = mobile_title(args.game) if args.game else None
+    titles = {update.program_id, cia.title_id if cia else 0, game[0].program_id if game else 0}
+    if titles.isdisjoint((game_id, update_id)):
+        return []
+
+    prefix = os.path.join(build_game.ROOT, build_game.MH4G_PROFILE)
+    catalog = prefix + "-versions.json"
+    profile = build_game.game_version.find("jpn_mh4g", build_game.game_version.load_versions(catalog))
+    if (not cia or cia.title_id != update_id or cia.title_version != profile["title_version"]
+            or update.program_id not in (game_id, update_id) or cia.encrypted or not update.no_crypto
+            or hashlib.sha1(sci).hexdigest() != profile["exheader_sci_sha1"]):
+        raise SystemExit("This MH4G profile needs the matching decrypted Japanese 1.2 Chinese update CIA.")
+    if (not game or game[0].program_id != game_id or not game[0].no_crypto or not game[0].romfs_size
+            or (game[1] and (game[1].title_id != game_id or game[1].encrypted))):
+        raise SystemExit("Choose the decrypted Japanese MH4G base game beside its matching 1.2 update.")
+    mod_args = argparse.Namespace(game_mods=args.game_mods, mods=args.user_mods, no_mods=False,
+                                  native=True, install=None)
+    if args.mod or build_game.mod_folders(mod_args, game_id):
+        raise SystemExit("Build this MH4G profile with its Chinese update and without additional code mods.")
+    return ["--versions", catalog, "--extra", prefix + "-entries.txt",
+            "--port-addresses", prefix + "-port-addresses.txt", "--hooks", prefix + "-hooks.txt", "--tunables", "", "--no-mods"]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--update", required=True, help="the decrypted update .cia (or the game itself for a version without one)")
@@ -622,7 +670,12 @@ def main(argv=None) -> int:
         # (build_game.py with --game-mods also reads every mod of a user folder that is on: mh4n feat-4ucode)
         whole = hasattr(build_game, "mod_folders")
         single = args.mod
-        if args.game_mods and whole:
+        tap.set("extract")
+        profile = mh4g_profile_options(args)
+        if profile:
+            cmd.extend(profile)
+            single = None
+        elif args.game_mods and whole:
             cmd += ["--game-mods", args.game_mods]
             print(f"code mods of {args.game_mods}")
         elif args.user_mods and whole:
@@ -638,7 +691,7 @@ def main(argv=None) -> int:
                 title = stage_mod(single, os.path.join(args.work, "mods"))
                 print(f"code mod from {title}")
             cmd += ["--mods", os.path.join(args.work, "mods")]
-        elif "--game-mods" not in cmd and "--mods" not in cmd:
+        elif not profile and "--game-mods" not in cmd and "--mods" not in cmd:
             cmd += ["--no-mods"]
         tap.set("extract")
 
@@ -682,6 +735,11 @@ def main(argv=None) -> int:
         placed = install(lib, args.dest)
         if args.clean:
             shutil.rmtree(args.work, ignore_errors=True)
+        else:
+            # The objects in recomp/obj are the cache used by build.py.
+            # Zig's second copy is safe to discard once the library is installed.
+            shutil.rmtree(os.path.join(args.work, "zig-cache"), ignore_errors=True)
+            print("kept the translation and compiler objects for future builds")
         emit(f"@@done {placed}")
         return 0
     except SystemExit as e:

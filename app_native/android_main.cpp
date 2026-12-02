@@ -742,13 +742,11 @@ int main(int argc, char* argv[]) {
         const char* env_one = std::getenv("MH4U_SINGLE_SCREEN");
         const std::string run_one = env_one != nullptr ? env_one : one;
         const bool run_on = run_one == "1" || run_one == "on" || run_one == "true" || run_one == "yes";
-        ui_set_one_screen(code_mod || (run_on && content_title() == kContentTitle));
+        ui_set_one_screen(code_mod || (run_on && content_has_menu_layout()));
         if (code_mod) {
             setenv("MH4U_SINGLE_SCREEN", "off", 1);
             if (on) Logf("one screen: off for this start (a code mod is on)");
-        } else if (on && !touch_start_set && content_title() == kContentTitle) {
-            // (the USA game only: another region's library made before 1.0 has no addresses for it, and the hooks keep
-            // the mode off then, so its touch screen stays in view)
+        } else if (on && !touch_start_set && content_has_menu_layout()) {
             ui_set_bottom_default(false);
         }
     }

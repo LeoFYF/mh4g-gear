@@ -343,7 +343,8 @@ def block_place(place, box, own, backdrop_cover=None):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--romfs", action="append", required=True, help="romfs.bin / update_romfs.bin or a dump (repeat)")
-    ap.add_argument("--lang", default="eng")
+    ap.add_argument("--lang", default="eng",
+                    help="layout language; jpn reads MH4G's archives directly under data/")
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "onescreen.json"))
     ap.add_argument("--out", default=os.path.join(ROOT, "port", "src", "onescreen_table.h"))
     args = ap.parse_args(argv)
@@ -351,7 +352,11 @@ def main(argv=None) -> int:
 
     layouts: dict[str, list[Pane]] = {}
     for arc in ARCS:
-        buf = romfs_image.read_file(args.romfs, f"{args.lang}/data/{arc}.arc")
+        # MH4G carries the layouts in its own village archives. Its regional
+        # release has no language folder or separate *_map archive.
+        path = (f"data/{arc.removesuffix('_map')}.arc" if args.lang == "jpn"
+                else f"{args.lang}/data/{arc}.arc")
+        buf = romfs_image.read_file(args.romfs, path)
         if buf is None:
             continue
         for name, data in arc_layouts(buf).items():
@@ -525,6 +530,8 @@ def main(argv=None) -> int:
     w("")
     w(f"constexpr std::uint16_t kBlockCount = {len(blocks)};")
     w(f"constexpr std::uint32_t kNameCount = {len(hashed)};")
+    guide = next((i for i, (c, label, *_) in enumerate(screens) if c == 0 and label == "weapon_guide"), -1)
+    w(f"constexpr int kWeaponGuideScreen = {guide};")
     w("// group name hash (1 a yes / no prompt is open, 2 a quest's scene), its block (0xFFFF none)")
     w("constexpr Name kNames[] = {")
     for h, n in hashed:

@@ -1,3 +1,85 @@
+# MH4G Gear · Android 日版适配测试版
+
+这是针对日版《怪物猎人 4G》1.2 汉化更新的非官方 Android 适配。这里提供适配源码、地址表和本地构建脚本。请使用自己持有的游戏本体、更新与 Gear 基础 APK。
+
+原版 **MH4U for Android and PC** 由 khorne-hub 开发。原版说明、致谢和官方发行请访问 [4u-native 上游项目](https://github.com/khorne-hub/4u-native)。本项目的源码、问题反馈和变更在 [MH4G Gear](https://github.com/LeoFYF/mh4g-gear)。
+
+## 安装与手机构建
+
+1. 按下方 [从 Gear 基础 APK 构建适配版](#从-gear-基础-apk-构建适配版) 生成并安装 APK。已生成兼容游戏库的玩家可以直接点 **开始游戏**。首次使用请继续下面两步。
+2. 首次使用时，将自己的日版 MH4G 本体（已解密 CCI）和对应的 1.2 汉化更新（已解密 CIA）放在同一个文件夹。在启动器选择 **选择文件夹 → 使用此文件夹 → 在本机构建**。
+3. 构建完成会写出 `libmh4g_code_native.so` 和 `libmh4g_code_native.id`。两者放在同一目录。看到 **游戏库已就绪** 后点 **开始游戏**。
+
+## 触控和上下屏
+
+打开装备箱、装备套装列表、任务柜台或任务板时会显示菜单方向键，关闭后恢复移动控制。上下屏布局都支持。狩猎时横拖右下角的道具栏可切换道具，滑动上屏空白处可转动视角。摇杆推过外圈时会依照当前武器状态自动疾跑，避免太刀出鞘时误触气刃斩。
+
+进入 **设置 → 图形 → 屏幕**，打开 **Single-screen mode（单屏模式）**。任务柜台、任务板与已移到上屏的确认按钮可直接点选。其他上屏菜单可用滑动、方向键和确认键操作。村庄地图、世界地图和键盘可通过下屏按钮打开。关闭单屏模式可恢复双屏菜单。
+
+联机集会所的「玩家一览」留在下屏。单屏模式下，玩家一览出现时会收起右下角的下屏浮窗。需要查看时，用下屏按钮手动显示，手柄可按下左摇杆。搜索猎人和任务菜单仍使用原来的布局。
+
+## 帧同步
+
+v28 将 4U 的 VBlank 帧同步接入日版 MH4G 1.2。使用 v24 至 v27 的游戏库均可生效。帧率上限和 **Steady frame rate（稳定帧率）** 沿用原设置。重场景的实际帧率仍取决于渲染负载。
+
+## 狩猎辅助和画面
+
+伤害数字、怪物血条、动态模糊、采集和任务等待使用 v27 起生成的游戏库。仍在用 v24 至 v26 游戏库的玩家，可按需点 **在本机构建** 升级一次。
+
+- **图形与音频 → 屏幕与 HUD → 狩猎辅助**。开启 **伤害数字** 或 **怪物血条**，效果显示在狩猎的上屏。
+- **图形与音频 → 画面与声音**。关掉 **动态模糊**可关闭动态模糊和多重模糊两道滤镜。立体 3D 默认关闭。
+- **游戏玩法 → 采集**。开启 **一键采集全部**，在采集点或可剥取的怪物旁按一次即可依次完成剩余采集或剥取。
+- **游戏玩法 → 任务结束后**。默认同时按住 **ZL + ZR** 一秒可结束任务结算前的等待。可改为 **L + R**。联机时继续使用房间投票。
+
+## 导入日版主存档与追加数据
+
+在 **设置 → 系统 → 你的游戏 → 导入存档 → 选择文件夹** 选择原备份。只有主存档时，可直接选含 `system`、`user1` 等文件的 `00000001`。版本 21 曾将这种无地区目录的日版存档写入美版位置。覆盖安装后重新导入原备份一次，检查游戏里的猎人栏位。
+
+如果要带上已登记的装备套装、道具袋预设和下载过的活动任务，保留同一份模拟器备份中的两棵目录，选择它们上层的 `Nintendo 3DS`。首次启动前也可导入日版存档，`0011d700` 和 `0011D700` 两种目录名都支持。目录里的 ID0、ID1 均指备份里原有的目录名。[卡普空追加数据说明](https://www.capcom.co.jp/support/faq/platform_nintendo3ds_monsterhunter_4g_0038061.html)
+
+```text
+Nintendo 3DS/<ID0>/<ID1>/
+  title/00040000/0011d700/data/00000001/   （system、user1 等）
+  extdata/00000000/000011D7/user/          （追加数据）
+```
+
+如果手头是单独的已解密追加数据，可先将当前猎人存档用 APK 的导出功能导出到新目录，把匹配的 `000011D7` 整个目录放入这份副本的 `extdata/00000000/` 下，再导入该副本。已有的外置存档目录仍可继续使用。
+
+只恢复活动任务时，进入 **系统 → 你的游戏 → 导入 DLC 和活动任务**，选含 `quest1`、`quest2` 等文件的日版追加数据目录。选这类目录时只复制任务文件。装备和道具预设请用上面的整份备份导入。
+
+## 缩短重复构建
+
+手机端最多并行运行四个编译进程，继续使用原先的 Clang `-O1` 优化。构建成功后会保留翻译结果和编译对象。后续构建会复用可用的对象，中断后也可以继续。
+
+首次构建仍需翻译并编译所有代码，耗时随手机的散热和前后台调度变化。保留构建缓存需要额外空间，工作目录约 600 MiB。需要回收时可在构建页面选择 **从头构建** 清除工作目录，已完成的游戏库和存档仍可继续使用。
+
+## 在电脑上生成自己的游戏库
+
+需要 Python 3.10+ 和可生成 Android ARM64 代码的 Clang/LLD。脚本可用 `--fetch-compiler` 获取项目支持的编译器。使用随附的地址表时只需日版本体和对应汉化更新。如需独立复核地址，可增加 `--mh4u-update` 参数并提供自己的美版 MH4U 1.3 更新。
+
+```sh
+python scripts/build_mh4g_library.py --mh4g-update "MH4G-JPN-1.2-zh.cia" --mh4g-game "MH4G-JPN.cci" --output build/mh4g --fetch-compiler -j 6
+```
+
+生成的两个文件在 `build/mh4g/recomp/android/`。脚本校验日版更新的解压代码 SHA-1 为 `f00840e97a70165e5abd7171b3db5e050314778f`。使用手机构建时，APK 自带该版本的地址表，只需手机上的日版本体和汉化更新。
+
+## 从 Gear 基础 APK 构建适配版
+
+以下步骤需要自己的 Gear v1.0.2 原包、Java、Apktool 2.11.1、Android SDK Build Tools 和自己的签名密钥。原包 SHA-256 为 `28ed78e3064fd8ab2eecf7c562f09bb461907b62ee2bd386558cfcf43a95f315`。适配脚本修改启动器的版本识别、Android 包名和名称，并把日版构建脚本和地址表打入 APK。基础 APK 的中文界面和附带模块由用户自行提供。公开仓库提供源码和脚本。
+
+```sh
+python scripts/patch_local_gear_apk.py "original-gear.apk" "mh4g-unsigned.apk" --apktool "apktool_2.11.1.jar" --llvm-bin "path/to/llvm/bin"
+zipalign -P 16 -f 4 mh4g-unsigned.apk mh4g-aligned.apk
+apksigner sign --ks your-signing-key.jks --out mh4g-signed.apk mh4g-aligned.apk
+apksigner verify --verbose mh4g-signed.apk
+```
+
+上游许可证、附加条款与第三方声明见 [LICENSE](LICENSE)、[ADDITIONAL-TERMS](ADDITIONAL-TERMS) 和 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)。
+
+---
+
+下方保留上游 v1.0.2 的 README 原文。阅读其中的安装步骤或下载 MH4U 原版时，请在 [上游 README 页面](https://github.com/khorne-hub/4u-native/tree/cd1b36ed502c4a457497ee457ab64ebeae220bb4#readme) 打开原文中的相对链接。
+
 # MH4U for Android and PC
 
 Play your own copy of Monster Hunter 4 Ultimate on Android, natively and with touch controls made for phones,

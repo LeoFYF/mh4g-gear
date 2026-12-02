@@ -73,8 +73,19 @@
     },
     {
       "key": "jpn_mh4g",
-      "name": "MH4G JPN (Monster Hunter 4G, program 000400000011D700; no addresses yet: its code differs from MH4U's, and config/shifts needs a map made from its dump and the USA v1.3.0 one)",
+      "name": "MH4G JPN v1.2 (Chinese translation update, 0004000E0011D700; address map pending)",
       "program_id": "000400000011D700",
+      "update_title_id": "0004000E0011D700",
+      "title_version": 4096,
+      "exheader_sci_sha1": "d14460375a4daeb3e7f65e5ab0478ff37ef2050d",
+      "code_sha1": "f00840e97a70165e5abd7171b3db5e050314778f",
+      "code_size": "0xF63000",
+      "segments": {
+        "text": ["0x00100000", "0x00CCDCD4"],
+        "rodata": ["0x00DCE000", "0x000D1250"],
+        "data": ["0x00EA0000", "0x001C244C"],
+        "bss": ["0x0106244C", "0x0009A06C"]
+      },
       "region": "JPN"
     }
   ]

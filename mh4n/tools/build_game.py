@@ -20,11 +20,11 @@
 --android builds the library for the port's Android app (arm64) instead, in
 <out>/recomp/android/: <program id>.so for Azahar's app (copy it to the device, into Azahar's
 user folder as recomp/<program id>.so, or give --install that folder, synced or mounted), and
-with --native libmh4u_code_native.so (_native_det with --deterministic), which the native app
+with --native libmh4g_code_native.so (_native_det with --deterministic), which the native app
 loads from its own folder (copy it there; --mods gives the user folder whose code mods it is
 built with). It is built with the same compilers, without the Android NDK: clang with lld,
 Zig's (--fetch-compiler on Linux and macOS) or llvm-mingw's (Windows). Beside the native app's
-library it writes its id (libmh4u_code_native.id): a hash of what the library's code depends on
+library it writes its id (libmh4g_code_native.id): a hash of what the library's code depends on
 in this version of the tools (code_library_id), which the app compares with its own before it
 starts the game, so that a library made with another version is found before it crashes.
 --print-id prints that id and does nothing else (the app's build puts it in the APK).
@@ -87,6 +87,10 @@ ID_FILES = ["tools/recompile.py", "tools/build_function_table.py", "tools/recomp
             "tools/recomp/runtime/android/math.h", "tools/recomp/runtime/android/string.h", "config/functions.tsv",
             "tools/pica_native.py", "tools/romfs_image.py", "tools/recomp/runtime/pica_native.h",
             "config/extra_entries.txt", "config/hooks.txt", "config/tunables.txt"]
+MH4G_PROFILE = "config/mh4g-jpn-zh-onescreen"
+MH4G_ID_FILES = [MH4G_PROFILE + suffix for suffix in
+                 ("-versions.json", "-entries.txt", "-hooks.txt", "-port-addresses.txt")]
+MH4G_ID_FILES.append("config/shifts/mh4g-jpn-zh-onescreen.txt")
 
 
 def code_library_id(native: bool = True, deterministic: bool = False, root: str = ROOT, pc: bool = False) -> str:
@@ -94,10 +98,16 @@ def code_library_id(native: bool = True, deterministic: bool = False, root: str 
     matter) and of the build mode. The same tools give the same id on every machine. `pc`: the id of the PC app's
     library (--pc), which hashes PC_TARGET too; the Android app's (pc False) is hashed exactly as before there was one."""
     h = hashlib.sha256()
-    for name in ID_FILES:
+    for name in [*ID_FILES, *MH4G_ID_FILES]:
         h.update(name.encode() + b"\0")
         with open(os.path.join(root, name), "rb") as f:
-            h.update(f.read().replace(b"\r", b""))
+            contents = f.read().replace(b"\r", b"")
+            # The ELF basename changed in Gear v22. It is outside the guest ABI.
+            # Use its historical spelling in this one hash input so that existing
+            # matching libraries remain usable. All other tool changes still count.
+            if name == "tools/recomp/build.py":
+                contents = contents.replace(b"libmh4g_code", b"libmh4u_code")
+            h.update(contents)
     h.update(" ".join(rbuild.native_defines(native, deterministic) or ["RC_PAGED"]).encode())
     if pc:
         h.update(b"\0" + PC_TARGET.encode())
@@ -116,7 +126,7 @@ def pc_library_name(deterministic: bool = False) -> str:
 
 
 def id_path(library: str) -> str:
-    """The id file beside a library: libmh4u_code_native.so -> libmh4u_code_native.id."""
+    """The id file beside a library: libmh4g_code_native.so -> libmh4g_code_native.id."""
     return os.path.splitext(library)[0] + ".id"
 
 
@@ -289,7 +299,7 @@ def find_android_compiler(requested: str | None, toolchain_dir: str, fetch: bool
 
 def android_library_name(program_id: int, native: bool = False, deterministic: bool = False) -> str:
     """The Android library's name: <program id>.so for Azahar's app (recomp/ in its user folder),
-    and for the native app the name it loads, libmh4u_code_native.so (or _native_det)."""
+    and for the native app the name it loads, libmh4g_code_native.so (or _native_det)."""
     return rbuild.android_soname(native, deterministic) if native else f"{program_id:016X}.so"
 
 
@@ -424,7 +434,7 @@ def main(argv=None) -> int:
     ap.add_argument("--compiler-zip", default=LLVM_MINGW_URL, help=argparse.SUPPRESS)
     ap.add_argument("--android", action="store_true",
                     help="build the library for the port's Android app (arm64) instead of this PC; with "
-                         "--native, for the native app (libmh4u_code_native.so)")
+                         "--native, for the native app (libmh4g_code_native.so)")
     ap.add_argument("--pc", action="store_true",
                     help="build the library for the port's PC app (MH4U.exe, Windows x64; implies --native): "
                          "mh4u_code_native.dll and its .id, in <out>/recomp/pc/; with --print-id, print the PC app's id")

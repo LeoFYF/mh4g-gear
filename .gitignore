@@ -14,6 +14,9 @@ romfs/
 libmh4u_code*.so
 libmh4u_code*.id
 libmh4u_code*.dll
+libmh4g_code*.so
+libmh4g_code*.id
+libmh4g_code*.dll
 mh4u_code_native.dll
 mh4u_code_native.id
 *.keystore
@@ -34,3 +37,6 @@ __pycache__/
 *.pyc
 *.apk
 *.log
+*.sdcard
+*.qcow2
+*.idsig

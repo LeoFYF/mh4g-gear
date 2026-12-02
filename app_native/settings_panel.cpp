@@ -736,6 +736,7 @@ void discord_mark(ImDrawList* dl, ImVec2 c, float r, ImU32 col) {
 // game on a phone with little memory). With nothing to open it (a handheld or a TV box with no browser) the menu says
 // so, as in the MHGU port
 constexpr const char* OFFICIAL_PAGE = "https://github.com/khorne-hub/4u-native";
+constexpr const char* ADAPTATION_PAGE = "https://github.com/LeoFYF/mh4g-gear";
 constexpr const char* DISCORD_INVITE = "https://discord.gg/sk5xEjEMwF";  // (an invite that never expires)
 constexpr const char* NO_BROWSER = "No app here can open web pages.";
 void open_link(const char* what, const char* url) {
@@ -1131,7 +1132,7 @@ bool save() {
         ui_set_bottom_default(!is_on(d.single_screen));
         bool code_mod = false;  // (onescreen_code_mod's: a code mod on keeps them on the top screen, the row can't change)
         for (const auto& m : g_mod_info) code_mod |= m.on && m.code;
-        if (!code_mod) ui_set_one_screen(is_on(d.single_screen) && content_title() == kContentTitle);
+        if (!code_mod) ui_set_one_screen(is_on(d.single_screen) && content_has_menu_layout());
     }
     // the app's
     static const char* const LOW_END_KEYS[] = {"off", "on", "toaster", "brick"};
@@ -4340,6 +4341,7 @@ void rows_about_10(std::vector<Row>& r) {
     header(r, "about.head", MH4U_APP_NAME " " MH4U_APP_VERSION);
     note(r, "about.by", tr("Made by khorne-hub. Free and open source, under the GPL-3.0 with additional terms."));
     note(r, "about.site", std::string(tr("Official download:")) + " github.com/khorne-hub/4u-native");
+    note(r, "about.mh4g", std::string("MH4G Gear (unofficial): ") + ADAPTATION_PAGE);
     note(r, "about.base", tr("Based on MH4UltimateDC by CompaLarios18, with parts from Azahar and Citra."));
     note(r, "about.mod", tr("The single-screen mod is by jM5557."));
     note(r, "about.gu", std::string(tr("Also by khorne-hub: MHGU for Android,")) + " github.com/khorne-hub/gu-native");
@@ -7024,7 +7026,7 @@ void draw_credits() {
     const std::string lines[] = {
         std::string(tr("Version")) + " " MH4U_APP_VERSION "  \xC2\xB7  " + tr("by") + " khorne-hub",
         tr("Free and open source (GPL-3.0)"),
-        std::string(tr("Official download:")) + " github.com/khorne-hub/4u-native",
+        std::string(tr("Official download:")) + " github.com/khorne-hub/4u-native | Unofficial MH4G adaptation",
         tr("Based on MH4UltimateDC by CompaLarios18"),
     };
     const char* warns[] = {tr("Only the links khorne-hub gives are official."),

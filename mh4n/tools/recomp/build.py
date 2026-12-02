@@ -16,7 +16,7 @@ library is named mh4u_code_native.so / mh4u_code_native_det.so unless -o says ot
 only a native host loads it (the library says which it was built for in rc_build_mode).
 --android builds the code library for Android's arm64 app instead, either mode (any clang with
 lld, Zig's and llvm-mingw's included: no NDK, see runtime/android/README.md); its soname is
-libmh4u_code.so, or libmh4u_code_native.so / libmh4u_code_native_det.so with --native.
+libmh4g_code.so, or libmh4g_code_native.so / libmh4g_code_native_det.so with --native.
 Incremental: an object is reused while its source is older than it and
 recomp.h has the contents it was compiled with (obj/recomp.h.sha1 remembers them, so a
 copy of the tools with new dates, as unpacking a new package makes, recompiles nothing).
@@ -45,7 +45,7 @@ BASE_FLAGS = ["-c", "-fPIC", "-ffp-contract=off", "-frounding-math", "-fno-stric
 # through two empty stand-ins it is linked against. API 29 is the app's minSdk.
 ANDROID_TARGET = "aarch64-linux-android29"
 ANDROID_INCLUDE = os.path.join(RUNTIME, "android")
-ANDROID_SONAME = "libmh4u_code.so"
+ANDROID_SONAME = "libmh4g_code.so"
 ANDROID_PAGE = 16384  # Android 15's 16 KB pages; 4 KB devices load such a library too
 # what the library may take from the device: Android's libc.so and libm.so have all of these
 ANDROID_IMPORTS = frozenset({
@@ -56,9 +56,9 @@ ANDROID_IMPORTS = frozenset({
 
 
 def android_soname(native: bool = False, deterministic: bool = False) -> str:
-    """The Android library's soname, and its file name for the native app: libmh4u_code.so for
-    Azahar's app, libmh4u_code_native.so (or _native_det) for the native runtime's."""
-    return f"libmh4u_code{native_suffix(native, deterministic)}.so"
+    """The Android library's soname, and its file name for the native app: libmh4g_code.so for
+    Azahar's app, libmh4g_code_native.so (or _native_det) for the native runtime's."""
+    return f"libmh4g_code{native_suffix(native, deterministic)}.so"
 
 
 def is_zig(cc: str) -> bool:

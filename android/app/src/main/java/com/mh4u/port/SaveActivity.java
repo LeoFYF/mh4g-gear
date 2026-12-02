@@ -75,7 +75,7 @@ public class SaveActivity extends Activity {
     private TextView status;
     private Button exportButton;
     private LinearLayout list;
-    private String game;  // the title of the game the app runs (USA or EUR)
+    private String game;  // the title of the game the app runs
 
     static File home(Context c) { return AppHome.home(c); }
     static File userDir(Context c) { return new File(home(c), "user"); }
@@ -369,7 +369,7 @@ public class SaveActivity extends Activity {
         return null;
     }
 
-    private static String extId(String title) { return title.equals(EUR) ? "00001261" : title.equals(JPN) ? "000011D7" : "00001263"; }
+    static String extId(String title) { return title.equals(EUR) ? "00001261" : title.equals(JPN) ? "000011D7" : "00001263"; }
 
     /**
      * The extra data beside a save in an emulator's tree: <id1>/title/00040000/<t>/data/00000001 has its guild cards,
@@ -398,6 +398,9 @@ public class SaveActivity extends Activity {
                 for (File id1 : ids1)
                     for (String t : new String[] {USA, EUR, JPN}) {
                         File d = new File(id1, "title/00040000/" + t + "/data/00000001");
+                        if (t.equals(JPN) && !quick(d)) {
+                            d = new File(id1, "title/00040000/0011D700/data/00000001");
+                        }
                         if (quick(d)) out.add(d);
                     }
             }
@@ -428,9 +431,6 @@ public class SaveActivity extends Activity {
     /** Why a save can't be brought in, in the player's words; null: it can. */
     private String problem(Source s, Map<String, File> files) {
         if (inUse(s.data)) return es ? "Esa es la partida que el juego usa ahora." : "That is the save the game uses now.";
-        if (JPN.equals(s.title))
-            return es ? "Esa partida es del juego japonés (Monster Hunter 4G): MH4U no puede leerla. No se cambió nada."
-                      : "That save is from the Japanese game (Monster Hunter 4G): MH4U can't read it. Nothing was changed.";
         if (s.title != null && !s.title.equals(game))
             return es ? "Esa partida es de un juego de otra región (" + gameName(s.title) + ") y el tuyo es " + gameName(game)
                         + ": una partida solo sirve en un juego de la misma región. No se cambió nada."
@@ -686,7 +686,7 @@ public class SaveActivity extends Activity {
     }
 
     private boolean hasSave() {
-        for (String t : new String[] {"00126300", "00126100"})
+        for (String t : SaveFolder.TITLES)
             if (new File(saveDir(this, t), "system").exists()) return true;
         return false;
     }
@@ -726,7 +726,7 @@ public class SaveActivity extends Activity {
         Uri out = DocumentsContract.createDocument(cr, parent, DocumentsContract.Document.MIME_TYPE_DIR, name);
         if (out == null) throw new IOException(es ? "esa carpeta no admite archivos nuevos" : "that folder takes no new files");
         int copied = 0;
-        for (String t : new String[] {"00126300", "00126100"}) {
+        for (String t : SaveFolder.TITLES) {
             File save = saveDir(this, t);
             if (!new File(save, "system").exists()) continue;
             Uri base = dirs(cr, out, "sdmc", "Nintendo 3DS", ZEROS, ZEROS);

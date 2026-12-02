@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
 final class Notices {
     private static final String TAG = "MH4U";
     static final String REPO = "4u-native";
+    private static final String ADAPTATION_PAGE = "https://github.com/LeoFYF/mh4g-gear";
     // the release key's certificate (android/mh4u.keystore), as the README's Official downloads lists it
     private static final String OFFICIAL = "8DE88D5C5CF89397845AD893B5AAB7E7966474ECFD66DB757838C32A137CC403";
     private static final long DAY_MS = 24L * 60 * 60 * 1000;
@@ -175,8 +176,10 @@ final class Notices {
             Look.notice(a, es ? "ESTA NO ES LA VERSIÓN OFICIAL" : "THIS IS NOT THE OFFICIAL VERSION",
                     es ? "Esta copia no está firmada por khorne-hub, así que no es la versión oficial: alguien la cambió o la "
                          + "volvió a firmar. Las versiones oficiales están solo en github.com/khorne-hub/" + REPO + "."
+                         + "\n\nAdaptación no oficial: " + ADAPTATION_PAGE
                        : "This copy isn't signed by khorne-hub, so it isn't the official version: someone changed it or signed "
-                         + "it again. The official versions are only at github.com/khorne-hub/" + REPO + ".",
+                         + "it again. The official versions are only at github.com/khorne-hub/" + REPO + "."
+                         + "\n\nUnofficial MH4G Gear adaptation: " + ADAPTATION_PAGE,
                     new Look.Choice(es ? "Continuar" : "Continue", true, () -> updateThen(a, then)));
             return;
         }

@@ -417,6 +417,9 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     }
     ++frames_on;
 
+    // The Japanese 1.2 layout table differs from the common table in one
+    // arrow group and three weapon-guide pages (tools/onescreen_table.py).
+    const bool jpn = SMHLAYOUT_INSTANCE.Known() && static_cast<u32>(SMHLAYOUT_INSTANCE) == 0x01037EA0u;
     // the names shown, and the pseudo names
     std::vector<bool> shown(Table::kNameCount, false);
     std::vector<std::pair<u32, int>> placed;  // (group, block)
@@ -424,7 +427,10 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     for (u32 i = 0; i < count; ++i) {
         const u32 group = rd32(ctx, list + 4 * i);
         if (group == 0) continue;
-        const int n = NameIndex(rd32(ctx, group));
+        // ui540_yajirushi uses ui540_help's identical default placement.
+        // Neither participates in a rule; state remains per actual group.
+        const u32 hash = rd32(ctx, group);
+        const int n = NameIndex(jpn && hash == 0x0202B801u ? 0xFA2EEEF5u : hash);
         if (n < 0) continue;
         if (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) shown[n] = true;
         if (Table::kNames[n].block != 0xFFFF) placed.emplace_back(group, Table::kNames[n].block);
@@ -475,6 +481,7 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     }
 
     for (const auto& [group, block] : placed) {
+        const u32 hash = rd32(ctx, group);
         Place place = Table::kDefaults[block];
         for (int c = 0; c < kChannels; ++c) {
             if (chosen[c] < 0) continue;
@@ -485,10 +492,17 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
                                               [](const Table::Entry& e, int b) { return e.block < b; });
             if (it != last && it->block == block) {
                 place = it->place.flags & F_COMPOSE ? Compose(it->place, place) : it->place;
+                if (jpn && chosen[c] == Table::kWeaponGuideScreen) {
+                    switch (hash) {
+                    case 0x0E5A039Eu: place.tx[0] = place.tx[1] = -86.7f; break;  // ui239_gaxe
+                    case 0xA7C7750Cu: place.ty = -39.4f; break;                  // ui241_rod200
+                    case 0x0398A3EDu: place.tx[0] = place.tx[1] = -87.4f; break;  // ui242_bowgun
+                    }
+                }
             }
         }
         Note& note = notes[group];
-        if (const u32 hash = rd32(ctx, group); note.hash != hash) note = Note{hash};
+        if (note.hash != hash) note = Note{hash};
         const u32 flags = rd32(ctx, group + GROUP_FLAGS);
         const u32 view = (flags & VIEW_MASK) >> VIEW_SHIFT;
         if (!note.view || view != note.written_view) note.game_view = view;  // (the game's own, or it set it again)

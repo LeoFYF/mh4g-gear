@@ -316,7 +316,6 @@ public class BuilderService extends Service {
         cmd.add("--dest"); cmd.add(dest);
         cmd.add("--cc"); cmd.add(libs + "/libzigcc.so");
         cmd.add("--jobs"); cmd.add(String.valueOf(jobs()));
-        cmd.add("--clean");
         String want = GameFolderActivity.wantedId(this);
         if (!want.isEmpty()) { cmd.add("--expect-id"); cmd.add(want); }
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).directory(work.getParentFile());
@@ -456,7 +455,7 @@ public class BuilderService extends Service {
     }
 
     /**
-     * How many compilers at once: every core, but no more than the free memory holds (a compiler takes up to about
+     * How many compilers at once: at most four cores and what the available memory holds (a compiler takes up to about
      * 300 MB on the largest files; the translator's 1.4 GB is given back before they start: phone_build.py), and half
      * of the last run's when that one stopped while compiling (most likely Android closed a compiler for memory).
      */
@@ -466,7 +465,7 @@ public class BuilderService extends Service {
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         if (am != null) am.getMemoryInfo(mi);
         long free = mi.availMem > 0 ? mi.availMem >> 20 : 1024;
-        int jobs = (int) Math.max(1, Math.min(cores, (free - 300) / 300));
+        int jobs = (int) Math.max(1, Math.min(Math.min(cores, 4), (free - 300) / 300));
         String last = BuilderTools.readText(new File(BuilderTools.root(this), "last_failure.txt"));
         if (last.startsWith("compile ")) {
             try {

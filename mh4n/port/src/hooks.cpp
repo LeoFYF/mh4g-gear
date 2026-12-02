@@ -2334,6 +2334,7 @@ constexpr int PITCH_LIMIT = 0x3f00;        // the game's own limit, either way
 // to the pitch: the mouse to the right turns the other way, the mouse up as "camera up"
 constexpr float YAW_SIGN = -1.0f, PITCH_SIGN = 1.0f;
 constexpr float UNITS_PER_DEGREE = 65536.0f / 360.0f;
+bool japanese_controls = false;
 
 std::atomic<double> camera_turn_yaw{0.0}, camera_turn_pitch{0.0};  // degrees not taken yet
 std::atomic<s64> camera_hook_ran_at{0};    // steady-clock ns of its last run
@@ -3844,7 +3845,7 @@ void CameraTurnByInput(RCtx* ctx, RFunc original) {
         }
     }
     if (main_camera) {
-        LockOnStep(ctx, camera, input, game_turned || yaw != 0 || pitch != 0);
+        if (!japanese_controls) LockOnStep(ctx, camera, input, game_turned || yaw != 0 || pitch != 0);
         view_yaw = rd32(ctx, camera + CAMERA_RIG + RIG_YAW_NOW) & 0xffff;
     }
     ctx->r[0] = r0;
@@ -3903,6 +3904,39 @@ u32 HookAddress(const RCodeInfo& info, const Hook& hook) {
     return hook.addr;
 }
 
+// The Japanese profile maps the menu engine but not the other frame and HUD
+// features. Run the two menu callbacks with their original guest call order.
+void JapaneseFrame(RCtx* ctx, RFunc original) {
+    if (const std::string line = OneScreen::Frame(ctx, options.single_screen, false); !line.empty())
+        LogInfo("{}", line);
+    original(ctx);
+    // The touch layer uses this field to decide whether to generate a sprint R.
+    // With no live hunter to check, keep automatic R disabled.
+    int block_sprint = 1;
+    const u32 control = rd32(ctx, GAME_CONTROL);
+    if (HeapPointer(control)) {
+        const u8 mode = rd8(ctx, control + GAME_CONTROL_MODE);
+        if (mode == 2) {
+            block_sprint = 0;
+        } else if (mode == 1) {
+            int weapon = -1;
+            const u32 hunter = LocalHunter(ctx, &weapon);
+            if (hunter) block_sprint = WeaponOut(ctx, hunter) != 0;
+        }
+    }
+    std::lock_guard lock(game_state_mutex);
+    game_state.weapon_drawn = block_sprint;
+}
+
+void JapaneseMenuObject(RCtx* ctx, RFunc original) {
+    const u32 object = ctx->r[0], draw = ctx->r[1];
+    original(ctx);
+    const u32 constants = rd32(ctx, draw + CDRAW_OBJECT_CONSTANTS);
+    const u32 screen = (rd32(ctx, draw + CDRAW_SCREEN) >> 1) & 0x1f;
+    OneScreen::ObjectScissor(ctx, object, draw, screen);
+    if (constants) OneScreen::ObjectConstants(ctx, object, draw, constants, screen);
+}
+
 } // namespace
 
 void SetPlatform(Platform* p) {
@@ -3920,6 +3954,7 @@ void SetShownWidth(float fraction) {
 
 std::vector<std::string> Install(const RCodeInfo& info) {
     std::vector<std::string> log;
+    japanese_controls = info.title_id == 0x000400000011D700ull && info.text_crc32 == 0xABC3B6DB;
     HuntAids::Reset();  // (its options are read with the others, below)
     HuntAids::SetLog([](const std::string& line) { LogInfo("{}", line); });
 #ifndef __ANDROID__
@@ -4120,7 +4155,15 @@ std::vector<std::string> Install(const RCodeInfo& info) {
     panel_touch_allowed_return = PANEL_TOUCH_ALLOWED_RETURN;
     for (const Hook& hook : HOOKS) {
         const u32 addr = HookAddress(info, hook);
-        if (!info.set_hook(addr, hook.fn)) {
+        RHookFn callback = hook.fn;
+        if (info.title_id == 0x000400000011D700ull) {
+            if (!japanese_controls) continue;
+            if (hook.fn == Frame && addr == 0x00ADE220) callback = JapaneseFrame;
+            else if (hook.fn == LayoutObjectConstants && addr == 0x00ACF458) callback = JapaneseMenuObject;
+            else if (hook.fn == CameraTurnByInput && addr == 0x00BE2F70) callback = CameraTurnByInput;
+            else continue;
+        }
+        if (!info.set_hook(addr, callback)) {
             log.push_back(fmt::format("no hook point for {} at {:08X} (rebuild the code library)",
                                       hook.name, addr));
             ++missing_hook_points;

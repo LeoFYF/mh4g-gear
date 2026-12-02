@@ -47,8 +47,8 @@ import codebin2elf  # noqa: E402
 import exheader as exh  # noqa: E402
 
 ANCHOR_BYTES = 16
-MAX_POINTER_DELTA = 0x10000   # a code pointer that moved further than this isn't the same pointer
-MAX_DATA_DELTA = 0x10000      # nor a data pointer
+MAX_POINTER_DELTA = 0x10000   # maximum residual from a section's start or end shift
+MAX_DATA_DELTA = 0x10000      # maximum residual from a data section's start shift
 
 
 @dataclass(frozen=True)
@@ -204,11 +204,26 @@ def _thumb_b_target(h: int, pc: int) -> int | None:
     return pc + 4 + off
 
 
+def _data_pointer_pair(src: Image, dst: Image, wu: int, we: int) -> bool:
+    if (wu & 3) != (we & 3) or not (src.in_data(wu) and dst.in_data(we)):
+        return False
+    if src.segments and dst.segments:
+        for (s0, s1, sb), (d0, d1, db) in zip(src.segments, dst.segments):
+            if s0 <= wu < s1 and d0 <= we < d1:
+                return (wu < sb) == (we < db) and abs((we - d0) - (wu - s0)) < MAX_DATA_DELTA
+        return False
+    return abs((we - dst.data[0]) - (wu - src.data[0])) < MAX_DATA_DELTA
+
+
 def _pointer_pair(src: Image, dst: Image, wu: int, we: int) -> bool:
-    if src.in_data(wu) and dst.in_data(we):   # (only when the images say where their data is)
-        return (wu & 3) == (we & 3) and abs(we - wu) < MAX_DATA_DELTA
-    return (src.in_text(wu) and dst.in_text(we) and (wu & 1) == (we & 1)
-            and abs(we - wu) < MAX_POINTER_DELTA)
+    if src.in_data(wu) and dst.in_data(we):
+        return _data_pointer_pair(src, dst, wu, we)
+    if not (src.in_text(wu) and dst.in_text(we) and (wu & 1) == (we & 1)):
+        return False
+    # A version can remove large stretches of text. Test the pointer's distance from either
+    # section boundary before cross-checking the actual target against the function map.
+    return min(abs((we - dst.base) - (wu - src.base)),
+               abs((we - dst.text_end) - (wu - src.text_end))) < MAX_POINTER_DELTA
 
 
 def compare(src: Image, dst: Image, sa: int, da: int, size: int, thumb: bool) -> list[tuple[int, int]] | None:
@@ -418,8 +433,7 @@ def data_evidence(src: Image, dst: Image, funcs: list[Function], mapped: dict[in
         d = mapped[f.addr] - f.addr
         for a in range((f.addr + 3) & ~3, f.addr + f.size - 3, 4):
             wu, we = src.word(a), dst.word(a + d)
-            if wu is not None and we is not None and src.in_data(wu) and dst.in_data(we) \
-                    and abs(we - wu) < MAX_DATA_DELTA:
+            if wu is not None and we is not None and _data_pointer_pair(src, dst, wu, we):
                 found[wu][we - wu] += 1
     return found
 
