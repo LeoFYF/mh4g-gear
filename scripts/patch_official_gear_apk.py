@@ -17,7 +17,7 @@ from patch_local_gear_apk import BUILDER_ASSET, builder_library_id, patch_builde
 OFFICIAL_APK_SHA256 = "cec830b501f53359a3661d5646a88d7910373144d5af7d82dd9f4d130aa0b772"
 PACKAGE = "com.mh4g.gearui"
 BASE_PACKAGE = "com.mh4u.native"
-VERSION_CODE = 34
+VERSION_CODE = 35
 ELF = "lib/arm64-v8a/libmain.so"
 
 OLD_TITLES = "1220 2301 9102 1a02 9002 1203 4d02 0103 1a02 8f02 1214 4d02 0104"
@@ -83,8 +83,10 @@ def rebuild_app(original, apktool, java):
         rebuilt = work / "rebuilt.apk"
         subprocess.run([*tool, "b", str(decoded), "-o", str(rebuilt)], check=True)
         with zipfile.ZipFile(rebuilt) as archive:
-            return {name: archive.read(name) for name in
-                    ("AndroidManifest.xml", "classes.dex", "resources.arsc")}
+            return {
+                name: archive.read(name) for name in archive.namelist()
+                if name in ("AndroidManifest.xml", "classes.dex", "resources.arsc") or name.startswith("res/")
+            }
 
 
 def main():
@@ -108,10 +110,16 @@ def main():
         replacements.update({BUILDER_ASSET: builder, "assets/code_library_id.txt": builder_library_id(builder)})
         with zipfile.ZipFile(args.unsigned_output, "x") as output:
             for entry in original.infolist():
+                if entry.filename.startswith("res/"):
+                    continue
                 if entry.filename.startswith("META-INF/") and entry.filename.endswith((".RSA", ".SF", ".MF")):
                     continue
                 contents = replacements.get(entry.filename)
                 output.writestr(entry, contents if contents is not None else original.read(entry))
+            # Aapt2 may rename resource files. Keep the rebuilt files with their resource table.
+            for name, contents in replacements.items():
+                if name.startswith("res/"):
+                    output.writestr(name, contents)
             output.writestr("assets/licenses/MH4G-Menu-Font-OFL.txt", args.font_license.read_bytes())
 
 

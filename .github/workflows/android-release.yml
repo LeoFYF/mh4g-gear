@@ -5,7 +5,7 @@ on:
     inputs:
       tag:
         description: Draft release tag matching the package version
-        default: v1.0.2-mh4g.34
+        default: v1.0.2-mh4g.35
         required: true
         type: string
 
@@ -64,7 +64,24 @@ jobs:
           unset MH4G_RELEASE_PASSWORD
           "$build_tools/apksigner" verify --verbose --print-certs "release/$name"
           "$build_tools/zipalign" -c -P 16 4 "release/$name"
-          "$build_tools/aapt" dump badging "release/$name" | grep -F "name='com.mh4g.gearui' versionCode='$version'"
+          "$build_tools/aapt" dump badging "release/$name" > release/badging.txt
+          grep -F "name='com.mh4g.gearui' versionCode='$version'" release/badging.txt
+          icon=$(sed -n "s/^application-icon-160:'\([^']*\)'$/\1/p" release/badging.txt)
+          test -n "$icon"
+          "$build_tools/aapt" dump xmltree "release/$name" "$icon" | grep -F 'E: adaptive-icon'
+          "$build_tools/aapt" dump --values resources "release/$name" > release/resources.txt
+          python3 - "release/$name" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          referenced = set(re.findall(r'"(res/[^"]+)"', Path("release/resources.txt").read_text()))
+          with ZipFile(sys.argv[1]) as apk:
+              missing = referenced.difference(apk.namelist())
+          if not referenced or missing:
+              sys.exit(f"Invalid packaged Android resources: {sorted(missing)}")
+          PY
           (cd release && sha256sum "$name" > SHA256SUMS.txt)
       - name: Attach the verified APK to the draft
         env:
