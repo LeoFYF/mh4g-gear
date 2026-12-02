@@ -99,9 +99,9 @@ def official_linker_script(with_locale=False) -> str:
     symbols = """menu_language = 0xc9d994;
     menu_tr_continue = 0x5ab8c0;
     menu_touch_text_continue = 0x54b2f8;
-    imgui_alloc = 0x6b7b28;
-    imgui_font_file = 0x6e7c88;
-    imgui_font_memory = 0x6e7e58;
+    imgui_font_config = 0x6e5628;
+
+    imgui_add_font = 0x6e69f4;
     """
     return symbols + relocated.replace(
         "    /DISCARD/", f"    . = {CODE+0x2000:#x};\n"
