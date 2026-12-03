@@ -3214,6 +3214,9 @@ void cheat_rows(std::vector<Row>& r) {
     const std::vector<ContentCheat> list = content_cheats(&ready);
     sync_cheats();
     action(r, "cheats.add", tr("Add cheats"), []() { content_cheats_import(); }, ready, "CheatImport");  // (1.0.2: MHGU's name)
+#ifdef __ANDROID__
+    action(r, "cheats.new", tr("New cheat"), []() { app_call_activity("showNewCheat"); }, ready);
+#endif
     if (!s.cheats_note.empty()) note(r, "cheats.note", s.cheats_note, s.cheats_note_bad ? theme().warn : NET_GREEN);
     if (!ready) {
         note(r, "cheats.wait", say("The game is starting: its cheats show in a moment.", "El juego está arrancando: sus trucos aparecen en un momento."),

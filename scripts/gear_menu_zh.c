@@ -238,7 +238,6 @@ extern MenuSize stock_cursor_pos(void);
 extern void stock_cursor_set(const MenuSize *);
 extern float stock_font_size(void);
 extern _Bool stock_button(const char *, const MenuSize *);
-extern void stock_dummy(const MenuSize *);
 extern void stock_push_color(int, const MenuColor *);
 extern void stock_pop_colors(int);
 extern int stock_setenv(const char *, const char *, int);
@@ -324,39 +323,24 @@ void mh4g_cheat_row_draw(void *draw) {
     stock_menu_draw(draw, font, font_size, &center, 0xffe8f4ffu, label, 0, 0, 0);
 }
 
-void mh4g_cheat_header(const MenuSize *size, const GearRow *row) {
-    _Bool create = 0;
-    if (same_text(row_string(&row->id), "cheats.head")) {
-        const float font = stock_font_size();
-        const MenuSize pos = stock_cursor_pos();
-        const MenuSize button = {font * (menu_language == 0 ? 6.3f : 8.4f), font * 1.45f};
-        const MenuSize at = {pos.x + size->x - button.x - font * 0.55f, pos.y + font * 0.08f};
-        create = side_button(menu_label("新建金手指###new-cheat", "New cheat###new-cheat", "Nuevo truco###new-cheat"),
-                             at, button, pos);
-    }
-    stock_dummy(size);
-    if (create) stock_activity("showNewCheat");
-}
-
-typedef struct { void *object[4]; void *self; } GearAction;
+typedef struct { void **vtable; const char *method; } ActivityCallback;
+typedef struct { ActivityCallback callback; void *padding[2]; void *self; } GearAction;
 extern void *stock_action_vtable[9];
-extern void **mh4g_update_vtable_addr(void);
+extern void **mh4g_activity_vtable_addr(void);
 extern void *stock_new(unsigned long);
 extern void stock_section_action(void *, const GearString *, const GearString *, GearAction *, _Bool, const char *);
 extern void stock_free(void *);
 
-static void *clone_update(const void *source) {
-    (void)source;
-    void **object = stock_new(16);
-    object[0] = mh4g_update_vtable_addr();
+static void *clone_activity(const ActivityCallback *source) {
+    ActivityCallback *object = stock_new(sizeof(*object));
+    *object = *source;
     return object;
 }
-static void place_update(const void *source, void **object) {
-    (void)source;
-    object[0] = mh4g_update_vtable_addr();
+static void place_activity(const ActivityCallback *source, ActivityCallback *object) {
+    *object = *source;
 }
-static void run_update(void) {
-    stock_activity("checkGearUpdates");
+static void run_activity(const ActivityCallback *callback) {
+    stock_activity(callback->method);
 }
 
 static GearString small_string(const char *text) {
@@ -367,16 +351,26 @@ static GearString small_string(const char *text) {
     return result;
 }
 
-void mh4g_append_manual_update(void *rows) {
-    void **vtable = mh4g_update_vtable_addr();
+static void append_activity(void *rows, const char *key, const char *title, const char *method, _Bool enabled) {
+    void **vtable = mh4g_activity_vtable_addr();
     for (int i = 0; i < 9; ++i) vtable[i] = stock_action_vtable[i];
-    vtable[2] = (void *)clone_update;
-    vtable[3] = (void *)place_update;
-    vtable[6] = (void *)run_update;
-    GearAction action = {{vtable, 0, 0, 0}, 0};
+    vtable[2] = (void *)clone_activity;
+    vtable[3] = (void *)place_activity;
+    vtable[6] = (void *)run_activity;
+    GearAction action = {{vtable, method}, {0, 0}, 0};
     action.self = &action;
-    const GearString id = small_string("update.manual");
-    const GearString label = small_string(menu_label("手动检查更新", "Check now", "Buscar ahora"));
-    stock_section_action(rows, &id, &label, &action, 1, 0);
+    const GearString id = small_string(key);
+    const GearString label = small_string(title);
+    stock_section_action(rows, &id, &label, &action, enabled, 0);
     if (action.self && action.self != &action) stock_free(action.self);
+}
+
+void mh4g_append_manual_update(void *rows) {
+    append_activity(rows, "update.manual", menu_label("手动检查更新", "Check now", "Buscar ahora"), "checkGearUpdates", 1);
+}
+
+void mh4g_cheat_actions(void *rows, const GearString *id, const GearString *title,
+                        GearAction *editor, _Bool ready, const char *help) {
+    stock_section_action(rows, id, title, editor, ready, help);
+    append_activity(rows, "cheats.new", menu_label("新建金手指", "New cheat", "Nuevo truco"), "showNewCheat", ready);
 }

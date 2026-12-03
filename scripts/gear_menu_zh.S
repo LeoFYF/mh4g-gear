@@ -116,12 +116,6 @@ mh4g_cheat_wrap_hook:
     ldp x0, x30, [sp], #16
     ret
 
-.global mh4g_cheat_header_hook
-mh4g_cheat_header_hook:
-    mov w8, #0x170
-    madd x1, x26, x8, x25       // Row vector base + section index *
-    b mh4g_cheat_header
-
 .global mh4g_update_row_hook
 mh4g_update_row_hook:
     stp x19, x30, [sp, #-16]!
@@ -131,10 +125,10 @@ mh4g_update_row_hook:
     ldp x19, x30, [sp], #16
     b mh4g_append_manual_update
 
-.global mh4g_update_vtable_addr
-mh4g_update_vtable_addr:
-    adrp x0, mh4g_update_vtable
-    add x0, x0, :lo12:mh4g_update_vtable
+.global mh4g_activity_vtable_addr
+mh4g_activity_vtable_addr:
+    adrp x0, mh4g_activity_vtable
+    add x0, x0, :lo12:mh4g_activity_vtable
     ret
 
 .global mh4g_verify_format
