@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#在游戏帧结束时记录单屏标题状态
 // Gear 1.0.2 ARM64 host adapters. All addresses are image-relative at link
 // time. The inner menu implementation remains the one shipped with Gear.
 .text
@@ -112,7 +113,11 @@ jpn_frame:
     mov x0, x19
     bl jpn_after_aids
     mov x0, x19
+#ifdef GEAR_MENU_LOCALE
+    bl mh4g_update_title_frame
+#else
     bl jpn_frame_state
+#endif
     ldp x29, x30, [sp, #16]
     ldp x19, x20, [sp], #64
     ret

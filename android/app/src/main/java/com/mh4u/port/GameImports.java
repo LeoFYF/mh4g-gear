@@ -20,7 +20,7 @@ final class GameImports {
     private static final int FIRST_PICK = 31;
     private static final String[] KEYS = {"base", "update", "library"};
     private static final String[] FILES = {"base.cci", "update.cia", GameFolderActivity.LIBRARY};
-    private static final String[] LABELS = {"导入游戏本体", "导入补丁", "导入 SO"};
+    private static final String[] LABELS = {"导入游戏本体", "导入补丁", "导入游戏库"};
 
     private GameImports() {}
 
@@ -62,7 +62,7 @@ final class GameImports {
             LinearLayout row = ImportCenter.row(a, content);
             ImportCenter.button(a, row, LABELS[i], () -> pick(a, kind));
             if (i == 2) {
-                a.buildHere = ImportCenter.button(a, row, "创建 SO", () -> build(a, folder, files));
+                a.buildHere = ImportCenter.button(a, row, "创建游戏库", () -> build(a, folder, files));
                 a.buildHere.setEnabled(readable(files[0]) && readable(files[1]));
             }
             String name = prefs(a).getString(KEYS[i] + "_name", "");
@@ -181,7 +181,7 @@ final class GameImports {
             if (kind == 2) {
                 if (!GameFolderActivity.looksLikeLibrary(path)) throw new IOException("请选择 Android ARM64 游戏库");
                 String problem = a.libraryVersionProblem(path);
-                if (problem != null) throw new IOException("游戏库不兼容。请导入此版本构建的 SO，或点创建 SO");
+                if (problem != null) throw new IOException("游戏库不兼容。请导入此版本构建的游戏库，或点「创建游戏库」。");
             } else {
                 validateInput(path, kind == 1);
             }

@@ -4301,7 +4301,9 @@ void rows_system_game_10(std::vector<Row>& r) {
     action(r, "game.verify", tr("Verify game files"), []() { verify_open(); }, true, "verify");
     r.back().value = verify_value(verify_files_state());
     action(r, "save.folder", tr("Save folder"), []() { app_call_activity("showSaveFolder"); }, true, "savefolder");
+#ifndef __ANDROID__
     action(r, "save.import", tr("Import save"), []() { app_call_activity("showSaveImport"); }, true, "import");
+#endif
     action(r, "save.export", tr("Export save"), []() { app_call_activity("showSaveExport"); }, true, "export");
 #ifdef __ANDROID__
     action(r, "log.share", tr("Share log"), []() { app_call_activity("showShareLog"); }, true, "log");

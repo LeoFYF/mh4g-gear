@@ -69,7 +69,7 @@ SCREENS = {
         "This session ran a GPU driver of your own (": "此会话使用了自定义 GPU 驱动（",
         "Back to the mods of the last start": "恢复上次启动时的模组",
         "Turn the code mods off": "关闭代码模组",
-        "Build the game code": "创建 SO",
+        "Build the game code": "创建游戏库",
     },
     "LicensesActivity": {
         "LICENSES": "许可证",

@@ -1,3 +1,4 @@
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#连接公开发行版的标题状态回调
 """Link the Japanese menu callbacks into the fixed Gear Android host."""
 import hashlib
 import shutil
@@ -29,7 +30,8 @@ def linked_callbacks(llvm_bin, linker_script=None, locale_sources=()):
         aids = obj.with_name("aids.o")
         elf = obj.with_suffix(".elf")
         out = obj.with_suffix(".bin")
-        subprocess.run([tool("clang"), "--target=aarch64-linux-android29", "-c",
+        menu_defines = ["-DGEAR_MENU_LOCALE"] if locale_sources else []
+        subprocess.run([tool("clang"), "--target=aarch64-linux-android29", "-c", *menu_defines,
                         SCRIPTS / "gear_jpn_menu.S", "-o", obj], check=True)
         objects = [obj, touch, aids]
         for source, dest in ((SCRIPTS / "gear_jpn_touch.c", touch), (SCRIPTS / "gear_jpn_aids.c", aids),

@@ -1,4 +1,5 @@
 // AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#翻译聊天设置格式化前的界面文案
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#翻译布局编辑器的动态格式
 .text
 .p2align 2
 .global mh4g_settings_tr
@@ -32,6 +33,33 @@ mh4g_chat_text:
 .Lstock_chat_text:
     sub sp, sp, #0x50
     b stock_chat_text_continue
+
+.global mh4g_touch_format
+mh4g_touch_format:
+    // Preserve snprintf's other arguments across the format translation.
+    sub sp, sp, #208
+    stp x0, x1, [sp]
+    stp x2, x3, [sp, #16]
+    stp x4, x5, [sp, #32]
+    stp x6, x7, [sp, #48]
+    str x30, [sp, #64]
+    stp q0, q1, [sp, #80]
+    stp q2, q3, [sp, #112]
+    stp q4, q5, [sp, #144]
+    stp q6, q7, [sp, #176]
+    add x0, sp, #24
+    bl mh4g_touch_format_args
+    ldp x0, x1, [sp]
+    ldp x2, x3, [sp, #16]
+    ldp x4, x5, [sp, #32]
+    ldp x6, x7, [sp, #48]
+    ldr x30, [sp, #64]
+    ldp q0, q1, [sp, #80]
+    ldp q2, q3, [sp, #112]
+    ldp q4, q5, [sp, #144]
+    ldp q6, q7, [sp, #176]
+    add sp, sp, #208
+    b stock_touch_format
 
 .global mh4g_verify_format
 mh4g_verify_format:

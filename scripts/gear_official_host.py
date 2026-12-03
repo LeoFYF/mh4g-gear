@@ -109,6 +109,11 @@ def official_linker_script(with_locale=False) -> str:
     stock_menu_measure = 0x6ba474;
     stock_font_measure = 0x6eeb18;
     stock_menu_draw = 0x6e3b60;
+    stock_touch_format = 0x5360fc;
+    stock_hunt_numbers = 0xc48030;
+    imgui_foreground = 0x6c5cc8;
+    imgui_current_font = 0x6d5b48;
+    jpn_title_visible = 0xd5804b;
     stock_verify_format_continue = 0x655230;
     stock_chat_text_continue = 0x5afa6c;
     verify_mismatched_regions = 0x64bc54;
@@ -141,14 +146,6 @@ def _patch_branch(data: bytearray, pc: int, expected: int, target: int, link: bo
 
 
 def _layout(data: bytearray) -> bytes:
-    # kDefaults[250] (ui804.sign) carries the game's version text.
-    # Use the same placement as config/onescreen.json when single-screen is on.
-    title_sign = 0x28FE18
-    place = "<Bx h 4f"
-    if struct.unpack_from(place, data, title_sign) != (6, 0, 1., 0., 0., 0.):
-        raise ValueError("unexpected official title sign placement")
-    struct.pack_into(place, data, title_sign, 9, 4, 0.8, 207.2, 207.2, 115.8)
-
     table_start = 0x29041C + 49 * 24
     table = bytearray(data[table_start:table_start + 16 * 24])
     if struct.unpack_from("<H", table)[0] != 257:
@@ -245,7 +242,9 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes
     for pc, expected, dst, link in HOOKS:
         _patch_branch(data, pc, expected, symbols[dst], link)
     if menu_font:
+        _patch_branch(data, 0x591D94, 0xB0FFDD69, 0x591EB0)  # Skip the redundant Import save row.
         for pc, expected, name, link in (
+            (0x52E38C, 0x941C6729, "mh4g_draw_title_version", True),
             (0x5AB8BC, 0xD10143FF, "mh4g_settings_tr", False),
             (0x54B2F4, 0xA9BD7BFD, "mh4g_touch_text", False),
             (0x5AFA68, 0xD10143FF, "mh4g_chat_text", False),
@@ -267,13 +266,15 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes
             0x6EEB18: "mh4g_font_measure",
             0x6E3B60: "mh4g_menu_draw",
         }
-        for pc in range(0x594D04, 0x5BFE00, 4):
-            op, = struct.unpack_from("<I", data, pc)
-            if op >> 26 != 0x25:
-                continue
-            target = pc + (((op & 0x1FFFFFF) - (op & 0x2000000)) * 4)
-            if target in menu_calls:
-                _patch_branch(data, pc, op, symbols[menu_calls[target]], True)
+        touch_calls = {**menu_calls, 0x5360FC: "mh4g_touch_format"}
+        for start, end, callers in ((0x594D04, 0x5BFE00, menu_calls), (0x532070, 0x55DC00, touch_calls)):
+            for pc in range(start, end, 4):
+                op, = struct.unpack_from("<I", data, pc)
+                if op >> 26 != 0x25:
+                    continue
+                target = pc + (((op & 0x1FFFFFF) - (op & 0x2000000)) * 4)
+                if target in callers:
+                    _patch_branch(data, pc, op, symbols[callers[target]], True)
         # The embedded font can be used even if the device has no stock sans path.
         _patch_branch(data, 0x52DB2C, 0x3600017A, 0x52DB58)
         _code(data, 0x52DB54, "3700011a", "d503201f")

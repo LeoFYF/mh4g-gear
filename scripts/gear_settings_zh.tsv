@@ -115,7 +115,7 @@ Top left	左上
 Size	大小
 Opacity	不透明度
 Touch controls	触屏操作
-Controls and HUD	按键布局与 HUD
+Controls and HUD	调整按键位置和 HUD
 A device	设备
 Show the touch controls	显示触屏按键
 Camera speed	视角转动速度
@@ -124,7 +124,7 @@ Pill	胶囊样式
 Two buttons	双按键
 Corner band	边角按键区
 Buttons on the screen	屏幕按键
-Customize controls and HUD	调整按键位置与 HUD
+Customize controls and HUD	调整按键位置和 HUD
 Vibrate on touch	触控振动
 Controller	手柄
 Face buttons	正面按键
@@ -668,7 +668,7 @@ The game folder's code library changed since the game started: the new one is us
 No save yet: the game makes one when you start a new game.	未找到日版 MH4G 存档。开始新游戏后会创建存档。
 Your save is there, but not its extra data (guild cards, event quests, the Palico): the game makes it new at its start.	已找到主存档，未找到额外存档。额外存档可包含公会卡片、活动任务、随从猫等资料。
 Your save and its extra data are there.	已找到主存档和额外存档。
-If you brought your save from elsewhere, import it again with its extra data: System › Your game › Import save.	如需恢复旧存档，请在「系统 → 你的游戏 → 导入存档」选择同时包含主存档和额外存档的目录。
+If you brought your save from elsewhere, import it again with its extra data: System › Your game › Import save.	如需恢复旧存档，请打开「系统 → 你的游戏 → 存档管理」，分别导入主存档与额外存档。
 Choose the game folder again: System › Your game › Game folder.	请在「系统 → 你的游戏 → 游戏目录」重新选择文件夹。
 Make the code library again, with this version: System › Game code › Build the game code, or the guide's tool on a PC.	请在「系统 → 游戏代码」重新构建游戏库，也可以使用项目提供的电脑构建工具。
 The game folder holds more than one game or update: %s and %s are the ones used.	游戏目录里有多个本体或补丁，本次检查的是 %s 和 %s。

@@ -1,4 +1,5 @@
 /* AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#翻译带显式长度的设置文本 */
+/* AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#绘制单屏版本号并翻译布局编辑器动态标签 */
 /* Position-independent labels and font for the official Android host. */
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -92,6 +93,78 @@ extern void stock_menu_draw(void *, void *, float, const void *, u32, const char
 
 const char *mh4g_local_menu_text(const char *text) {
     return menu_language == 0 ? mh4g_translate_label(text) : text;
+}
+
+static _Bool same_text(const char *left, const char *right) {
+    while (*left && *left == *right) ++left, ++right;
+    return *left == *right;
+}
+
+void mh4g_touch_format_args(const char **args) {
+    if (menu_language != 0) return;
+    const char *format = args[0];
+    if (same_text(format, "%s%s%s") || same_text(format, "%s%s%s  %d%%")) {
+        args[1] = mh4g_translate_label(args[1]);
+        args[3] = mh4g_translate_label(args[3]);
+    } else if (same_text(format, "Picture for: %s") || same_text(format, "%s %d%%")) {
+        args[1] = mh4g_translate_label(args[1]);
+    }
+    args[0] = mh4g_translate_label(format);
+}
+
+typedef struct { float x, y, w, h; } ScreenRect;
+extern u8 gear_one_screen, jpn_title_visible;
+extern void jpn_frame_state(void *);
+extern void stock_hunt_numbers(const ScreenRect *);
+extern void *imgui_foreground(void);
+extern void *imgui_current_font(void);
+
+static _Bool guest_heap(u32 p) {
+    return (p & 0xf8000003u) == 0x08000000u;
+}
+
+static u32 guest_word(const u8 *mem, u32 p) {
+    return *(const u32 *)(mem + p);
+}
+
+static _Bool title_screen_shown(const u8 *mem) {
+    const u32 layout = guest_word(mem, 0x01037ea0);
+    const u32 main = guest_heap(layout) ? guest_word(mem, layout + 0x100) : 0;
+    const u32 list = guest_heap(main) ? guest_word(mem, main + 0x154) : 0;
+    const u32 count = guest_heap(main) ? guest_word(mem, main + 0x160) : 0;
+    if (!guest_heap(list) || count > 0x2000) return 0;
+    for (u32 i = 0; i < count; ++i) {
+        const u32 group = guest_word(mem, list + i * 4);
+        if (!guest_heap(group) || !(guest_word(mem, group + 0x44) & 0x400)) continue;
+        const u32 hash = guest_word(mem, group);
+        if (hash == 0x5ecda63d || hash == 0x654a24ee) return 1; /* ui805_u_title, ui803_top_menu */
+    }
+    return 0;
+}
+
+void mh4g_update_title_frame(void *ctx) {
+    const u8 *mem = *(const u8 **)((u8 *)ctx + 0xf8);
+    __atomic_store_n(&jpn_title_visible, gear_one_screen && title_screen_shown(mem), __ATOMIC_RELEASE);
+    jpn_frame_state(ctx);
+}
+
+void mh4g_draw_title_version(const ScreenRect *top) {
+    stock_hunt_numbers(top);
+    if (!gear_one_screen || !__atomic_load_n(&jpn_title_visible, __ATOMIC_ACQUIRE) ||
+        top->w <= 0.0f || top->h <= 0.0f)
+        return;
+    const char version[] = "ver 1.2";
+    void *font = imgui_current_font();
+    void *draw = imgui_foreground();
+    const float size = top->h * 0.045f;
+    const MenuSize text = stock_font_measure(font, size, 3.402823466e38f, 0, version, 0, 0);
+    const float x = top->x + top->w * 0.94f - text.x;
+    const float y = top->y + top->h * 0.12f;
+    const float offset = size * 0.075f;
+    const MenuSize shadow = {x + offset, y + offset};
+    const MenuSize position = {x, y};
+    stock_menu_draw(draw, font, size, &shadow, 0xe8000000u, version, 0, 0, 0);
+    stock_menu_draw(draw, font, size, &position, 0xfff7f3eau, version, 0, 0, 0);
 }
 
 static const char *local_span(const char *text, const char **end, _Bool hide_id) {

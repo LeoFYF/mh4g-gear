@@ -7,7 +7,7 @@
 
 1. 下载并安装 APK。已安装 v36 时可覆盖升级。
 2. 在启动器分别点 **导入游戏本体** 和 **导入补丁**，选择自己已解密的日版游戏本体（.3ds 或 .cci）和对应的 1.2 汉化更新（.cia）。
-3. 点 **导入 SO** 选已有的兼容游戏库，或点 **创建 SO** 在手机上生成 `libmh4g_code_native.so` 和 `.id`。游戏库就绪后点 **开始游戏**。
+3. 点 **导入游戏库** 选已有的兼容游戏库，或点 **创建游戏库** 在手机上生成 `libmh4g_code_native.so` 和 `.id`。游戏库就绪后点 **开始游戏**。
 
 ## 存档、材质与金手指
 
@@ -23,14 +23,14 @@
 - 支持滑屏转视角和拖动道具栏切换道具。修正太刀出鞘时，摇杆推过外圈误触气刃斩的问题。
 - 适配 4U 的帧同步，以及伤害数字、怪物血条、动态模糊开关、一键采集和剥取、缩短任务结算等待。手机构建支持继续和复用已有缓存。
 - 保留原有桌面图标。
-- v37 在单屏标题画面的上屏显示游戏原有的 `ver 1.2`。
+- v38 在单屏标题画面的上屏直接绘制 `ver 1.2`。
 
-## 从源码复现 v37 APK
+## 从源码复现 v38 APK
 
-在 v37 标签的源码根目录运行下方命令。使用 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 和 [上游 MH4U Android 1.0.2 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 作为输入。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
+在源码根目录运行下方命令。使用 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 和 [上游 MH4U Android 1.0.2 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 作为输入。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
 
 ```sh
-python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v37-unsigned.apk \
+python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v38-unsigned.apk \
   --apktool apktool.jar --upstream-apk MH4U-1.0.2.apk --font NotoSansSC.ttf \
   --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
   --d8 "$ANDROID_HOME/build-tools/36.1.0/lib/d8.jar" --llvm-bin /path/to/ndk/llvm/bin
