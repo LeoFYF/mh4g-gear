@@ -113,6 +113,8 @@ def official_linker_script(with_locale=False) -> str:
     stock_hunt_numbers = 0xc48030;
     imgui_foreground = 0x6c5cc8;
     imgui_current_font = 0x6d5b48;
+    stock_getenv = 0xc46b20;
+    stock_path_format = 0xbe1858;
     jpn_title_visible = 0xd5804b;
     stock_verify_format_continue = 0x655230;
     stock_chat_text_continue = 0x5afa6c;
@@ -243,7 +245,15 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes
         _patch_branch(data, pc, expected, symbols[dst], link)
     if menu_font:
         _patch_branch(data, 0x591D94, 0xB0FFDD69, 0x591EB0)  # Skip the redundant Import save row.
+        _patch_branch(data, 0x5968AC, 0xB0003853, 0x59693C)  # Preserve startup credits and manually opened cards.
         for pc, expected, name, link in (
+            (0x99FA14, 0x94090791, "mh4g_main_save", True),
+            (0x99FB34, 0x94090749, "mh4g_main_meta", True),
+            (0x99B940, 0x940917C6, "mh4g_extra_save", True),
+            (0x99BCA0, 0x940916EE, "mh4g_extra_save", True),
+            (0x99BF34, 0x94091649, "mh4g_extra_save", True),
+            (0x99C2C8, 0x94091564, "mh4g_extra_save", True),
+            (0x9AA1D4, 0x9408DDA1, "mh4g_event_save", True),
             (0x52E38C, 0x941C6729, "mh4g_draw_title_version", True),
             (0x5AB8BC, 0xD10143FF, "mh4g_settings_tr", False),
             (0x54B2F4, 0xA9BD7BFD, "mh4g_touch_text", False),

@@ -82,7 +82,7 @@ public class ExtraImportActivity extends Activity {
             for (String t : SaveFolder.TITLES) {
                 File[] files = new File(staged, t).listFiles(f -> f.isFile() && QUEST.matcher(f.getName()).matches());
                 if (files == null || files.length == 0) continue;
-                File user = new File(SaveFolder.extDir(SaveFolder.active(c), t), "user");
+                File user = new File(SaveActivity.extDir(c, t), "user");
                 if (!user.isDirectory()) throw new IOException("no extra data at " + user);
                 File keep = null;
                 for (File f : files) {
@@ -388,7 +388,7 @@ public class ExtraImportActivity extends Activity {
             if (p.startsWith(own + "/") || p.startsWith(save + "/"))
                 return es ? "Esas son las misiones que el juego ya usa." : "Those are the quests the game already uses.";
         }
-        if (!new File(SaveFolder.extDir(SaveFolder.active(this), mine), "user").isDirectory())
+        if (!new File(SaveActivity.extDir(this, mine), "user").isDirectory())
             return es ? "Todavía no hay datos extra del juego: empieza a jugar y guarda una vez, y vuelve a importarlas."
                       : "The game has no extra data yet: start playing and save once, then import them again.";
         return null;

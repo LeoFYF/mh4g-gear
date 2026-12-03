@@ -61,6 +61,44 @@ mh4g_touch_format:
     add sp, sp, #208
     b stock_touch_format
 
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#从独立的存档路径生成运行时目录
+.macro save_path_hook name, kind
+.global \name
+\name:
+    mov w4, #\kind
+    b .Lsave_path
+.endm
+save_path_hook mh4g_main_save, 0
+save_path_hook mh4g_main_meta, 1
+save_path_hook mh4g_extra_save, 2
+save_path_hook mh4g_event_save, 3
+.Lsave_path:
+    stp x0, x1, [sp, #-80]!
+    stp x2, x3, [sp, #16]
+    stp x8, x30, [sp, #32]
+    mov x0, x3
+    mov w1, w4
+    add x2, sp, #48
+    bl mh4g_save_path_arg
+    cbz w0, .Llegacy_save_path
+    adr x0, .Ldirect_save_path
+    mov w1, #2
+    mov w2, #0xd
+    add x3, sp, #48
+    b .Lformat_save_path
+.Llegacy_save_path:
+    ldp x0, x1, [sp]
+    ldp x2, x3, [sp, #16]
+.Lformat_save_path:
+    ldr x8, [sp, #32]
+    bl stock_path_format
+    ldr x30, [sp, #40]
+    add sp, sp, #80
+    ret
+.Ldirect_save_path:
+    .asciz "{}"
+.p2align 2
+
 .global mh4g_verify_format
 mh4g_verify_format:
     // Preserve the variadic integer, SIMD, and indirect return arguments.

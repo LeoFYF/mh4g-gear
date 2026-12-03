@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstring>
 
 #include <fmt/format.h>
@@ -81,11 +82,19 @@ std::string SaveDataContainerPath(const std::string& sdmc_directory) {
 }  // namespace
 
 std::string SaveDataPath(const std::string& sdmc_directory, u64 program_id) {
+#ifdef __ANDROID__
+    if (program_id == 0x000400000011d700ull)
+        if (const char* path = std::getenv("MH4G_MAIN_SAVE"); path && *path == '/') return path;
+#endif
     return fmt::format("{}{:08x}/{:08x}/data/00000001/", SaveDataContainerPath(sdmc_directory),
                        static_cast<u32>(program_id >> 32), static_cast<u32>(program_id & 0xFFFFFFFF));
 }
 
 std::string SaveDataMetadataPath(const std::string& sdmc_directory, u64 program_id) {
+#ifdef __ANDROID__
+    if (program_id == 0x000400000011d700ull)
+        if (const char* path = std::getenv("MH4G_MAIN_SAVE_META"); path && *path == '/') return path;
+#endif
     return fmt::format("{}{:08x}/{:08x}/data/00000001.metadata", SaveDataContainerPath(sdmc_directory),
                        static_cast<u32>(program_id >> 32), static_cast<u32>(program_id & 0xFFFFFFFF));
 }

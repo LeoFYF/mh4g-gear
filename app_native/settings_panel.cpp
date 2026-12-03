@@ -4317,7 +4317,7 @@ MENU_ENTRY("system/game", 10, rows_system_game_10);
 // S26 (the gfx group's): Mods & Cheats > Texture packs (MENU.md 3.5), a note on where a pack goes
 MENU_ENTRY("mods/textures", 10, [](std::vector<Row>& r) {
 #ifdef __ANDROID__
-    action(r, "textures.folder", "自定义材质文件夹", []() { app_call_activity("showTextureFolder"); });
+    action(r, "textures.folder", "自定义材质", []() { app_call_activity("showTextureFolder"); });
 #else
     note(r, "textures.how",
          say("Put the pack's folder in your game folder's textures. Each texture takes memory as it's drawn.",
@@ -7344,7 +7344,9 @@ void settings_panel(bool* open) {
         }
         draw_notices();
         draw_credits();
+#ifndef __ANDROID__
         thanks_first_run();
+#endif
         draw_thanks();
         return;
     }

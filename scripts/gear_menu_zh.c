@@ -198,3 +198,30 @@ const char mh4g_verify_update_es[] = "actualizaci\u00f3n china 1.2 de MH4G";
 
 const char mh4g_verify_region_zh[] = "日版 MH4G";
 const char mh4g_verify_update_zh[] = "MH4G 1.2 汉化补丁";
+
+/* The official fmt calls use 16-byte argument slots. Only MH4G's archives
+ * are redirected. Shared extdata and other titles keep the stock paths. */
+typedef union {
+    struct { const char *text; unsigned long length; } string;
+    u32 word;
+} PathArg;
+extern const char *stock_getenv(const char *);
+
+_Bool mh4g_save_path_arg(const PathArg *args, unsigned int kind, PathArg *out) {
+    const char *name;
+    if (kind < 2) {
+        if (args[1].word != 0x00040000 || args[2].word != 0x0011d700) return 0;
+        name = kind == 0 ? "MH4G_MAIN_SAVE" : "MH4G_MAIN_SAVE_META";
+    } else {
+        if (kind == 2 ? (args[1].word != 0 || args[2].word != 0x11d7) : args[3].word != 0x11d7)
+            return 0;
+        name = "MH4G_EXTRA_SAVE";
+    }
+    const char *path = stock_getenv(name);
+    if (!path || *path != '/') return 0;
+    const char *end = path;
+    while (*end) ++end;
+    out->string.text = path;
+    out->string.length = (unsigned long)(end - path);
+    return 1;
+}

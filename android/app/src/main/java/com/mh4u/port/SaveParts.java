@@ -1,4 +1,5 @@
 // AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#分别暂存和应用主存档与额外存档
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#存档使用独立的平铺路径并保留旧目录
 package com.mh4u.port;
 
 import android.app.Activity;
@@ -11,13 +12,18 @@ import android.provider.DocumentsContract;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 final class SaveParts {
     private static final String PENDING_EXTRA = "extitle_import";
+    private static final String PENDING_MAIN = "title_import";
+    private static final String JAPAN = "0011d700";
+    private static final byte[] MAIN_METADATA = {0, 0, 4, 0, 0, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0};
     private static final int MAX_DOCUMENTS = 4096;
     private static final long MAX_EXTRA_BYTES = 256L << 20;
 
@@ -32,66 +38,244 @@ final class SaveParts {
     }
 
     static void beforeGame(Activity activity, Runnable continuation) {
+        new Thread(() -> {
+            try {
+                prepareRuntime(activity.getApplicationContext());
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) continuation.run();
+                });
+            } catch (IOException e) {
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed())
+                        Look.notice(activity, "无法准备游戏数据", e.getMessage(),
+                                new Look.Choice("重试", true, () -> beforeGame(activity, continuation)),
+                                new Look.Choice("返回", false, activity::finish));
+                });
+            }
+        }, "prepare-save-parts").start();
+    }
+
+    static synchronized void prepareRuntime(Context c) throws IOException {
+        File home = AppHome.home(c);
+        File root = SaveFolder.active(c);
+        File migrated = new File(home, "flat_saves_ready");
+        if (!migrated.isFile()) {
+            File main = requested(c, false);
+            File extra = requested(c, true);
+            validatePair(main, extra);
+            if (SaveFolder.chosen(c) != null && (!SaveFolder.sdmc(root).isDirectory() || !SaveFolder.sdmc(root).canRead()))
+                throw new IOException("无法读取原存档目录。请恢复该目录的访问权限后重试：" + root);
+            File oldMain = SaveFolder.dataDir(root, JAPAN);
+            File oldExtra = extDir(root, JAPAN);
+            boolean copyOldMetadata = !hasSave(main, false) && hasSave(oldMain, false);
+            migrate(c, oldMain, main, false);
+            migrate(c, oldExtra, extra, true);
+            File oldMeta = SaveFolder.metaFile(root, JAPAN);
+            if (copyOldMetadata && oldMeta.isFile())
+                SaveFolder.copyChecked(oldMeta, new File(main, ".metadata"));
+            writePath(c, false, main);
+            writePath(c, true, extra);
+            File legacyChoice = new File(home, "save_folder.txt");
+            if (legacyChoice.isFile()) {
+                Files.move(legacyChoice.toPath(), new File(home, "legacy_save_folder.txt").toPath(),
+                        StandardCopyOption.REPLACE_EXISTING);
+            }
+            ImportCenter.atomicText(migrated, "1");
+        }
+        applyPathChange(c, false);
+        applyPathChange(c, true);
+        validatePair(target(c, false), target(c, true));
+        applyImport(c, false);
+        applyImport(c, true);
+        ImportCenter.applyCheats(c);
+    }
+
+    static File target(Context c, boolean extra) {
+        String chosen = AppHome.read(pathFile(c, extra));
+        if (!chosen.isEmpty()) return new File(chosen);
+        String folder = AppHome.read(new File(AppHome.home(c), "game_folder.txt"));
+        File game = GameImports.folder(c, folder.isEmpty() ? null : new File(folder));
+        return new File(game, extra ? "extitle" : "title");
+    }
+
+    static File requested(Context c, boolean extra) {
+        String value = AppHome.read(pendingPath(c, extra));
+        return value.isEmpty() ? target(c, extra) : new File(value);
+    }
+
+    static File live(Context c, String title, boolean extra) {
+        if (JAPAN.equalsIgnoreCase(title) && new File(AppHome.home(c), "flat_saves_ready").isFile())
+            return target(c, extra);
+        File root = SaveFolder.active(c);
+        return extra ? extDir(root, title) : SaveFolder.dataDir(root, title);
+    }
+
+    static void configureRuntime(Context c) {
+        if (!new File(AppHome.home(c), "flat_saves_ready").isFile()) return;
         try {
-            prepareRuntime(activity);
-            continuation.run();
-        } catch (IOException e) {
-            Look.notice(activity, "无法准备游戏数据", e.getMessage(),
-                    new Look.Choice("重试", true, () -> beforeGame(activity, continuation)),
-                    new Look.Choice("返回", false, activity::finish));
+            File main = target(c, false);
+            android.system.Os.setenv("MH4G_MAIN_SAVE", main.getAbsolutePath() + "/", true);
+            android.system.Os.setenv("MH4G_MAIN_SAVE_META", new File(main, ".metadata").getAbsolutePath(), true);
+            android.system.Os.setenv("MH4G_EXTRA_SAVE", target(c, true).getAbsolutePath() + "/", true);
+        } catch (android.system.ErrnoException e) {
+            throw new IllegalStateException("无法设置存档路径", e);
         }
     }
 
-    static void prepareRuntime(Context c) throws IOException {
-        File root = SaveFolder.active(c);
-        File sdmc = SaveFolder.sdmc(root);
-        File previous = new File(sdmc, "extdata");
-        File next = new File(sdmc, "extitle");
-        if (previous.isDirectory() && !next.exists() && !previous.renameTo(next))
-            throw new IOException("无法将旧额外存档目录迁移到 " + next);
-        // Some existing folders already have an extitle tree. Bring over only titles not yet present there.
-        if (previous.isDirectory() && next.isDirectory()) {
-            for (String title : SaveFolder.TITLES) {
-                String relative = "00000000/" + SaveActivity.extId(title);
-                File from = new File(previous, relative), to = new File(next, relative);
-                if (from.isDirectory() && !to.exists()) {
-                    File parent = to.getParentFile();
-                    if (!parent.isDirectory() && !parent.mkdirs() || !from.renameTo(to))
-                        throw new IOException("无法迁移额外存档 " + from);
-                }
-            }
+    private static File pathFile(Context c, boolean extra) {
+        return new File(AppHome.home(c), extra ? "extitle_path.txt" : "title_path.txt");
+    }
+
+    private static void writePath(Context c, boolean extra, File path) throws IOException {
+        ImportCenter.atomicText(pathFile(c, extra), path.getCanonicalPath());
+    }
+
+    static void requestPath(Context c, boolean extra, File path) throws IOException {
+        File value = path.getCanonicalFile();
+        String current = target(c, extra).getCanonicalPath(), next = value.getPath();
+        if (next.startsWith(current + "/") || current.startsWith(next + "/"))
+            throw new IOException("请选择与当前存档目录分开的路径。");
+        validatePair(extra ? requested(c, false) : value, extra ? value : requested(c, true));
+        validateFolder(value, extra);
+        ImportCenter.atomicText(pendingPath(c, extra), value.getPath());
+    }
+
+    private static File pendingPath(Context c, boolean extra) {
+        return new File(AppHome.home(c), extra ? "extitle_path_pending.txt" : "title_path_pending.txt");
+    }
+
+    private static void validatePair(File main, File extra) throws IOException {
+        String a = main.getCanonicalPath(), b = extra.getCanonicalPath();
+        if (a.equals(b) || a.startsWith(b + "/") || b.startsWith(a + "/"))
+            throw new IOException("主存档和副存档需要各自独立的目录。");
+    }
+
+    private static void validateFolder(File dir, boolean extra) throws IOException {
+        String value = dir.getCanonicalPath();
+        if (value.contains("\n") || value.contains("\r")) throw new IOException("目录名称不能包含换行。");
+        if (!dir.exists()) {
+            File parent = dir.getParentFile();
+            if (parent != null && (parent.isDirectory() || parent.mkdirs()) && parent.canWrite()) return;
+            throw new IOException("无法创建存档目录 " + dir);
         }
-        File pending = new File(AppHome.home(c), PENDING_EXTRA);
+        File[] files = dir.listFiles();
+        if (files == null || !dir.canWrite()) throw new IOException("无法读写存档目录 " + dir);
+        for (File file : files) {
+            String name = file.getName();
+            boolean supported = extra ? name.equals("user") || name.equals("boss") ||
+                    name.equals("metadata") || name.equals("icon") : name.matches("system|user[1-3]|\\.metadata");
+            if (!supported) throw new IOException("请选择专用的存档目录，或选择一个空目录。\n" + dir);
+        }
+    }
+
+    private static boolean hasSave(File dir, boolean extra) {
+        if (extra) return new File(dir, "user").isDirectory() || new File(dir, "boss").isDirectory();
+        return new File(dir, "system").isFile();
+    }
+
+    private static void applyPathChange(Context c, boolean extra) throws IOException {
+        File choice = pendingPath(c, extra);
+        String value = AppHome.read(choice);
+        if (value.isEmpty()) return;
+        File from = target(c, extra), to = new File(value);
+        validatePair(extra ? target(c, false) : to, extra ? to : target(c, true));
+        migrate(c, from, to, extra);
+        writePath(c, extra, to);
+        Files.deleteIfExists(choice.toPath());
+    }
+
+    private static void migrate(Context c, File source, File target, boolean extra) throws IOException {
+        restorePrevious(target);
+        validateFolder(target, extra);
+        if (!hasSave(target, extra) && hasSave(source, extra)) replace(c, target, source, false, extra);
+    }
+
+    private static void applyImport(Context c, boolean extra) throws IOException {
+        File target = target(c, extra);
+        restorePrevious(target);
+        File pending = new File(AppHome.home(c), extra ? PENDING_EXTRA : PENDING_MAIN);
         if (new File(pending, "ready").isFile()) {
             String title = AppHome.read(new File(pending, "title"));
-            if (!title.equals(SaveFolder.gameTitle(c))) throw new IOException("暂存的额外存档地区与游戏不一致");
-            File target = extDir(root, title);
-            File parent = target.getParentFile();
-            if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("无法创建 " + parent);
-            File incoming = new File(parent, "." + target.getName() + ".incoming");
-            File rollback = new File(parent, "." + target.getName() + ".previous");
-            if (rollback.exists() && !target.exists() && !rollback.renameTo(target))
-                throw new IOException("无法恢复原来的额外存档");
-            SaveFolder.deleteTree(incoming);
-            SaveFolder.deleteTree(rollback);
-            if (new File(pending, "user_only").isFile() && target.isDirectory()) {
-                SaveFolder.copyTree(target, incoming);
-                SaveFolder.deleteTree(new File(incoming, "user"));
-            }
-            SaveFolder.copyTree(new File(pending, "data"), incoming);
-            if (target.exists()) {
-                File backup = new File(SaveFolder.backups(c), System.currentTimeMillis() + "-extitle/" + title);
-                SaveFolder.copyTree(target, backup);
-                if (!target.renameTo(rollback)) throw new IOException("无法备份额外存档");
-            }
-            if (!incoming.renameTo(target)) {
-                if (rollback.exists()) rollback.renameTo(target);
-                throw new IOException("无法写入额外存档");
-            }
-            SaveFolder.deleteTree(rollback);
+            if (!title.equals(SaveFolder.gameTitle(c))) throw new IOException("暂存的存档地区与游戏不一致");
+            validateFolder(target, extra);
+            replace(c, target, new File(pending, "data"), new File(pending, "user_only").isFile(), extra);
             SaveFolder.deleteTree(pending);
+        } else {
+            validateFolder(target, extra);
         }
-        ImportCenter.applyCheats(c);
+    }
+
+    private static File previous(File target) {
+        return new File(target.getParentFile(), ".mh4g-" + target.getName() + ".previous");
+    }
+
+    private static void restorePrevious(File target) throws IOException {
+        File previous = previous(target);
+        if (previous.isDirectory() && !target.exists() && !previous.renameTo(target))
+            throw new IOException("无法恢复原来的存档目录 " + target);
+    }
+
+    private static void replace(Context c, File target, File data, boolean userOnly, boolean extra) throws IOException {
+        File parent = target.getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("无法创建 " + parent);
+        File incoming = new File(parent, ".mh4g-" + target.getName() + ".incoming");
+        File rollback = previous(target);
+        restorePrevious(target);
+        SaveFolder.deleteTree(incoming);
+        SaveFolder.deleteTree(rollback);
+        if (userOnly && target.isDirectory()) {
+            SaveFolder.copyTree(target, incoming);
+            SaveFolder.deleteTree(new File(incoming, "user"));
+        }
+        SaveFolder.copyTree(data, incoming);
+        File meta = new File(target, ".metadata");
+        File stagedMeta = new File(incoming, ".metadata");
+        if (!extra && !stagedMeta.isFile()) {
+            if (meta.isFile()) SaveFolder.copyChecked(meta, stagedMeta);
+            else Files.write(stagedMeta.toPath(), MAIN_METADATA);
+        }
+        if (target.exists()) {
+            if (hasSave(target, extra)) {
+                File backup = new File(SaveFolder.backups(c), System.currentTimeMillis() + (extra ? "-extitle" : "-title"));
+                SaveFolder.copyTree(target, backup);
+            }
+            if (!target.renameTo(rollback)) throw new IOException("无法备份存档");
+        }
+        if (!incoming.renameTo(target)) {
+            restorePrevious(target);
+            throw new IOException("无法写入存档");
+        }
+        SaveFolder.deleteTree(rollback);
+    }
+
+    static void exportMain(ContentResolver resolver, File data, Uri title) throws IOException {
+        Uri dir = SaveActivity.child(resolver, title, "00000001", true);
+        for (String name : SaveFolder.FILES) {
+            File file = new File(data, name);
+            if (file.isFile()) exportNamed(resolver, file, dir, name);
+        }
+        File meta = new File(data, ".metadata");
+        if (!meta.isFile()) meta = new File(data.getParentFile(), "00000001.metadata");
+        if (meta.isFile()) exportNamed(resolver, meta, title, "00000001.metadata");
+    }
+
+    static void exportExtra(ContentResolver resolver, File data, Uri title) throws IOException {
+        String name = data.getName();
+        exportNamed(resolver, data, title, name.matches("(?i)[0-9a-f]{8}") ? name : "000011D7");
+    }
+
+    private static void exportNamed(ContentResolver resolver, File data, Uri parent, String name) throws IOException {
+        Uri out = SaveActivity.child(resolver, parent, name, data.isDirectory());
+        if (data.isDirectory()) {
+            File[] files = data.listFiles();
+            if (files == null) throw new IOException("无法读取 " + data);
+            for (File file : files) exportNamed(resolver, file, out, file.getName());
+        } else {
+            try (OutputStream stream = resolver.openOutputStream(out, "wt")) {
+                if (stream == null) throw new IOException("无法写入 " + name);
+                if (Files.copy(data.toPath(), stream) != data.length()) throw new IOException("存档导出不完整 " + name);
+            }
+        }
     }
 
     static synchronized void stage(Context c, Uri uri, boolean extra) throws IOException {
@@ -112,10 +296,10 @@ final class SaveParts {
         if (data == null) throw new IOException(extra ? "请选择本区的额外存档文件夹（含 user），或选择备份的 extitle / extdata 目录"
                 : "请选择含 system 的主存档文件夹，或选择备份的 title 目录");
         File home = AppHome.home(c);
-        File pending = new File(home, extra ? PENDING_EXTRA : "save_import");
+        File pending = new File(home, extra ? PENDING_EXTRA : PENDING_MAIN);
         File staged = Files.createTempDirectory(home.toPath(), "save-section-").toFile();
         try {
-            File destination = new File(staged, extra ? "data" : title + "/data");
+            File destination = new File(staged, "data");
             if (extra) {
                 boolean full = false;
                 for (Document child : tree.children(data)) {
@@ -126,7 +310,6 @@ final class SaveParts {
                 String[] files = user.list();
                 if (files == null || files.length == 0) throw new IOException("额外存档为空");
                 if (!full) ImportCenter.atomicText(new File(staged, "user_only"), "");
-                ImportCenter.atomicText(new File(staged, "title"), title);
             } else {
                 for (Document child : tree.children(data)) {
                     if (child.directory) continue;
@@ -140,8 +323,8 @@ final class SaveParts {
                     if (bytes == 0) target.delete();
                 }
                 if (!new File(destination, "system").isFile()) throw new IOException("主存档缺少 system 文件");
-                ImportCenter.atomicText(new File(staged, "from.txt"), data.name);
             }
+            ImportCenter.atomicText(new File(staged, "title"), title);
             ImportCenter.atomicText(new File(staged, "ready"), "");
             if (pending.exists()) throw new IOException("已有等待应用的导入。请先启动游戏");
             if (!staged.renameTo(pending)) throw new IOException("无法暂存存档");

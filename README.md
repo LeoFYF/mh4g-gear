@@ -11,10 +11,10 @@
 
 ## 存档、材质与金手指
 
-- **存档管理**可复制或更换存档目录。主存档从 `title` 备份或含 `system` 的目录导入。额外存档支持 `extitle` 和模拟器的 `extdata` 备份。
-- **自定义材质**可打开目录、复制路径或更换目录。
-- **金手指**可直接粘贴文本，也可点 **创建金手指**，填写名称、注释和代码。
-- 应用从 [本项目的 GitHub Releases](https://github.com/LeoFYF/mh4g-gear/releases) 检查更新。
+- **存档管理**可以分别更改、复制主存档和副存档的路径。默认目录为游戏目录下的 `title` 和 `extitle`，可从模拟器的 `title` 和 `extdata` 备份导入。
+- **自定义材质**管理页可打开目录、复制路径或更换目录。
+- **金手指管理**可编辑文本、创建带注释的金手指，或为选中的条目替换变量。赋值时可看到该条注释，`xxyymm` 会分别要求填写两位十六进制值。
+- 启动器的 **手动检测更新** 会立即查询 [本项目的 GitHub Releases](https://github.com/LeoFYF/mh4g-gear/releases)。
 
 ## 这次适配的内容
 
@@ -25,12 +25,12 @@
 - 保留原有桌面图标。
 - v38 在单屏标题画面的上屏直接绘制 `ver 1.2`。
 
-## 从源码复现 v38 APK
+## 从源码复现 v39 APK
 
 在源码根目录运行下方命令。使用 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 和 [上游 MH4U Android 1.0.2 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 作为输入。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
 
 ```sh
-python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v38-unsigned.apk \
+python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v39-unsigned.apk \
   --apktool apktool.jar --upstream-apk MH4U-1.0.2.apk --font NotoSansSC.ttf \
   --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
   --d8 "$ANDROID_HOME/build-tools/36.1.0/lib/d8.jar" --llvm-bin /path/to/ndk/llvm/bin

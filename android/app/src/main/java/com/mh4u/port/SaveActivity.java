@@ -80,8 +80,8 @@ public class SaveActivity extends Activity {
     static File home(Context c) { return AppHome.home(c); }
     static File userDir(Context c) { return new File(home(c), "user"); }
     // (the save is where Settings -> Save folder says: the user folder's sdmc/, or the chosen folder's)
-    static File saveDir(Context c, String title) { return SaveFolder.dataDir(SaveFolder.active(c), title); }
-    static File extDir(Context c, String title) { return SaveFolder.extDir(SaveFolder.active(c), title); }
+    static File saveDir(Context c, String title) { return SaveParts.live(c, title, false); }
+    static File extDir(Context c, String title) { return SaveParts.live(c, title, true); }
     private static File importDir(Context c) { return new File(home(c), "save_import"); }
     private static File recordFile(Context c) { return new File(home(c), "save_import.txt"); }
 
@@ -731,11 +731,9 @@ public class SaveActivity extends Activity {
             if (!new File(save, "system").exists()) continue;
             Uri base = dirs(cr, out, "sdmc", "Nintendo 3DS", ZEROS, ZEROS);
             Uri title = dirs(cr, base, "title", "00040000", t, "data");
-            copyOut(cr, save, title);  // (data/00000001/, the save's own folder name)
-            File meta = new File(save.getParentFile(), "00000001.metadata");
-            if (meta.exists()) copyOut(cr, meta, title);
+            SaveParts.exportMain(cr, save, title);
             File ext = extDir(this, t);
-            if (ext.isDirectory()) copyOut(cr, ext, dirs(cr, base, "extdata", "00000000"));
+            if (ext.isDirectory()) SaveParts.exportExtra(cr, ext, dirs(cr, base, "extdata", "00000000"));
             copied++;
         }
         if (copied == 0) throw new IOException(es ? "todavía no hay una partida" : "there is no save yet");
@@ -750,7 +748,7 @@ public class SaveActivity extends Activity {
     }
 
     /** The child called `name` of the folder `dir`, made if it isn't there (a folder, or an empty file). */
-    private static Uri child(ContentResolver cr, Uri dir, String name, boolean folder) throws IOException {
+    static Uri child(ContentResolver cr, Uri dir, String name, boolean folder) throws IOException {
         Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(dir, DocumentsContract.getDocumentId(dir));
         try (android.database.Cursor c = cr.query(kids, new String[] {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {

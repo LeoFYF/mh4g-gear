@@ -369,7 +369,7 @@ public class SaveFolderActivity extends Activity {
             Look.notice(a, imported[0], imported[1], new Look.Choice(es ? "Continuar" : "Continue", true, () -> gate(a, then)));
             return;
         }
-        check(a, then, false);
+        SaveParts.beforeGame(a, then);
     }
 
     private static void check(Activity a, Runnable then, boolean ignoreInUse) {

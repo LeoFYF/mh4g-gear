@@ -420,8 +420,11 @@ std::string BackUpGameSave(const FsState& state, const std::string& what, std::s
 #else
     constexpr auto extdata_path = FMT_STRING("{}Nintendo 3DS/{}/{}/extdata/00000000/{:08x}/");
 #endif
-    const std::string extdata = fmt::format(extdata_path, sdmc, kSystemId, kSdCardId,
-                                            (low >> 8) & 0xFFFF);
+    std::string extdata = fmt::format(extdata_path, sdmc, kSystemId, kSdCardId, (low >> 8) & 0xFFFF);
+#ifdef __ANDROID__
+    if (low == 0x0011d700)
+        if (const char* path = std::getenv("MH4G_EXTRA_SAVE"); path && *path == '/') extdata = path;
+#endif
     bool ok = CopyPart(data, title + "data", &why);
     if (ok && host::Exists(metadata)) ok = CopyPart(metadata, title + "00000001.metadata", &why);
     if (ok && host::IsDirectory(extdata)) ok = CopyPart(extdata, title + "extdata", &why);

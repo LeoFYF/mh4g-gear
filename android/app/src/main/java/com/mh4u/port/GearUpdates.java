@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.util.Log;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -27,6 +28,7 @@ final class GearUpdates {
     private static final long DAY = 24L * 60 * 60 * 1000;
     private static final int MAX_RESPONSE = 256 << 10;
     private static final Pattern TAG = Pattern.compile("v[0-9]+\\.[0-9]+\\.[0-9]+-mh4g\\.([1-9][0-9]{0,9})");
+    private static boolean manualCheck;
 
     private GearUpdates() {}
 
@@ -54,7 +56,7 @@ final class GearUpdates {
 
     static synchronized void check(Context context) {
         Context app = context.getApplicationContext();
-        if (!Notices.updatesOn(app)) return;
+        if (manualCheck || !Notices.updatesOn(app)) return;
         SharedPreferences p = prefs(app);
         long now = System.currentTimeMillis();
         long last = p.getLong("checked_at", 0L);
@@ -70,10 +72,56 @@ final class GearUpdates {
         }, "gear-update-check").start();
     }
 
+    static synchronized void checkNow(Activity activity) {
+        if (manualCheck) return;
+        manualCheck = true;
+        Toast.makeText(activity, "正在检测更新…", Toast.LENGTH_SHORT).show();
+        Context app = activity.getApplicationContext();
+        new Thread(() -> {
+            String found = null;
+            try {
+                found = latestTag();
+                if (found != null) prefs(app).edit().putString("latest", found)
+                        .putLong("checked_at", System.currentTimeMillis()).apply();
+            } catch (IOException | org.json.JSONException e) {
+                Log.i("MH4G", "Manual update check: " + e.getClass().getSimpleName());
+            } finally {
+                synchronized (GearUpdates.class) {
+                    manualCheck = false;
+                }
+            }
+            String tag = found;
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                long mine = installed(activity);
+                if (tag == null || mine == 0) {
+                    Look.notice(activity, "检测更新失败", "请检查网络后重试。",
+                            new Look.Choice("关闭", true, null));
+                } else if (!isNewer(tag, mine)) {
+                    Look.notice(activity, "已是最新版本", "当前版本为 v" + mine + "。",
+                            new Look.Choice("关闭", true, null));
+                } else {
+                    Look.notice(activity, "发现新版本", "v" + releaseCode(tag) + " 已发布，当前版本为 v" + mine + "。",
+                            new Look.Choice("查看发布", true, () -> openRelease(activity, tag)),
+                            new Look.Choice("关闭", false, null));
+                }
+            });
+        }, "gear-manual-update").start();
+    }
+
+    private static void openRelease(Activity activity, String tag) {
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES + "/tag/" + tag)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(activity, "找不到可打开发布页的应用", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private static String latestTag() throws IOException, org.json.JSONException {
         HttpURLConnection http = (HttpURLConnection) new URL(API).openConnection();
         try {
             http.setInstanceFollowRedirects(false);
+            http.setUseCaches(false);
             http.setConnectTimeout(8000);
             http.setReadTimeout(8000);
             http.setRequestProperty("Accept", "application/vnd.github+json");

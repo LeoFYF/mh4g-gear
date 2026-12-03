@@ -361,7 +361,7 @@ Doesn't match	不匹配
 Remove this mod?	移除此模组？
 Remove this cheat?	移除此金手指？
 Open	打开
-Add cheats	编辑金手指
+Add cheats	金手指管理
 Remove a cheat	移除金手指
 Make a code mod	制作代码模组
 Comforts	便利功能
@@ -564,7 +564,7 @@ Could not save the cheats.	无法保存金手指。
 Could not save the mods' order.	无法保存模组排序。
 It couldn't be done. Is the save folder there?	操作失败，请检查存档文件夹是否存在。
 No mods yet. Add one here, or put it in a mods folder beside the game.	还没有模组。可以在这里添加，或将模组放到游戏目录下的 mods 文件夹。
-No cheats yet. Add cheats takes a .txt of cheats for MH4G JPN 1.2 in the format of Azahar and Citra.	还没有金手指。添加时请选择日版 MH4G 1.2 对应的 Azahar 或 Citra 格式 TXT 文件。
+No cheats yet. Add cheats takes a .txt of cheats for MH4G JPN 1.2 in the format of Azahar and Citra.	还没有金手指。打开「金手指管理」可粘贴日版 MH4G 1.2 的代码或创建新条目。
 It changes the game's code.	会修改游戏代码。
 It changes the game's files.	会修改游戏文件。
 It changes the game's files and its code.	会修改游戏文件和代码。
@@ -744,7 +744,7 @@ No app here can open web pages.	此设备上找不到能打开网页的应用。
 Open the project's page?	打开项目主页？
 It opens in your browser. On phones with little memory, Android may close the game, so save in the game first.	将在浏览器打开。内存不足时 Android 可能关闭游戏，请先保存进度。
 Open the community's Discord?	打开社区 Discord？
-Shows the thank-you again, as it showed the first time the game opened.	重新显示首次启动时的致谢。
+Shows the thank-you again, as it showed the first time the game opened.	查看感谢页。
 It finds where to write while the game runs (a pointer): that can't be built into the code library.	此金手指在运行时通过指针寻找写入位置，无法编入游戏库。
 It writes values it reads while the game runs: that can't be built into the code library.	此金手指使用游戏运行时读取的值，无法编入游戏库。
 It could not be made a code mod (%s).	无法转换为代码模组（%s）。

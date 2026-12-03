@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#将新导入流程集成进 v36 安卓运行时
-"""Build unsigned MH4G Gear v38 from the verified v36 Android package.
+"""Build unsigned MH4G Gear v39 from the verified v36 Android package.
 
 Keep the existing native AArch64 runtime and phone builder. Align the output
 with zipalign and sign it with the same key as v36 for an in-place upgrade.
@@ -202,6 +202,7 @@ def patch_smali(decoded):
 .end method
 """
     text = once(text, f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V",
+                f"    invoke-static {{p0}}, {SAVE_PARTS}->configureRuntime({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {CENTER}->configureTextures({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V")
     write(name, text)
@@ -235,6 +236,48 @@ def patch_smali(decoded):
             raise ValueError("unexpected save gate continuation")
         return method.replace(old, f"    invoke-static/range {{p0 .. p1}}, {SAVE_PARTS}->beforeGame({ACTIVITY}{RUNNABLE})V")
     text = in_method(read(name), "check(", prepare_save)
+    text = in_method(text, "gate(", lambda s: once(s,
+        f"    invoke-static {{p0, p1, v4}}, {PACKAGE}SaveFolderActivity;->check({ACTIVITY}{RUNNABLE}Z)V",
+        f"    invoke-static {{p0, p1}}, {SAVE_PARTS}->beforeGame({ACTIVITY}{RUNNABLE})V"))
+    write(name, text)
+
+    name = "SaveActivity"
+    uri = "Landroid/net/Uri;"
+    resolver = "Landroid/content/ContentResolver;"
+    string = "Ljava/lang/String;"
+    text = read(name)
+    for method, extra in (("saveDir", 0), ("extDir", 1)):
+        text = replace_method(text, f"static {method}({CONTEXT}{string}){FILE}", f"""    const/4 v0, 0x{extra}
+    invoke-static {{p0, p1, v0}}, {SAVE_PARTS}->live({CONTEXT}{string}Z){FILE}
+    move-result-object v0
+    return-object v0""", 1)
+    text = once(text, f".method private static child({resolver}{uri}{string}Z){uri}",
+                f".method static child({resolver}{uri}{string}Z){uri}")
+    copy_call = f"{PACKAGE}SaveActivity;->copyOut({resolver}{FILE}{uri})V"
+    main_export = f"    invoke-static {{v0, v9, v10}}, {copy_call}"
+    def export_save(method):
+        first = method.index(main_export)
+        last = method.index("    :cond_3", first)
+        method = method[:first] + f"    invoke-static {{v0, v9, v10}}, {SAVE_PARTS}->exportMain({resolver}{FILE}{uri})V\n\n" + method[last:]
+        return once(method, f"    invoke-static {{v0, v8, v9}}, {copy_call}",
+                    f"    invoke-static {{v0, v8, v9}}, {SAVE_PARTS}->exportExtra({resolver}{FILE}{uri})V")
+    text = in_method(text, "doExport(", export_save)
+    write(name, text)
+
+    name = "ExtraImportActivity"
+    text = read(name)
+    legacy = f"{PACKAGE}SaveFolder;->extDir({FILE}{string}){FILE}"
+    current = f"{PACKAGE}SaveActivity;->extDir({CONTEXT}{string}){FILE}"
+    # applyPending has more than sixteen registers, so pass its Context via a low register.
+    text = once(text, f"""    invoke-static/range {{p0 .. p0}}, {PACKAGE}SaveFolder;->active({CONTEXT}){FILE}
+
+    move-result-object v11
+
+    invoke-static {{v11, v8}}, {legacy}""",
+                f"""    move-object/from16 v11, p0
+    invoke-static {{v11, v8}}, {current}""")
+    text = once(text, f"    invoke-static {{v1, v0}}, {legacy}",
+                f"    invoke-static {{p0, v0}}, {current}")
     write(name, text)
     localize(directory)
 
@@ -289,7 +332,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("GameImports", "ImportCenter", "SaveParts", "GearUpdates")
+    keep = ("GameImports", "ImportCenter", "SaveParts", "GearUpdates", "CheatVariables")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
             if file.stem.split("$", 1)[0] in keep:
@@ -336,7 +379,7 @@ def main():
         version_at = 0x1428
         if manifest[version_at:version_at + 8] != bytes.fromhex("08 00 00 10 24 00 00 00"):
             raise ValueError("unexpected versionCode in the v36 APK")
-        struct.pack_into("<I", manifest, version_at + 4, 38)
+        struct.pack_into("<I", manifest, version_at + 4, 39)
         lib = "lib/arm64-v8a/libmain.so"
         sys.path.insert(0, str(args.public_source.resolve() / "scripts"))
         from gear_official_host import patch_official_host

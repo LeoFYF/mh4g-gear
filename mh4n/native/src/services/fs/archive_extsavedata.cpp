@@ -20,6 +20,7 @@
 #include <cstring>
 
 #include <fmt/format.h>
+#include <cstdlib>
 
 #include "disk_file.h"
 #include "mh4n/log.h"
@@ -53,6 +54,10 @@ bool ParseExtId(const Path& path, ExtId* out) {
 }
 
 std::string ExtSaveDataFolder(const std::string& mount_point, const ExtId& id) {
+#ifdef __ANDROID__
+    if (id.save_high == 0 && id.save_low == 0x11d7 && mount_point.ends_with("/extitle/"))
+        if (const char* path = std::getenv("MH4G_EXTRA_SAVE"); path && *path == '/') return path;
+#endif
     return fmt::format("{}{:08X}/{:08X}/", mount_point, id.save_high, id.save_low);
 }
 

@@ -28,11 +28,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 final class ImportCenter {
     static final int SAVES = 3, TEXTURES = 4;
     private static final int PICK_MAIN = 51, PICK_EXTRA = 52, PICK_TEXTURE = 53, OPEN_TEXTURE = 54;
+    private static final int PATH_MAIN = 55, PATH_EXTRA = 56;
     private static final int MAX_CHEATS = 4 << 20;
     private static final String CHEAT_PENDING = "cheats_edit_pending.txt";
     private final ImportActivity activity;
@@ -41,21 +45,21 @@ final class ImportCenter {
     private EditText editor;
     private String original = "";
     private boolean busy;
+    private boolean editingCheats;
 
     ImportCenter(ImportActivity activity, int mode, Bundle state) {
         this.activity = activity;
         this.mode = mode;
+        editingCheats = state != null && state.getBoolean("editing_cheats");
         show();
         if (editor != null && state != null && state.containsKey("cheat_draft")) {
             editor.setText(state.getString("cheat_draft"));
         }
-        if (mode == TEXTURES && state == null && activity.getIntent().getBooleanExtra("open_folder", false))
-            openTextureFolder();
     }
 
     static void open(Activity activity, int mode) {
-        activity.startActivity(new Intent(activity, ImportActivity.class)
-                .putExtra(ImportActivity.KIND, mode).putExtra("open_folder", mode == TEXTURES));
+        activity.startActivity(new Intent(activity, ImportActivity.class).putExtra(ImportActivity.KIND, mode)
+                .putExtra("in_game", activity instanceof GameActivity));
     }
 
     static void openFromGame(int mode) {
@@ -116,7 +120,8 @@ final class ImportCenter {
 
     private void show() {
         if (mode == ImportActivity.CHEATS) {
-            showCheats();
+            if (editingCheats) showCheats();
+            else showCheatTools();
             return;
         }
         if (mode == SAVES) showSaves();
@@ -128,17 +133,28 @@ final class ImportCenter {
     }
 
     void remember(Bundle state) {
+        state.putBoolean("editing_cheats", editingCheats);
         if (editor != null && editor.length() < 80_000 && !original.contentEquals(editor.getText()))
             state.putString("cheat_draft", editor.getText().toString());
     }
 
     boolean back() {
         if (busy) return true;
-        if (editor == null || original.contentEquals(editor.getText())) return false;
+        if (!editingCheats || editor == null) return false;
+        if (original.contentEquals(editor.getText())) {
+            leaveEditor();
+            return true;
+        }
         new AlertDialog.Builder(activity).setTitle("放弃未保存的编辑？")
                 .setNegativeButton("继续编辑", null)
-                .setPositiveButton("放弃", (dialog, which) -> activity.finish()).show();
+                .setPositiveButton("放弃", (dialog, which) -> leaveEditor()).show();
         return true;
+    }
+
+    private void leaveEditor() {
+        editingCheats = false;
+        editor = null;
+        showCheatTools();
     }
 
     private void addStatus(LinearLayout page) {
@@ -148,23 +164,45 @@ final class ImportCenter {
 
     private void showSaves() {
         LinearLayout page = page(activity, "存档管理");
-        File root = SaveFolder.active(activity);
-        File sdmc = SaveFolder.sdmc(root);
-        page.addView(Look.text(activity, root.getAbsolutePath(), 14, Look.CREAM, false));
-        LinearLayout actions = row(activity, page);
-        button(activity, actions, "复制路径", () -> copyPath(root));
-        button(activity, actions, "更改路径", () -> activity.startActivity(new Intent(activity, SaveFolderActivity.class)));
-        saveSection(page, "主存档 · title", new File(sdmc, "title"), PICK_MAIN);
-        saveSection(page, "额外存档 · extitle", new File(sdmc, "extitle"), PICK_EXTRA);
+        saveSection(page, "主存档 · title", false);
+        saveSection(page, "副存档 · extitle", true);
         addStatus(page);
     }
 
-    private void saveSection(LinearLayout page, String title, File path, int request) {
+    private void saveSection(LinearLayout page, String title, boolean extra) {
+        File path = SaveParts.requested(activity, extra);
         page.addView(Look.text(activity, title, 17, Look.GOLD, true));
         page.addView(Look.text(activity, path.getAbsolutePath(), 13, Look.CREAM, false));
+        if (!path.equals(SaveParts.target(activity, extra)))
+            page.addView(Look.text(activity, "下次进入游戏时生效", 12, Look.GOLD, false));
         LinearLayout actions = row(activity, page);
-        button(activity, actions, request == PICK_MAIN ? "导入主存档" : "导入额外存档", () -> pickTree(request, null));
+        button(activity, actions, extra ? "导入副存档" : "导入主存档", () -> pickTree(extra ? PICK_EXTRA : PICK_MAIN, null));
         button(activity, actions, "复制路径", () -> copyPath(path));
+        button(activity, actions, "更改路径", () -> chooseSavePath(extra, path));
+    }
+
+    private void chooseSavePath(boolean extra, File path) {
+        if (busy) return;
+        FolderBrowser.open(activity, path.isDirectory() ? path : path.getParentFile(), extra ? "选择副存档目录" : "选择主存档目录",
+                File::canWrite, (dir, usable) -> usable ? "请选择专用存档目录或空目录" : "此目录不可写",
+                dir -> confirmSavePath(dir, extra), () -> pickTree(extra ? PATH_EXTRA : PATH_MAIN, path), false);
+    }
+
+    private void confirmSavePath(File folder, boolean extra) {
+        boolean restartGame = activity.getIntent().getBooleanExtra("in_game", false);
+        new AlertDialog.Builder(activity).setTitle(extra ? "更改副存档路径" : "更改主存档路径")
+                .setMessage(folder + "\n\n新目录已有存档时会读取其中的存档。空目录会复制当前存档，原目录保留。"
+                        + (restartGame ? "请先保存游戏进度。" : "下次进入游戏时生效。"))
+                .setNegativeButton("取消", null)
+                .setPositiveButton(restartGame ? "更改并重启" : "确认更改", (dialog, which) -> {
+                    try {
+                        SaveParts.requestPath(activity, extra, folder);
+                        if (restartGame) restart();
+                        else showSaves();
+                    } catch (IOException e) {
+                        status.setText(e.getMessage());
+                    }
+                }).show();
     }
 
     static void configureTextures(Context c) {
@@ -200,7 +238,7 @@ final class ImportCenter {
         button(activity, actions, "打开文件夹", this::openTextureFolder);
         button(activity, actions, "复制路径", () -> copyPath(path));
         button(activity, actions, "更改路径", this::chooseTextures);
-        button(activity, actions, "共享存储权限", () -> storagePermission(activity));
+        button(activity, row(activity, page), "共享存储权限", () -> storagePermission(activity));
         page.addView(Look.text(activity, "把解压后的材质包放入此处，重启游戏后加载。", 13, Look.CREAM, false));
         addStatus(page);
     }
@@ -284,6 +322,10 @@ final class ImportCenter {
             File path = FolderBrowser.pathOf(uri);
             if (path != null) saveTextureFolder(path);
             else status.setText("请选择应用可以读取的本机目录");
+        } else if (request == PATH_MAIN || request == PATH_EXTRA) {
+            File path = FolderBrowser.pathOf(uri);
+            if (path == null) status.setText("请选择应用可以读写的本机目录");
+            else confirmSavePath(path, request == PATH_EXTRA);
         } else if (request == PICK_MAIN || request == PICK_EXTRA) {
             boolean extra = request == PICK_EXTRA;
             new AlertDialog.Builder(activity).setTitle(extra ? "导入额外存档" : "导入主存档")
@@ -309,6 +351,34 @@ final class ImportCenter {
         }, "save-import").start();
     }
 
+    private void showCheatTools() {
+        LinearLayout page = page(activity, "金手指");
+        button(activity, row(activity, page), "编辑金手指文本", () -> {
+            editingCheats = true;
+            showCheats();
+        });
+        button(activity, row(activity, page), "创建金手指", this::createCheat);
+        button(activity, row(activity, page), "替换变量", this::chooseCheatVariables);
+        addStatus(page);
+    }
+
+    private String readCheats() throws IOException {
+        File pending = new File(AppHome.home(activity), CHEAT_PENDING);
+        File file = pending.isFile() ? pending : cheatFile(activity);
+        if (!file.isFile()) return "";
+        if (file.length() > MAX_CHEATS) throw new IOException("金手指文件超过 4 MB");
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+    }
+
+    private String loadCheats() {
+        try {
+            return readCheats();
+        } catch (IOException e) {
+            status.setText("读取失败。 " + e.getMessage());
+            return null;
+        }
+    }
+
     private void showCheats() {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -316,28 +386,24 @@ final class ImportCenter {
         page.setFocusableInTouchMode(true);
         page.requestFocus();
         LinearLayout actions = row(activity, page);
-        button(activity, actions, "创建金手指", this::createCheat);
+        button(activity, actions, "返回", this::back);
         Button save = button(activity, actions, "保存并重启", this::saveCheats);
         addStatus(page);
         editor = field("粘贴 Azahar / Citra 格式的金手指", false);
+        editor.setBackgroundColor(0xfffaf7ef);
+        editor.setTextColor(android.graphics.Color.BLACK);
+        editor.setHintTextColor(0xff56504a);
+        int pad = Look.dp(activity, 10);
+        editor.setPadding(pad, pad, pad, pad);
         editor.setTypeface(android.graphics.Typeface.MONOSPACE);
         editor.setMinLines(8);
         editor.setId(android.R.id.edit);
         editor.setSaveEnabled(false);
-        try {
-            File pending = new File(AppHome.home(activity), CHEAT_PENDING);
-            File file = pending.isFile() ? pending : cheatFile(activity);
-            if (file.isFile()) {
-                if (file.length() > MAX_CHEATS) throw new IOException("金手指文件超过 4 MB");
-                original = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-            }
-            editor.setText(original);
-        } catch (IOException e) {
-            status.setText("读取失败。 " + e.getMessage());
-            save.setEnabled(false);
-            actions.getChildAt(0).setEnabled(false);
-            editor.setEnabled(false);
-        }
+        String loaded = loadCheats();
+        original = loaded == null ? "" : loaded;
+        editor.setText(original);
+        editor.setEnabled(loaded != null);
+        save.setEnabled(loaded != null);
         page.addView(editor, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -354,6 +420,8 @@ final class ImportCenter {
     }
 
     private void createCheat() {
+        String text = loadCheats();
+        if (text == null) return;
         LinearLayout fields = new LinearLayout(activity);
         fields.setOrientation(LinearLayout.VERTICAL);
         int pad = Look.dp(activity, 14);
@@ -366,7 +434,7 @@ final class ImportCenter {
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(fields);
         AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("创建金手指").setView(scroll)
-                .setNegativeButton("取消", null).setPositiveButton("添加到文本", null).create();
+                .setNegativeButton("取消", null).setPositiveButton("添加", null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String title = name.getText().toString().trim();
@@ -375,8 +443,8 @@ final class ImportCenter {
                 name.setError("请输入名称，名称不能包含方括号");
                 return;
             }
-            if (!validCodes(lines)) {
-                code.setError("每一行应为两组各 8 位的十六进制数字");
+            if (!CheatVariables.validTemplate(lines)) {
+                code.setError("每行输入两组 8 位代码。变量可写成 xx、yy 等。");
                 return;
             }
             StringBuilder entry = new StringBuilder("\n[").append(title).append("]\n");
@@ -384,22 +452,77 @@ final class ImportCenter {
             if (!notes.isEmpty()) {
                 for (String line : notes.split("\\R")) entry.append("* ").append(line).append('\n');
             }
-            editor.append(entry.append(lines).append('\n'));
+            String newText = text + entry.append(lines).append('\n');
             dialog.dismiss();
+            List<CheatVariables.Entry> entries = CheatVariables.entries(newText);
+            CheatVariables.Entry last = entries.isEmpty() ? null : entries.get(entries.size() - 1);
+            if (last != null && last.start >= text.length()) assignVariables(newText, last, true);
+            else confirmCheats(newText);
         });
     }
 
-    private static boolean validCodes(String text) {
-        if (text.isEmpty()) return false;
-        for (String line : text.split("\\R")) {
-            line = line.trim();
-            if (!line.isEmpty() && !line.matches("(?i)[0-9a-f]{8}\\s+[0-9a-f]{8}")) return false;
+    private void chooseCheatVariables() {
+        String text = loadCheats();
+        if (text == null) return;
+        List<CheatVariables.Entry> entries = CheatVariables.entries(text);
+        if (entries.isEmpty()) {
+            status.setText("当前金手指没有需要替换的变量。");
+            return;
         }
-        return true;
+        String[] names = new String[entries.size()];
+        for (int i = 0; i < names.length; i++) names[i] = (i + 1) + ". " + entries.get(i).name;
+        new AlertDialog.Builder(activity).setTitle("选择要赋值的金手指")
+                .setItems(names, (dialog, index) -> assignVariables(text, entries.get(index), false))
+                .setNegativeButton("取消", null).show();
+    }
+
+    private void assignVariables(String text, CheatVariables.Entry entry, boolean newCheat) {
+        LinearLayout fields = new LinearLayout(activity);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        int pad = Look.dp(activity, 14);
+        fields.setPadding(pad, pad, pad, pad);
+        fields.setBackgroundColor(Look.WINE);
+        if (!entry.comments.isEmpty()) {
+            TextView notes = Look.text(activity, entry.comments, 14, Look.CREAM, false);
+            notes.setTextIsSelectable(true);
+            fields.addView(notes);
+        }
+        Map<String, EditText> inputs = new LinkedHashMap<>();
+        for (String variable : entry.variables) {
+            String label = variable + "（" + variable.length() + " 位十六进制）";
+            fields.addView(Look.text(activity, label, 14, Look.GOLD, true));
+            EditText value = field(label, true);
+            value.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(variable.length())});
+            inputs.put(variable, value);
+            fields.addView(value);
+        }
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(fields);
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(entry.name).setView(scroll)
+                .setNegativeButton("取消", null).setPositiveButton("应用变量", null);
+        if (newCheat) builder.setNeutralButton("稍后赋值", (dialog, which) -> confirmCheats(text));
+        AlertDialog dialog = builder.create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            Map<String, String> values = new LinkedHashMap<>();
+            for (Map.Entry<String, EditText> input : inputs.entrySet()) {
+                String value = input.getValue().getText().toString();
+                if (!CheatVariables.validValue(input.getKey(), value)) {
+                    input.getValue().setError("请输入指定位数的十六进制值（0–9、A–F）");
+                    return;
+                }
+                values.put(input.getKey(), value);
+            }
+            dialog.dismiss();
+            confirmCheats(entry.replace(text, values));
+        });
     }
 
     private void saveCheats() {
-        String text = editor.getText().toString();
+        confirmCheats(editor.getText().toString());
+    }
+
+    private void confirmCheats(String text) {
         if (text.getBytes(StandardCharsets.UTF_8).length > MAX_CHEATS) {
             status.setText("金手指文本不能超过 4 MB");
             return;
