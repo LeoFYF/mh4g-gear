@@ -67,12 +67,9 @@ final class SaveParts {
                 throw new IOException("无法读取原存档目录。请恢复该目录的访问权限后重试：" + root);
             File oldMain = SaveFolder.dataDir(root, JAPAN);
             File oldExtra = extDir(root, JAPAN);
-            boolean copyOldMetadata = !hasSave(main, false) && hasSave(oldMain, false);
-            migrate(c, oldMain, main, false);
-            migrate(c, oldExtra, extra, true);
-            File oldMeta = SaveFolder.metaFile(root, JAPAN);
-            if (copyOldMetadata && oldMeta.isFile())
-                SaveFolder.copyChecked(oldMeta, new File(main, ".metadata"));
+            main = prepareDirectory(c, main, oldMain, SaveFolder.metaFile(root, JAPAN), extra, false);
+            extra = prepareDirectory(c, extra, oldExtra, null, main, true);
+            validatePair(main, extra);
             writePath(c, false, main);
             writePath(c, true, extra);
             File legacyChoice = new File(home, "save_folder.txt");
@@ -81,9 +78,11 @@ final class SaveParts {
                         StandardCopyOption.REPLACE_EXISTING);
             }
             ImportCenter.atomicText(migrated, "1");
+            Files.deleteIfExists(pendingPath(c, false).toPath());
+            Files.deleteIfExists(pendingPath(c, true).toPath());
         }
-        applyPathChange(c, false);
-        applyPathChange(c, true);
+        prepareSelectedPath(c, false);
+        prepareSelectedPath(c, true);
         validatePair(target(c, false), target(c, true));
         applyImport(c, false);
         applyImport(c, true);
@@ -136,7 +135,7 @@ final class SaveParts {
         if (next.startsWith(current + "/") || current.startsWith(next + "/"))
             throw new IOException("请选择与当前存档目录分开的路径。");
         validatePair(extra ? requested(c, false) : value, extra ? value : requested(c, true));
-        validateFolder(value, extra);
+        checkAccessible(value);
         ImportCenter.atomicText(pendingPath(c, extra), value.getPath());
     }
 
@@ -145,27 +144,41 @@ final class SaveParts {
     }
 
     private static void validatePair(File main, File extra) throws IOException {
-        String a = main.getCanonicalPath(), b = extra.getCanonicalPath();
-        if (a.equals(b) || a.startsWith(b + "/") || b.startsWith(a + "/"))
+        if (overlap(main, extra))
             throw new IOException("主存档和副存档需要各自独立的目录。");
     }
 
-    private static void validateFolder(File dir, boolean extra) throws IOException {
+    private static boolean overlap(File a, File b) throws IOException {
+        java.nio.file.Path left = a.getCanonicalFile().toPath(), right = b.getCanonicalFile().toPath();
+        return left.startsWith(right) || right.startsWith(left);
+    }
+
+    private static void checkAccessible(File dir) throws IOException {
         String value = dir.getCanonicalPath();
         if (value.contains("\n") || value.contains("\r")) throw new IOException("目录名称不能包含换行。");
-        if (!dir.exists()) {
+        if (!dir.isDirectory()) {
             File parent = dir.getParentFile();
             if (parent != null && (parent.isDirectory() || parent.mkdirs()) && parent.canWrite()) return;
             throw new IOException("无法创建存档目录 " + dir);
         }
+        if (!dir.canRead() || !dir.canWrite()) throw new IOException("无法读写存档目录 " + dir);
+    }
+
+    private static boolean dedicated(File dir, boolean extra) throws IOException {
+        if (!dir.exists()) return true;
+        if (!dir.isDirectory()) return false;
         File[] files = dir.listFiles();
-        if (files == null || !dir.canWrite()) throw new IOException("无法读写存档目录 " + dir);
-        for (File file : files) {
-            String name = file.getName();
-            boolean supported = extra ? name.equals("user") || name.equals("boss") ||
-                    name.equals("metadata") || name.equals("icon") : name.matches("system|user[1-3]|\\.metadata");
-            if (!supported) throw new IOException("请选择专用的存档目录，或选择一个空目录。\n" + dir);
-        }
+        if (files == null) throw new IOException("无法读取存档目录 " + dir);
+        for (File file : files) if (!archiveMember(file, extra)) return false;
+        return true;
+    }
+
+    private static boolean archiveMember(File file, boolean extra) {
+        if (Files.isSymbolicLink(file.toPath())) return false;
+        String name = file.getName();
+        if (!extra) return file.isFile() && name.matches("system|user[1-3]|\\.metadata");
+        return name.equals("user") || name.equals("boss") ? file.isDirectory() :
+                (name.equals("metadata") || name.equals("icon")) && file.isFile();
     }
 
     private static boolean hasSave(File dir, boolean extra) {
@@ -173,21 +186,65 @@ final class SaveParts {
         return new File(dir, "system").isFile();
     }
 
-    private static void applyPathChange(Context c, boolean extra) throws IOException {
-        File choice = pendingPath(c, extra);
-        String value = AppHome.read(choice);
-        if (value.isEmpty()) return;
-        File from = target(c, extra), to = new File(value);
-        validatePair(extra ? target(c, false) : to, extra ? to : target(c, true));
-        migrate(c, from, to, extra);
-        writePath(c, extra, to);
-        Files.deleteIfExists(choice.toPath());
+    private static void prepareSelectedPath(Context c, boolean extra) throws IOException {
+        File active = target(c, extra);
+        File selected = requested(c, extra);
+        File other = requested(c, !extra);
+        validatePair(extra ? other : selected, extra ? selected : other);
+        File ready = prepareDirectory(c, selected, active, null, other, extra);
+        validatePair(extra ? other : ready, extra ? ready : other);
+        if (!ready.equals(active)) writePath(c, extra, ready);
+        Files.deleteIfExists(pendingPath(c, extra).toPath());
     }
 
-    private static void migrate(Context c, File source, File target, boolean extra) throws IOException {
-        restorePrevious(target);
-        validateFolder(target, extra);
-        if (!hasSave(target, extra) && hasSave(source, extra)) replace(c, target, source, false, extra);
+    private static File prepareDirectory(Context c, File selected, File previous, File legacyMetadata,
+                                         File other, boolean extra) throws IOException {
+        restorePrevious(selected);
+        checkAccessible(selected);
+        File dest = dedicated(selected, extra) ? selected : availableSibling(selected, other);
+        checkAccessible(dest);
+        if (!hasSave(dest, extra)) {
+            File source = existingArchive(selected, extra);
+            boolean selectedSource = source != null;
+            if (!selectedSource) source = existingArchive(previous, extra);
+            if (source != null) {
+                replace(c, dest, source, false, extra);
+                if (!extra) {
+                    File meta = selectedSource || legacyMetadata == null
+                            ? new File(source.getParentFile(), "00000001.metadata") : legacyMetadata;
+                    if (!new File(source, ".metadata").isFile() && meta.isFile())
+                        SaveFolder.copyChecked(meta, new File(dest, ".metadata"));
+                }
+            }
+        }
+        return dest;
+    }
+
+    private static File existingArchive(File dir, boolean extra) {
+        if (hasSave(dir, extra)) return dir;
+        if (!extra) {
+            for (String suffix : new String[]{"00040000/" + JAPAN + "/data/00000001", "data/00000001", "00000001"}) {
+                File candidate = new File(dir, suffix);
+                if (hasSave(candidate, false)) return candidate;
+            }
+        } else {
+            for (String id : new String[]{"000011D7", "000011d7"}) {
+                File candidate = new File(dir, "00000000/" + id);
+                if (hasSave(candidate, true)) return candidate;
+                candidate = new File(dir, id);
+                if (hasSave(candidate, true)) return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static File availableSibling(File occupied, File other) throws IOException {
+        String base = occupied.getName() + "-live";
+        File parent = occupied.getParentFile();
+        File next = new File(parent, base);
+        for (int n = 2; next.exists() || previous(next).exists() || overlap(next, other); n++)
+            next = new File(parent, base + "-" + n);
+        return next;
     }
 
     private static void applyImport(Context c, boolean extra) throws IOException {
@@ -197,11 +254,8 @@ final class SaveParts {
         if (new File(pending, "ready").isFile()) {
             String title = AppHome.read(new File(pending, "title"));
             if (!title.equals(SaveFolder.gameTitle(c))) throw new IOException("暂存的存档地区与游戏不一致");
-            validateFolder(target, extra);
             replace(c, target, new File(pending, "data"), new File(pending, "user_only").isFile(), extra);
             SaveFolder.deleteTree(pending);
-        } else {
-            validateFolder(target, extra);
         }
     }
 
@@ -227,7 +281,11 @@ final class SaveParts {
             SaveFolder.copyTree(target, incoming);
             SaveFolder.deleteTree(new File(incoming, "user"));
         }
-        SaveFolder.copyTree(data, incoming);
+        File[] members = data.listFiles();
+        if (members == null) throw new IOException("无法读取存档 " + data);
+        for (File member : members) {
+            if (archiveMember(member, extra)) SaveFolder.copyTree(member, new File(incoming, member.getName()));
+        }
         File meta = new File(target, ".metadata");
         File stagedMeta = new File(incoming, ".metadata");
         if (!extra && !stagedMeta.isFile()) {

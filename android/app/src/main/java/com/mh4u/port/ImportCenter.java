@@ -184,14 +184,14 @@ final class ImportCenter {
     private void chooseSavePath(boolean extra, File path) {
         if (busy) return;
         FolderBrowser.open(activity, path.isDirectory() ? path : path.getParentFile(), extra ? "选择副存档目录" : "选择主存档目录",
-                File::canWrite, (dir, usable) -> usable ? "请选择专用存档目录或空目录" : "此目录不可写",
+                File::canWrite, (dir, usable) -> usable ? "可选择已有存档目录或空目录" : "此目录不可写",
                 dir -> confirmSavePath(dir, extra), () -> pickTree(extra ? PATH_EXTRA : PATH_MAIN, path), false);
     }
 
     private void confirmSavePath(File folder, boolean extra) {
         boolean restartGame = activity.getIntent().getBooleanExtra("in_game", false);
         new AlertDialog.Builder(activity).setTitle(extra ? "更改副存档路径" : "更改主存档路径")
-                .setMessage(folder + "\n\n新目录已有存档时会读取其中的存档。空目录会复制当前存档，原目录保留。"
+                .setMessage(folder + "\n\n新目录已有存档时会读取其中的存档。空目录会复制当前存档。目录含其他文件时会使用同级存档目录，并保留原文件。"
                         + (restartGame ? "请先保存游戏进度。" : "下次进入游戏时生效。"))
                 .setNegativeButton("取消", null)
                 .setPositiveButton(restartGame ? "更改并重启" : "确认更改", (dialog, which) -> {
