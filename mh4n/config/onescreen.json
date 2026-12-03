@@ -1260,7 +1260,11 @@
      "ui804_l_kanban"
     ],
     "default": {
-     "hidden": true
+     "x": 248,
+     "y": 143,
+     "scale": 0.8,
+     "screen": "top",
+     "priority": 4
     }
    },
    {

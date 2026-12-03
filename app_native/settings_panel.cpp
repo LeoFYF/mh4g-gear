@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#在材质设置打开目录管理
 // The in-game settings (settings_panel.h): the MHGU port's settings menu (runtime/settings_panel.cpp, its phone layout)
 // made over for MH4U's options. Nearly the whole screen: a header with the title, Back (in a submenu or a question),
 // Save and Close; the tabs in a column at the left, the rows in a list a finger drags, the picked row's explanation
@@ -4313,9 +4314,13 @@ MENU_ENTRY("system/game", 10, rows_system_game_10);
 // ---- Credits & Licenses: who made it and where the official one is (the licence's additional terms keep these lines)
 // S26 (the gfx group's): Mods & Cheats > Texture packs (MENU.md 3.5), a note on where a pack goes
 MENU_ENTRY("mods/textures", 10, [](std::vector<Row>& r) {
+#ifdef __ANDROID__
+    action(r, "textures.folder", "自定义材质文件夹", []() { app_call_activity("showTextureFolder"); });
+#else
     note(r, "textures.how",
          say("Put the pack's folder in your game folder's textures. Each texture takes memory as it's drawn.",
              "Pon la carpeta del pack en la carpeta textures de tu juego. Cada textura ocupa memoria al dibujarse."));
+#endif
 });
 // 1.0.1 (4u-native #56): the pack's textures at their full size (the pack's own look, the default) or at half their width
 // and height, a quarter of the memory, for a phone short of it (mh4n hd_textures.h, MH4N_HD_SCALE=half: only files four

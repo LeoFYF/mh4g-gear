@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#更新 Android 额外存档备份路径
 // Add-on content titles the player brings (dlc_titles.h, where the parts taken from Azahar are named).
 #include "dlc_titles.h"
 
@@ -414,7 +415,12 @@ std::string BackUpGameSave(const FsState& state, const std::string& what, std::s
     for (int n = 2; host::Exists(keep); ++n) keep = fmt::format("{}{}-{}-{}/", backups, stamp, what, n);
     const std::string title = fmt::format("{}{:08x}/", keep, low);
     const std::string metadata = SaveDataMetadataPath(sdmc, state.game.program_id);
-    const std::string extdata = fmt::format("{}Nintendo 3DS/{}/{}/extdata/00000000/{:08x}/", sdmc, kSystemId, kSdCardId,
+#ifdef __ANDROID__
+    constexpr auto extdata_path = FMT_STRING("{}Nintendo 3DS/{}/{}/extitle/00000000/{:08x}/");
+#else
+    constexpr auto extdata_path = FMT_STRING("{}Nintendo 3DS/{}/{}/extdata/00000000/{:08x}/");
+#endif
+    const std::string extdata = fmt::format(extdata_path, sdmc, kSystemId, kSdCardId,
                                             (low >> 8) & 0xFFFF);
     bool ok = CopyPart(data, title + "data", &why);
     if (ok && host::Exists(metadata)) ok = CopyPart(metadata, title + "00000001.metadata", &why);

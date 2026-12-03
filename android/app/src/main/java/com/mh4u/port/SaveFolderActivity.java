@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#启动前应用待导入存档与金手指
 package com.mh4u.port;
 
 import android.Manifest;
@@ -376,7 +377,7 @@ public class SaveFolderActivity extends Activity {
         SaveFolder.Problem p = SaveFolder.check(a, ignoreInUse);
         if (p == null) {
             SaveFolder.started(a);
-            then.run();
+            SaveParts.beforeGame(a, then);
             return;
         }
         Runnable again = () -> check(a, then, ignoreInUse);

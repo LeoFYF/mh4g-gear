@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#翻译聊天设置格式化前的界面文案
 .text
 .p2align 2
 .global mh4g_settings_tr
@@ -19,6 +20,18 @@ mh4g_touch_text:
 .Lkeep_language:
     stp x29, x30, [sp, #-0x30]!
     b menu_touch_text_continue
+
+// Keep the chat locale update and translate its selected UI wording before
+// the caller formats or combines it.
+.global mh4g_chat_text
+mh4g_chat_text:
+    stp x29, x30, [sp, #-0x10]!
+    bl .Lstock_chat_text
+    ldp x29, x30, [sp], #0x10
+    b mh4g_local_menu_text
+.Lstock_chat_text:
+    sub sp, sp, #0x50
+    b stock_chat_text_continue
 
 .global mh4g_verify_format
 mh4g_verify_format:

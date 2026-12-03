@@ -1,3 +1,5 @@
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#连接聊天和设置中文渲染
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#单屏标题显示游戏原有版本号
 """Host profile for khorne-hub's official Android 1.0.2 release.
 
 This variant uses the official GPL runtime and the same adaptation callbacks as
@@ -108,6 +110,7 @@ def official_linker_script(with_locale=False) -> str:
     stock_font_measure = 0x6eeb18;
     stock_menu_draw = 0x6e3b60;
     stock_verify_format_continue = 0x655230;
+    stock_chat_text_continue = 0x5afa6c;
     verify_mismatched_regions = 0x64bc54;
     verify_requires_japan = 0x64bc80;
     verify_update_details = 0x64bef8;
@@ -138,6 +141,14 @@ def _patch_branch(data: bytearray, pc: int, expected: int, target: int, link: bo
 
 
 def _layout(data: bytearray) -> bytes:
+    # kDefaults[250] (ui804.sign) carries the game's version text.
+    # Use the same placement as config/onescreen.json when single-screen is on.
+    title_sign = 0x28FE18
+    place = "<Bx h 4f"
+    if struct.unpack_from(place, data, title_sign) != (6, 0, 1., 0., 0., 0.):
+        raise ValueError("unexpected official title sign placement")
+    struct.pack_into(place, data, title_sign, 9, 4, 0.8, 207.2, 207.2, 115.8)
+
     table_start = 0x29041C + 49 * 24
     table = bytearray(data[table_start:table_start + 16 * 24])
     if struct.unpack_from("<H", table)[0] != 257:
@@ -237,6 +248,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes
         for pc, expected, name, link in (
             (0x5AB8BC, 0xD10143FF, "mh4g_settings_tr", False),
             (0x54B2F4, 0xA9BD7BFD, "mh4g_touch_text", False),
+            (0x5AFA68, 0xD10143FF, "mh4g_chat_text", False),
             (0x64BC34, 0x37000269, "mh4g_verify_regions", False),
             (0x64C180, 0x12167AC8, "mh4g_verify_japan_base", False),
             (0x64C1A0, 0xF9401722, "mh4g_verify_base_en", True),

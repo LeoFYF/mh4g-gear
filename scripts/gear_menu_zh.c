@@ -1,3 +1,4 @@
+/* AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#翻译带显式长度的设置文本 */
 /* Position-independent labels and font for the official Android host. */
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -39,21 +40,26 @@ static const char *find_label(const u8 *text, const u8 *end, u32 hash) {
     return 0;
 }
 
-const char *mh4g_translate_label(const char *text) {
+static const char *span_label(const char *text, const char *limit, _Bool hide_id) {
     if (!text) return text;
-    const u8 *p = (const u8 *)text, *trimmed_end = p;
+    const u8 *start = (const u8 *)text, *p = start, *trimmed_end = start;
+    const u8 *end = (const u8 *)limit;
     u32 hash = 2166136261u, trimmed_hash = hash;
-    for (; *p; ++p) {
+    for (; (!end || p < end) && *p; ++p) {
+        if (hide_id && *p == '#' && (!end || p + 1 < end) && p[1] == '#') break;
         hash = (hash ^ *p) * 16777619u;
         if (*p != ' ') {
             trimmed_end = p + 1;
             trimmed_hash = hash;
         }
     }
-    const char *label = find_label((const u8 *)text, p, hash);
-    if (!label && trimmed_end != p)
-        label = find_label((const u8 *)text, trimmed_end, trimmed_hash);
+    const char *label = find_label(start, p, hash);
+    if (!label && trimmed_end != p) label = find_label(start, trimmed_end, trimmed_hash);
     return label ? label : text;
+}
+
+const char *mh4g_translate_label(const char *text) {
+    return span_label(text, 0, 0);
 }
 
 extern int phone_spanish_cache;
@@ -88,20 +94,27 @@ const char *mh4g_local_menu_text(const char *text) {
     return menu_language == 0 ? mh4g_translate_label(text) : text;
 }
 
+static const char *local_span(const char *text, const char **end, _Bool hide_id) {
+    if (menu_language != 0) return text;
+    const char *label = span_label(text, *end, hide_id);
+    if (label != text) *end = 0;
+    return label;
+}
+
 MenuSize mh4g_menu_measure(const char *text, const char *end, _Bool hide_id, float wrap) {
-    if (!end) text = mh4g_local_menu_text(text);
+    text = local_span(text, &end, hide_id);
     return stock_menu_measure(text, end, hide_id, wrap);
 }
 
 MenuSize mh4g_font_measure(void *font, float size, float max_width, float wrap, const char *text,
                           const char *end, const char **remaining) {
-    if (!end && !remaining) text = mh4g_local_menu_text(text);
+    if (!remaining) text = local_span(text, &end, 0);
     return stock_font_measure(font, size, max_width, wrap, text, end, remaining);
 }
 
 void mh4g_menu_draw(void *draw, void *font, float size, const void *position, u32 color, const char *text,
                     const char *end, float wrap, const void *clip) {
-    if (!end) text = mh4g_local_menu_text(text);
+    text = local_span(text, &end, 0);
     stock_menu_draw(draw, font, size, position, color, text, end, wrap, clip);
 }
 

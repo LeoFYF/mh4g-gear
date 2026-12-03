@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#解析额外存档目录
 package com.mh4u.port;
 
 import android.Manifest;
@@ -60,7 +61,7 @@ final class SaveFolder {
     static File dataDir(File root, String t) { return new File(sdmc(root), "title/00040000/" + t + "/data/00000001"); }
     static File metaFile(File root, String t) { return new File(sdmc(root), "title/00040000/" + t + "/data/00000001.metadata"); }
     static File extDir(File root, String t) {
-        return new File(sdmc(root), "extdata/00000000/" + SaveActivity.extId(t));
+        return SaveParts.extDir(root, t);
     }
 
     /**

@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#将启动页切换为独立文件导入
 package com.mh4u.port;
 
 import android.Manifest;
@@ -44,21 +45,22 @@ import java.util.Map;
  * game_folder.txt. Settings -> Game folder opens this screen with EXTRA_CHANGE.
  *
  * The folder holds: the game (.3ds, .cci or .cxi), the 1.3.0 update (.cia), both decrypted, the code library made on a
- * PC (libmh4u_code_native.so) and, if wanted, mods/ (the single-screen mod: mods/0004000000126300/...).
+ * PC (libmh4g_code_native.so) and, if wanted, mods/ (the single-screen mod: mods/0004000000126300/...).
  */
 public class GameFolderActivity extends Activity {
     static final String EXTRA_CHANGE = "change";
-    static final String LIBRARY = "libmh4u_code_native.so";
-    static final String ID = "libmh4u_code_native.id";  // (beside it: which version of the tools made it)
+    static final String LIBRARY = "libmh4g_code_native.so";
+    static final String ID = "libmh4g_code_native.id";  // (beside it: which version of the tools made it)
     private static final int PICK = 1, READ = 2, BUILD = 3;
     private static final int WINE = Color.rgb(38, 18, 14), PANEL = Color.rgb(26, 12, 9), CREAM = Color.rgb(240, 228, 200);
     private static final int GOLD = Color.rgb(226, 182, 92), BRONZE = Color.rgb(62, 38, 22), EDGE = Color.rgb(196, 150, 70);
     private static final int ALERT = Color.rgb(255, 150, 120);
 
-    private boolean es, change, waitingAccess;
-    private TextView status;
-    private Button pick, buildHere;
-    private File buildFolder;  // (a folder with the game and its update but no usable library: BuilderActivity can make it)
+    private boolean es, waitingAccess;
+    boolean change;
+    TextView status;
+    Button pick, buildHere;
+    File buildFolder;  // (a folder with the game and its update but no usable library: BuilderActivity can make it)
     private long builtSeen;  // (the build whose library was looked at already: BuilderService.Job.started)
     private Dump dump;
 
@@ -68,7 +70,7 @@ public class GameFolderActivity extends Activity {
     private File gameDir() { return new File(getFilesDir(), "game"); }
     private File userDir() { return new File(home(), "user"); }
 
-    private File saved() {
+    File saved() {
         try (FileInputStream in = new FileInputStream(savedFile())) {
             byte[] b = new byte[4096];
             int n = in.read(b);
@@ -80,7 +82,11 @@ public class GameFolderActivity extends Activity {
     }
 
     /** The folder's three files: [game, update, library], each null when missing. */
-    private File[] contents(File dir) {
+    File[] contents(File dir) {
+        return GameImports.inputs(this, folderContents(dir));
+    }
+
+    private File[] folderContents(File dir) {
         File[] out = new File[3];
         File[] files = dir == null ? null : dir.listFiles(File::isFile);
         if (files == null) return out;
@@ -112,7 +118,7 @@ public class GameFolderActivity extends Activity {
         }
     }
 
-    /** The id build_game.py wrote beside a library (libmh4u_code_native.id), or "" when there is none. */
+    /** The id build_game.py wrote beside a library (libmh4g_code_native.id), or "" when there is none. */
     private static String idBeside(File library) {
         String name = library.getName();
         int dot = name.lastIndexOf('.');
@@ -191,7 +197,7 @@ public class GameFolderActivity extends Activity {
      * The id inside the library wins over the .id file beside it, and the two must agree: a .so and an .id copied from
      * two different builds are found here, before the game starts.
      */
-    private String libraryVersionProblem(File library) {
+    String libraryVersionProblem(File library) {
         String want = wantedId();
         if (want.isEmpty() || library == null) return null;
         String beside = idBeside(library), inside = idInside(library);
@@ -222,17 +228,11 @@ public class GameFolderActivity extends Activity {
         if (dir == null || !dir.isDirectory()) return false;
         File source = new File(gameDir(), "source.txt");
         if (!source.exists() || !new File(gameDir(), "code.bin").exists()) return false;
-        // the game folder was made from files that are still where they were
         try {
-            String text = new String(java.nio.file.Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8);
-            for (String line : text.split("\n")) {
-                int eq = line.indexOf('=');
-                if (eq > 0 && !new File(line.substring(eq + 1).trim()).canRead()) return false;
-            }
-        } catch (Exception e) {
+            return GameImports.prepared(contents(dir), source);
+        } catch (java.io.IOException e) {
             return false;
         }
-        return new File(dir, LIBRARY).canRead() || contents(dir)[2] != null;
     }
 
     @Override
@@ -271,7 +271,7 @@ public class GameFolderActivity extends Activity {
      */
     private boolean startReady() {
         File chosen = saved();
-        if (change || rejectedFile().exists() || !hasAccess() || !ready(chosen)) return false;
+        if (change || rejectedFile().exists() || !ready(chosen)) return false;
         File library = contents(chosen)[2];
         if (libraryVersionProblem(library) != null) return false;
         syncMods(chosen);
@@ -281,21 +281,7 @@ public class GameFolderActivity extends Activity {
 
     /** The files of the game, once the app's folder is known and startReady said they are not right: this screen. */
     private void look() {
-        boolean rejected = rejectedFile().exists();
-        File chosen = saved();
-        build();
-        if ((rejected || (!change && hasAccess() && ready(chosen))) && chosen != null) {  // (also a library of another version: verify says so)
-            verify(chosen);
-        } else if (chosen != null && !change && hasAccess() && holdsGame(chosen)) {
-            // (the game and its update are still there: what is missing is the library, or Dump's copy of the update;
-            // verify says which, and offers to build the library on the phone)
-            verify(chosen);
-        } else if (chosen != null && !change) {
-            status.setTextColor(ALERT);
-            status.setText(hasAccess()
-                    ? (es ? "Ya no se encuentran los archivos en " + chosen + ". Elige dónde están ahora." : "The files are no longer in " + chosen + ". Choose where they are now.")
-                    : (es ? "El juego perdió el permiso para leer la carpeta. Vuelve a darlo." : "The game lost its permission to read the folder. Please give it again."));
-        }
+        GameImports.show(this);
     }
 
     /** Samsung ignores the manifest's category: it counts the one set by whoever installed the app (Android lets only them). */
@@ -498,7 +484,7 @@ public class GameFolderActivity extends Activity {
     }
 
     // ---- reading any folder: the plain file paths the game uses need this permission
-    private boolean hasAccess() {
+    boolean hasAccess() {
         if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
         return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
@@ -523,12 +509,12 @@ public class GameFolderActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        refreshButton();
         // (the library was built while this screen waited, the builder reached from its notification: look again)
         BuilderService.Job j = BuilderService.job;
         if (buildFolder != null && j.status.equals("done") && j.started != builtSeen && buildFolder.getAbsolutePath().equals(j.folder)) {
             builtSeen = j.started;
-            verify(buildFolder);
+            GameImports.buildFinished(this, buildFolder);
+            look();
         }
         if (waitingAccess && hasAccess()) {
             waitingAccess = false;
@@ -577,9 +563,11 @@ public class GameFolderActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (GameImports.result(this, code, result, data)) return;
         if (code == BUILD) {  // (back from BuilderActivity: a library made, or not; the folder is looked at again)
             builtSeen = BuilderService.job.started;
-            if (buildFolder != null) verify(buildFolder);
+            GameImports.buildFinished(this, buildFolder);
+            look();
             return;
         }
         if (code != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
@@ -594,7 +582,7 @@ public class GameFolderActivity extends Activity {
     }
 
     // ---- is it the right thing? (a background thread)
-    private void verify(File picked) {
+    void verify(File picked) {
         pick.setEnabled(false);
         status.setTextColor(GOLD);
         status.setText(es ? "Comprobando los archivos..." : "Checking the files...");
@@ -635,7 +623,7 @@ public class GameFolderActivity extends Activity {
             runOnUiThread(() -> {
                 pick.setEnabled(true);
                 buildFolder = buildable;
-                buildHere.setVisibility(buildable != null ? android.view.View.VISIBLE : android.view.View.GONE);
+                buildHere.setEnabled(c[0] != null && c[1] != null);
                 if (buildable != null) buildHere.requestFocus();
                 if (problem != null) {
                     status.setTextColor(ALERT);
@@ -647,7 +635,7 @@ public class GameFolderActivity extends Activity {
         }).start();
     }
 
-    private static boolean looksLikeLibrary(File f) {
+    static boolean looksLikeLibrary(File f) {
         byte[] h = new byte[20];
         try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
             r.readFully(h);
@@ -902,6 +890,10 @@ public class GameFolderActivity extends Activity {
     }
 
     private void accept(File dir) {
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            status.setText("无法建立游戏目录");
+            return;
+        }
         try {
             AppHome.write(savedFile(), dir.getAbsolutePath());
         } catch (Exception e) {
@@ -922,8 +914,8 @@ public class GameFolderActivity extends Activity {
         rejectedFile().delete();
         if (change) {
             status.setTextColor(GOLD);
-            status.setText(es ? "Listo: se usará la próxima vez que abras el juego." : "Done: it will be used the next time you open the game.");
-            pick.setEnabled(false);
+            status.setText("已应用。重启游戏后生效。");
+            pick.setEnabled(true);
             return;
         }
         proceed();

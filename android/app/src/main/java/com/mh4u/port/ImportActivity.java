@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#接入存档材质金手指页面并识别日版模组
 package com.mh4u.port;
 
 import android.app.Activity;
@@ -64,7 +65,7 @@ public class ImportActivity extends Activity {
     private static final long MAX_CHEATS = 4L << 20;
     private static final int WINE = Color.rgb(38, 18, 14), CREAM = Color.rgb(240, 228, 200), GOLD = Color.rgb(226, 182, 92);
     private static final int EDGE = Color.rgb(196, 150, 70);
-    private static final String TITLE = "0004000000126300", UPDATE = "0004000E00126300";
+    private static final String TITLE = "000400000011D700", UPDATE = "0004000E0011D700";
 
     /** A reason the settings put in words (content.h ContentImport::error). */
     private static final class Refused extends IOException {
@@ -77,6 +78,7 @@ public class ImportActivity extends Activity {
 
     private int kind;
     private boolean es, busy;
+    private ImportCenter center;
 
     private File home() { return AppHome.home(this); }
 
@@ -102,6 +104,10 @@ public class ImportActivity extends Activity {
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         es = "es".equals(Locale.getDefault().getLanguage());
         kind = getIntent().getIntExtra(KIND, CHEATS);
+        if (kind == CHEATS || kind >= ImportCenter.SAVES) {
+            center = new ImportCenter(this, kind, state);
+            return;
+        }
         if (state != null) return;  // (the picker is already up)
         Intent pick;
         if (kind == MOD_FOLDER) {
@@ -122,12 +128,17 @@ public class ImportActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (center != null && center.back()) return;
         if (!busy) super.onBackPressed();  // (a copy under way finishes first)
     }
 
     @Override
     protected void onActivityResult(int request, int code, Intent data) {
         super.onActivityResult(request, code, data);
+        if (center != null) {
+            center.result(request, code, data);
+            return;
+        }
         if (request != PICK || code != RESULT_OK || data == null || data.getData() == null) {
             finish();  // (nothing chosen: nothing to say)
             return;
@@ -151,6 +162,18 @@ public class ImportActivity extends Activity {
                 finish();
             });
         }, "import").start();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (center != null) center.resume();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (center != null) center.remember(state);
     }
 
     // ---- the plate while it copies
@@ -270,7 +293,7 @@ public class ImportActivity extends Activity {
 
     // ---- mods
     private static boolean isTitle(String n) { return n.matches("(?i)[0-9a-f]{16}"); }
-    private static boolean isOurs(String n) { return n.matches("(?i)0004000[0e]00126[13]00"); }
+    private static boolean isOurs(String n) { return n.matches("(?i)0004000[0e]0011d700"); }
 
     /** A mod's own folder: romfs/, romfs_ext/ or exefs/ in it (in any capitals), or a code patch of its own. */
     private static boolean isModRoot(File d) {

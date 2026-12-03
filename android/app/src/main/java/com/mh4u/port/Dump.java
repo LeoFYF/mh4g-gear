@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#同步日版游戏加载校验
 package com.mh4u.port;
 
 import java.io.File;
@@ -198,14 +199,8 @@ final class Dump {
                 throw new Problem(t("El juego o su actualización están cifrados: tienen que ser copias descifradas, las tuyas.",
                                     "The game or its update is encrypted: they have to be decrypted copies of your own."));
             long gid = game.programId, uid = patch.programId;
-            if ((gid & 0xFFFFFFFFL) == MH4G || (uid & 0xFFFFFFFFL) == MH4G)
-                throw new Problem(t("Esto es Monster Hunter 4G (Japón). El port todavía no lo corre: su código es distinto del de "
-                                    + "MH4U y las herramientas aún no tienen sus direcciones, así que no pueden hacer su librería. "
-                                    + "Usa MH4U (América o Europa) con su actualización.",
-                                    "This is Monster Hunter 4G (Japan). The port doesn't run it yet: its code differs from MH4U's "
-                                    + "and the tools don't have its addresses yet, so they can't make its library. Use MH4U "
-                                    + "(America or Europe) with its update."));
-            if ((gid >>> 32) != 0x00040000L || ((gid & 0xFFFFFFFFL) != USA && (gid & 0xFFFFFFFFL) != EUR))
+            if ((gid >>> 32) != 0x00040000L
+                    || ((gid & 0xFFFFFFFFL) != MH4G && (gid & 0xFFFFFFFFL) != USA && (gid & 0xFFFFFFFFL) != EUR))
                 throw new Problem(t("El juego no es Monster Hunter 4 Ultimate.", "The game is not Monster Hunter 4 Ultimate."));
             if ((uid >>> 32) != 0x0004000EL)
                 throw new Problem(t("El segundo archivo no es una actualización: tiene que ser el .cia de la actualización 1.3.0.",

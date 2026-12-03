@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#让 Android 运行时直接读取 extitle
 // Derived from Azahar src/core/file_sys/archive_extsavedata.cpp, src/core/hle/service/fs/archive.cpp,
 // src/core/hle/service/fs/archive.h and src/core/file_sys/errors.h at
 // 5f3306d13cab40bbd5cf38f2cf3ae8b6e6eedca6 (GPL-3.0-or-later: archive.h says "GPLv3 or any later version";
@@ -62,7 +63,11 @@ std::string ExtDataContainerPath(const std::string& directory, bool shared) {
     if (shared) {
         return fmt::format("{}data/{}/extdata/", directory, kSystemId);
     }
+#ifdef __ANDROID__
+    return fmt::format("{}Nintendo 3DS/{}/{}/extitle/", directory, kSystemId, kSdCardId);
+#else
     return fmt::format("{}Nintendo 3DS/{}/{}/extdata/", directory, kSystemId, kSdCardId);
+#endif
 }
 
 // The archive: always read and write, no create flag, a fixed size for each file.

@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#让本机构建读取单独选择的游戏文件
 package com.mh4u.port;
 
 import android.Manifest;
@@ -116,6 +117,8 @@ public class BuilderActivity extends Activity {
                 else if ("update".equals(kind) && update == null) update = f;
             }
         }
+        game = GameImports.input(this, 0, game);
+        update = GameImports.input(this, 1, update);
         // the code mods the game will run with: the game folder's mods/ (what the app copies to its user folder at the
         // next start; a first build, before anything is copied), or the mods on in the app's user folder (load/mods:
         // those of the folder and those added in Settings, in their order), or none

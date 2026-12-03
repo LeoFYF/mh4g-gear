@@ -1,38 +1,20 @@
+<!-- AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#更新 v37 使用与构建说明 -->
 # MH4G Gear
 
 这是日版《怪物猎人 4G》1.2 汉化更新的非官方 Android 适配，适用于 ARM64 手机。[下载最新版 APK](https://github.com/LeoFYF/mh4g-gear/releases/latest)
 
 ## 安装和启动游戏
 
-1. 下载并安装 APK。准备自己已解密的日版游戏本体（.cci）和对应的 1.2 汉化更新（.cia）。
-2. **从个人备份下载与你的游戏和 APK 版本兼容的 .so 和 .id**，将它们与游戏本体、补丁一起放进**同一个目录**。
+1. 下载并安装 APK。已安装 v36 时可覆盖升级。
+2. 在启动器分别点 **导入游戏本体** 和 **导入补丁**，选择自己已解密的日版游戏本体（.3ds 或 .cci）和对应的 1.2 汉化更新（.cia）。
+3. 点 **导入 SO** 选已有的兼容游戏库，或点 **创建 SO** 在手机上生成 `libmh4g_code_native.so` 和 `.id`。游戏库就绪后点 **开始游戏**。
 
-   ```text
-   MH4G/
-   ├── MH4G-JPN.cci
-   ├── MH4G-JPN-1.2-zh.cia
-   ├── libmh4g_code_native.so
-   └── libmh4g_code_native.id
-   ```
+## 存档、材质与金手指
 
-3. 打开应用，点 **选择文件夹 → 使用此文件夹**，选上面的 `MH4G` 目录。显示 **游戏库已就绪** 后，点 **开始游戏**。
-
-首次使用、手头还没有这两个文件时，先把本体和补丁放在同一个目录，在应用里选该目录，再点 **在本机构建**。构建会生成配套的 .so 和 .id。公开发布页提供 APK，游戏库由你从自己的游戏副本构建。以后换手机时，可以把这两个文件一起备份和恢复，直接用兼容的游戏库。
-
-## 导入存档
-
-**推荐选一份同时包含主存档和额外存档的日版备份。** 主存档包括猎人和进度。额外存档包括装备套装、道具袋预设和已下载的活动任务等。
-
-在 **设置 → 系统 → 你的游戏 → 导入存档 → 选择文件夹** 中，选择能同时找到两类数据的上层目录，例如下面的 `Nintendo 3DS`。`<ID0>`、`<ID1>` 沿用原备份中的文件夹名。
-
-```text
-Nintendo 3DS/
-└── <ID0>/<ID1>/
-    ├── title/00040000/0011d700/data/00000001/  主存档（system、user1 等）
-    └── extdata/00000000/000011D7/user/         额外存档
-```
-
-手头只有主存档时，也可以直接选择含有 `system` 和 `user1` 等文件的 `00000001`。要恢复额外存档，选包含两者的上层目录。只恢复活动任务时，可以用 **系统 → 你的游戏 → 导入 DLC 和活动任务**。
+- **存档管理**可复制或更换存档目录。主存档从 `title` 备份或含 `system` 的目录导入。额外存档支持 `extitle` 和模拟器的 `extdata` 备份。
+- **自定义材质**可打开目录、复制路径或更换目录。
+- **金手指**可直接粘贴文本，也可点 **创建金手指**，填写名称、注释和代码。
+- 应用从 [本项目的 GitHub Releases](https://github.com/LeoFYF/mh4g-gear/releases) 检查更新。
 
 ## 这次适配的内容
 
@@ -40,7 +22,21 @@ Nintendo 3DS/
 - 移植 4U 的菜单触控与上下屏联动。装备箱、任务柜台和任务板等场景会显示菜单方向键。单屏模式下可以点选投到上屏的任务选项，联机集会所的「玩家一览」可按需打开。
 - 支持滑屏转视角和拖动道具栏切换道具。修正太刀出鞘时，摇杆推过外圈误触气刃斩的问题。
 - 适配 4U 的帧同步，以及伤害数字、怪物血条、动态模糊开关、一键采集和剥取、缩短任务结算等待。手机构建支持继续和复用已有缓存。
-- 恢复原有桌面图标。公开发布页与私有发布页共用同一个 APK。
+- 保留原有桌面图标。
+- v37 在单屏标题画面的上屏显示游戏原有的 `ver 1.2`。
+
+## 从源码复现 v37 APK
+
+在 v37 标签的源码根目录运行下方命令。使用 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 和 [上游 MH4U Android 1.0.2 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 作为输入。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
+
+```sh
+python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v37-unsigned.apk \
+  --apktool apktool.jar --upstream-apk MH4U-1.0.2.apk --font NotoSansSC.ttf \
+  --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
+  --d8 "$ANDROID_HOME/build-tools/36.1.0/lib/d8.jar" --llvm-bin /path/to/ndk/llvm/bin
+```
+
+构建脚本会核对 v36 输入包的 SHA-256。要安装自己构建的包，先用 `zipalign -P 16 -f 4` 对齐，再用 `apksigner` 签名。
 
 ## 致谢与许可证
 

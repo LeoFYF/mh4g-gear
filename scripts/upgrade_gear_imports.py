@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#将新导入流程集成进 v36 安卓运行时
+"""Build unsigned MH4G Gear v37 from the verified v36 Android package.
+
+Keep the existing native AArch64 runtime and phone builder. Align the output
+with zipalign and sign it with the same key as v36 for an in-place upgrade.
+"""
+import argparse
+import hashlib
+import re
+import struct
+import sys
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+
+from gear_settings_android_zh import localize
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
+PACKAGE = "Lcom/mh4u/port/"
+ACTIVITY = "Landroid/app/Activity;"
+CONTEXT = "Landroid/content/Context;"
+INTENT = "Landroid/content/Intent;"
+BUNDLE = "Landroid/os/Bundle;"
+FILE = "Ljava/io/File;"
+RUNNABLE = "Ljava/lang/Runnable;"
+GAME = PACKAGE + "GameFolderActivity;"
+GAME_IMPORTS = PACKAGE + "GameImports;"
+CENTER = PACKAGE + "ImportCenter;"
+SAVE_PARTS = PACKAGE + "SaveParts;"
+
+
+def once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f"expected one occurrence of {old!r}, got {text.count(old)}")
+    return text.replace(old, new, 1)
+
+
+def replace_method(text, signature, instructions, locals_count=0):
+    start = text.index(".method " + signature + "\n")
+    end = text.index(".end method", start)
+    return text[:start] + f".method {signature}\n    .locals {locals_count}\n{instructions}\n" + text[end:]
+
+
+def in_method(text, name, operation):
+    match = re.search(r"(?m)^\.method [^\n]*\b" + re.escape(name), text)
+    if not match:
+        raise ValueError(f"method not found: {name}")
+    start = match.start()
+    end = text.index(".end method", start)
+    return text[:start] + operation(text[start:end]) + text[end:]
+
+
+def add_after(text, marker, instructions):
+    return once(text, marker, marker + "\n" + instructions)
+
+
+def patch_smali(decoded):
+    directory = decoded / "smali/com/mh4u/port"
+
+    def read(name):
+        return (directory / (name + ".smali")).read_text(encoding="utf-8")
+
+    def write(name, text):
+        (directory / (name + ".smali")).write_text(text, encoding="utf-8")
+
+    name = "GameFolderActivity"
+    text = read(name)
+    for field in ("buildFolder", "buildHere", "pick", "status", "change"):
+        text = once(text, ".field private " + field + ":", ".field " + field + ":")
+    for method in ("saved()", f"contents({FILE})", f"verify({FILE})", f"libraryVersionProblem({FILE})", "hasAccess()"):
+        text = once(text, ".method private " + method, ".method " + method)
+        pattern = r"(?m)(invoke-direct)(/range)?( [^\n]*" + re.escape(GAME + "->" + method) + r")"
+        text = re.sub(pattern, r"invoke-virtual\2\3", text)
+    text = once(text, f".method private static looksLikeLibrary({FILE})Z", f".method static looksLikeLibrary({FILE})Z")
+    text = once(text, f".method contents({FILE})[{FILE}", f".method private folderContents({FILE})[{FILE}")
+    text += f"""
+.method contents({FILE})[{FILE}
+    .locals 1
+    invoke-direct {{p0, p1}}, {GAME}->folderContents({FILE})[{FILE}
+    move-result-object v0
+    invoke-static {{p0, v0}}, {GAME_IMPORTS}->inputs({CONTEXT}[{FILE})[{FILE}
+    move-result-object v0
+    return-object v0
+.end method
+"""
+    text = replace_method(text, "private look()V", f"""    invoke-static {{p0}}, {GAME_IMPORTS}->show({GAME})V
+    return-void""")
+    text = replace_method(text, f"private ready({FILE})Z", f"""    if-eqz p1, :not_ready
+    invoke-virtual {{p0, p1}}, {GAME}->contents({FILE})[{FILE}
+    move-result-object v0
+    invoke-static {{p0, v0}}, {GAME_IMPORTS}->ready({CONTEXT}[{FILE})Z
+    move-result v0
+    return v0
+    :not_ready
+    const/4 v0, 0x0
+    return v0""", 1)
+    text = replace_method(text, "private refreshButton()V", "    return-void")
+    text = in_method(text, "startReady()", lambda s: once(s, f"""    invoke-virtual {{p0}}, {GAME}->hasAccess()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_2
+
+""", ""))
+    text = in_method(text, "onActivityResult(", lambda s: add_after(s,
+        f"    invoke-super {{p0, p1, p2, p3}}, {ACTIVITY}->onActivityResult(II{INTENT})V",
+        f"""    invoke-static {{p0, p1, p2, p3}}, {GAME_IMPORTS}->result({GAME}II{INTENT})Z
+    move-result v0
+    if-eqz v0, :old_result
+    return-void
+    :old_result"""))
+    def finished(method, reg, count):
+        old = f"    invoke-virtual {{p0, {reg}}}, {GAME}->verify({FILE})V"
+        if method.count(old) != count:
+            raise ValueError("unexpected launcher builder-result path")
+        return method.replace(old,
+            f"    invoke-static {{p0, {reg}}}, {GAME_IMPORTS}->buildFinished({CONTEXT}{FILE})V\n"
+            f"    invoke-direct {{p0}}, {GAME}->look()V", 1)
+    text = in_method(text, "onActivityResult(", lambda s: finished(s, "p1", 2))
+    text = in_method(text, "onResume()", lambda s: finished(s, "v0", 1))
+    text = in_method(text, "lambda$verify$8(", lambda s: once(s,
+        "    invoke-virtual {v0, v1}, Landroid/widget/Button;->setVisibility(I)V",
+        f"    invoke-static {{p0}}, {GAME_IMPORTS}->verified({GAME})V"))
+    write(name, text)
+
+    name = "BuilderActivity"
+    text = in_method(read(name), "look()", lambda s: add_after(s, "    :cond_4",
+        f"""    iget-object v1, p0, {PACKAGE}BuilderActivity;->game:{FILE}
+    const/4 v2, 0x0
+    invoke-static {{p0, v2, v1}}, {GAME_IMPORTS}->input({CONTEXT}I{FILE}){FILE}
+    move-result-object v1
+    iput-object v1, p0, {PACKAGE}BuilderActivity;->game:{FILE}
+    iget-object v1, p0, {PACKAGE}BuilderActivity;->update:{FILE}
+    const/4 v2, 0x1
+    invoke-static {{p0, v2, v1}}, {GAME_IMPORTS}->input({CONTEXT}I{FILE}){FILE}
+    move-result-object v1
+    iput-object v1, p0, {PACKAGE}BuilderActivity;->update:{FILE}"""))
+    write(name, text)
+
+    name = "ImportActivity"
+    owner = PACKAGE + name + ";"
+    field = f"{owner}->center:{CENTER}"
+    text = read(name)
+    text = once(text, "# instance fields", f"# instance fields\n.field private center:{CENTER}")
+    text = in_method(text, "onCreate(", lambda s: add_after(s, f"    iput v0, p0, {owner}->kind:I",
+        f"""    if-eqz v0, :center
+    const/4 v1, 0x3
+    if-lt v0, v1, :original_picker
+    :center
+    new-instance v1, {CENTER}
+    invoke-direct {{v1, p0, v0, p1}}, {CENTER}-><init>({owner}I{BUNDLE})V
+    iput-object v1, p0, {field}
+    return-void
+    :original_picker"""))
+    text = in_method(text, "onActivityResult(", lambda s: add_after(s,
+        f"    invoke-super {{p0, p1, p2, p3}}, {ACTIVITY}->onActivityResult(II{INTENT})V",
+        f"""    iget-object v0, p0, {field}
+    if-eqz v0, :original_result
+    invoke-virtual {{v0, p1, p2, p3}}, {CENTER}->result(II{INTENT})V
+    return-void
+    :original_result"""))
+    text = in_method(text, "onBackPressed()", lambda s: add_after(s, "    .locals 1",
+        f"""    iget-object v0, p0, {field}
+    if-eqz v0, :original_back
+    invoke-virtual {{v0}}, {CENTER}->back()Z
+    move-result v0
+    if-eqz v0, :original_back
+    return-void
+    :original_back"""))
+    for method, params, invoke in (("onResume", "", "resume"), ("onSaveInstanceState", BUNDLE, "remember")):
+        state = ", p1" if params else ""
+        text += f"""
+.method protected {method}({params})V
+    .locals 1
+    invoke-super {{p0{state}}}, {ACTIVITY}->{method}({params})V
+    iget-object v0, p0, {field}
+    if-eqz v0, :done
+    invoke-virtual {{v0{state}}}, {CENTER}->{invoke}({params})V
+    :done
+    return-void
+.end method
+"""
+    text = once(text, "(?i)0004000[0e]00126[13]00", "(?i)0004000[0e]0011d700")
+    text = in_method(text, "rank(", lambda s: s.replace("00126300", "0011D700"))
+    write(name, text)
+
+    name = "GameActivity"
+    text = read(name)
+    for method, mode in (("showSaveFolder", 3), ("showSaveImport", 3)):
+        text = replace_method(text, f"public static {method}()V", f"""    const/4 v0, 0x{mode}
+    invoke-static {{v0}}, {CENTER}->openFromGame(I)V
+    return-void""", 1)
+    text += f"""
+.method public static showTextureFolder()V
+    .locals 1
+    const/4 v0, 0x4
+    invoke-static {{v0}}, {CENTER}->openFromGame(I)V
+    return-void
+.end method
+"""
+    text = once(text, f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V",
+                f"    invoke-static {{p0}}, {CENTER}->configureTextures({CONTEXT})V\n"
+                f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V")
+    write(name, text)
+
+    name = "Notices"
+    updates = PACKAGE + "GearUpdates;"
+    text = read(name)
+    text = replace_method(text, f"static checkInBackground({CONTEXT})V", f"""    invoke-static {{p0}}, {updates}->check({CONTEXT})V
+    return-void""")
+    text = replace_method(text, f"private static updateThen({ACTIVITY}{RUNNABLE})V", f"""    invoke-static {{p0, p1}}, {updates}->beforeGame({ACTIVITY}{RUNNABLE})V
+    return-void""")
+    # Apktool retains the old compiler-generated classes. Stub their now-unused
+    # bodies so the APK carries no updater URLs for the original project.
+    text = replace_method(text, "static synthetic lambda$checkInBackground$0(Landroid/content/SharedPreferences;)V",
+                          "    return-void")
+    text = replace_method(text, f"static synthetic lambda$updateThen$2({ACTIVITY}{RUNNABLE})V",
+                          "    return-void")
+    write(name, text)
+
+    name = "SaveFolder"
+    text = replace_method(read(name), f"static extDir({FILE}Ljava/lang/String;){FILE}", f"""
+    invoke-static {{p0, p1}}, {SAVE_PARTS}->extDir({FILE}Ljava/lang/String;){FILE}
+    move-result-object v0
+    return-object v0""", 1)
+    write(name, text)
+
+    name = "SaveFolderActivity"
+    def prepare_save(method):
+        old = "    invoke-interface/range {p1 .. p1}, Ljava/lang/Runnable;->run()V"
+        if method.count(old) != 2:
+            raise ValueError("unexpected save gate continuation")
+        return method.replace(old, f"    invoke-static/range {{p0 .. p1}}, {SAVE_PARTS}->beforeGame({ACTIVITY}{RUNNABLE})V")
+    text = in_method(read(name), "check(", prepare_save)
+    write(name, text)
+    localize(directory)
+
+
+def patch_native(data):
+    for suffix in (b"/", b"/00000000/{:08x}/"):
+        original = b"{}Nintendo 3DS/{}/{}/extdata" + suffix + b"\0"
+        replacement = original.replace(b"extdata", b"extitle")
+        data = once(data, original, replacement)
+    data = once(data, b"/extdata/00000000/%08x\0", b"/extitle/00000000/%08x\0")
+    # The original texture note is a registered callback with a fixed footprint
+    # in v36. Replace its body while keeping the other menu rows and the native
+    # runtime intact.
+    from keystone import Ks, KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN
+
+    address = 0x60DB88
+    source = (ROOT / "scripts/gear_texture_folder.S").read_text(encoding="utf-8")
+    source = "\n".join(line.split("//", 1)[0] for line in source.splitlines())
+    capsule, _ = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(source, address, as_bytes=True)
+    if len(capsule) > 0x60DDF8 - address or data[address:address + 4] != bytes.fromhex("ff4302d1"):
+        raise ValueError("unexpected texture settings callback")
+    # The original RW segment ends at the first byte used by the new
+    # callback's vtable. The next mapping starts at 0xd5c000.
+    payload = bytearray(data)
+    phoff, = struct.unpack_from("<Q", payload, 32)
+    size, count = struct.unpack_from("<HH", payload, 54)
+    candidates = []
+    for index in range(count):
+        off = phoff + index * size
+        kind, flags, _, va, _, _, mem, _ = struct.unpack_from("<II6Q", payload, off)
+        if (kind, flags, va + mem) == (1, 6, 0xD580A0):
+            candidates.append((off, mem))
+    if len(candidates) != 1:
+        raise ValueError("unexpected v36 writable ELF segment")
+    off, mem = candidates[0]
+    struct.pack_into("<Q", payload, off + 40, mem + 0x80)
+    payload[address:address + len(capsule)] = capsule
+    return payload
+
+
+def compile_extension(work, java, javac, android_jar, d8):
+    sources = sorted((ROOT / "android/app/src/main/java").rglob("*.java"))
+    r = work / "R.java"
+    # Only the launcher icon is referenced by the Java sources. The classes
+    # using that resource stay in the original DEX.
+    r.write_text("package com.mh4u.port; final class R { static final class mipmap { "
+                 "static final int ic_launcher = 0; } }", encoding="utf-8")
+    args = work / "sources.txt"
+    args.write_text("\n".join(f'"{file.as_posix()}"' for file in [*sources, r]), encoding="utf-8")
+    classes = work / "classes"
+    classes.mkdir()
+    subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
+                    "-d", classes, "@" + str(args)], check=True)
+    input_jar = work / "extension.jar"
+    keep = ("GameImports", "ImportCenter", "SaveParts", "GearUpdates")
+    with zipfile.ZipFile(input_jar, "w") as jar:
+        for file in (classes / "com/mh4u/port").glob("*.class"):
+            if file.stem.split("$", 1)[0] in keep:
+                jar.write(file, file.relative_to(classes).as_posix())
+    dex_dir = work / "dex"
+    dex_dir.mkdir()
+    subprocess.run([java, "-cp", d8, "com.android.tools.r8.D8", "--min-api", "28",
+                    "--lib", android_jar, "--output", dex_dir, input_jar], check=True)
+    return (dex_dir / "classes.dex").read_bytes()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("original", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--apktool", required=True, type=Path)
+    parser.add_argument("--android-jar", required=True, type=Path)
+    parser.add_argument("--d8", required=True, type=Path)
+    parser.add_argument("--upstream-apk", required=True, type=Path, help="official MH4U 1.0.2 APK")
+    parser.add_argument("--font", required=True, type=Path, help="pinned Noto Sans SC variable font")
+    parser.add_argument("--llvm-bin", required=True, type=Path, help="Android LLVM executable directory")
+    parser.add_argument("--public-source", type=Path, default=ROOT)
+    parser.add_argument("--java", default="java")
+    parser.add_argument("--javac", default="javac")
+    args = parser.parse_args()
+    if hashlib.sha256(args.original.read_bytes()).hexdigest() != SOURCE_SHA256:
+        parser.error("the APK does not match the verified v36")
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(args.original) as original:
+        work = Path(tmp)
+        extension = compile_extension(work, args.java, args.javac, args.android_jar, args.d8)
+        minimal = work / "v36.apk"
+        with zipfile.ZipFile(minimal, "w") as apk:
+            for name in ("classes.dex", "AndroidManifest.xml", "resources.arsc"):
+                apk.writestr(name, original.read(name))
+        tool = [args.java, "-jar", args.apktool]
+        project = work / "decoded"
+        subprocess.run([*tool, "d", "-r", str(minimal), "-o", str(project)], check=True)
+        patch_smali(project)
+        rebuilt = work / "rebuilt.apk"
+        subprocess.run([*tool, "b", str(project), "-o", str(rebuilt)], check=True)
+        with zipfile.ZipFile(rebuilt) as result:
+            dex = result.read("classes.dex")
+        manifest = bytearray(original.read("AndroidManifest.xml"))
+        version_at = 0x1428
+        if manifest[version_at:version_at + 8] != bytes.fromhex("08 00 00 10 24 00 00 00"):
+            raise ValueError("unexpected versionCode in the v36 APK")
+        struct.pack_into("<I", manifest, version_at + 4, 37)
+        lib = "lib/arm64-v8a/libmain.so"
+        sys.path.insert(0, str(args.public_source.resolve() / "scripts"))
+        from gear_official_host import patch_official_host
+
+        with zipfile.ZipFile(args.upstream_apk) as source:
+            localized_host = patch_official_host(source.read(lib), args.llvm_bin, args.font)
+        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_native(localized_host)}
+        with zipfile.ZipFile(args.output, "x") as output:
+            for entry in original.infolist():
+                if not entry.filename.startswith("META-INF/"):
+                    data = replacements[entry.filename] if entry.filename in replacements else original.read(entry)
+                    output.writestr(entry, data)
+            output.writestr("classes2.dex", extension, compress_type=zipfile.ZIP_DEFLATED)
+
+
+if __name__ == "__main__":
+    main()

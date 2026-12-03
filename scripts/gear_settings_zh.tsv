@@ -115,7 +115,7 @@ Top left	左上
 Size	大小
 Opacity	不透明度
 Touch controls	触屏操作
-Controls and HUD	操作与 HUD
+Controls and HUD	按键布局与 HUD
 A device	设备
 Show the touch controls	显示触屏按键
 Camera speed	视角转动速度
@@ -124,7 +124,7 @@ Pill	胶囊样式
 Two buttons	双按键
 Corner band	边角按键区
 Buttons on the screen	屏幕按键
-Customize controls and HUD	自定义操作与 HUD
+Customize controls and HUD	调整按键位置与 HUD
 Vibrate on touch	触控振动
 Controller	手柄
 Face buttons	正面按键
@@ -361,7 +361,7 @@ Doesn't match	不匹配
 Remove this mod?	移除此模组？
 Remove this cheat?	移除此金手指？
 Open	打开
-Add cheats	添加金手指
+Add cheats	编辑金手指
 Remove a cheat	移除金手指
 Make a code mod	制作代码模组
 Comforts	便利功能
@@ -379,8 +379,8 @@ Menu size	菜单大小
 Your game	你的游戏
 Import save	导入存档
 Export save	导出存档
-Game folder	游戏文件夹
-Save folder	存档文件夹
+Game folder	游戏文件
+Save folder	存档管理
 Check for updates	检查更新
 Pause in this menu	在此菜单暂停
 Share log	分享日志
@@ -498,8 +498,8 @@ Smooth	平滑
 Nearest	最近邻
 Stop and return	停止并返回
 Chat & Multiplayer	聊天与联机
-English	English
-Español	Español
+English	英语
+Español	西班牙语
 Bow aims at the monster	弓箭自动瞄准怪物
 Gather everything in one press	一键采集全部
 One gather at a gathering point (herbs, mushrooms, honey, bugs, bones, ore...) or one carve gives everything it had left at once, with the game's own rules: your gathering and carving skills, and pickaxes and bug nets that can break. It stops if the pouch fills up: the rest stays. Off: one item each time, as the game does it.	采集或剥取一次即可取得剩余物品。采集和剥取技能照常生效，镐和捕虫网仍可能损坏。道具袋满后停止，剩余物品会保留。关闭后按原版规则每次取得一件。
@@ -749,7 +749,7 @@ It finds where to write while the game runs (a pointer): that can't be built int
 It writes values it reads while the game runs: that can't be built into the code library.	此金手指使用游戏运行时读取的值，无法编入游戏库。
 It could not be made a code mod (%s).	无法转换为代码模组（%s）。
 Drag to move  -  pinch or use - / + for its size	拖动可移动，双指缩放或用 −／＋调整大小
-The panel: drag its title to move it  -  pinch or use - / + for its size	拖动面板标题可移动，双指缩放或用 −／＋调整大小
+The panel: drag its title to move it  -  pinch or use - / + for its size	拖动标题可移动面板，双指缩放或按 −／＋调节大小。
 Tap a control or a part of the game's screen to pick it, drag it to move it	点按控件或画面元素可选中，拖动可移动
 Drag it where you want it in your hunts	拖动到狩猎时想使用的位置
 Drag it where you want it  -  to see the map here, take the Map off your panels: Customize Panels (quest menu)	拖动到合适位置。要显示上屏地图，请在任务菜单的「自定义面板」里移除下屏地图。
@@ -883,3 +883,251 @@ Deletes a cheat from the cheats file.	从金手指文件中删除此项。
 After a potion or a ration, moving, rolling or any other action ends the flex at once. What you drank still works; standing still, the flex plays whole. jM5557's idea.	使用药剂或口粮后，可以移动、翻滚或执行其他动作来取消收尾动作，已获得的效果仍会保留。此功能由 jM5557 提议。
 B while sharpening rolls out of it, as in later Monster Hunter games. jM5557's idea.	磨刀期间按 B 可以翻滚取消。此功能由 jM5557 提议。
 Puts the options of this section (or of this page) back as they come. Nothing changes until you save.	恢复此页面或分区的默认设置，保存后生效。
+Mods like Heavenfall bring the whole program with their own code. Export your save before trying one (Your game, Export save): it can keep items and settings of the mod that the game without it doesn't read. Build the code library again with every new version of the mod or when you change its installer's options. Keep the app's cheats off with it. Its own frame-rate, aspect-ratio and single-screen options can clash with the port's.	Heavenfall 等模组会替换整个游戏程序。试用前请在「你的游戏 → 导出存档」备份存档。模组专用道具和设置可能无法在原版读取。更新模组或更改安装选项后要重新构建游戏库，并关闭应用金手指。模组的帧率、画面比例和单屏设置可能与本移植版冲突。
+%s patches the game's code, but %s replaces that code (as Heavenfall does): the patch lands on the other mod's code and breaks it. Turn one of them off.	%s 修改游戏代码，而 %s 会替换整个程序。补丁会写到另一模组的代码上并导致故障，请关闭其中一个。
+%s brings an exheader.bin for its own code, but the code that runs is %s's: the game won't start. Turn one of them off.	%s 包含自身代码的 exheader.bin，但当前运行 %s 的代码，游戏将无法启动。请关闭其中一个。
+%s and %s patch the same bytes of the game's code: the one lower in the list wins there and the other breaks. Turn one of them off.	%s 和 %s 修改了同一段游戏代码。列表中靠下的模组覆盖另一项，可能造成故障。请关闭其中一个。
+%s's BPS patch checks the code it was made for, and %s's patch changes that code first: it won't apply and the game won't start. Turn one of them off.	%s 的 BPS 补丁会校验原始代码，而 %s 已提前修改它，导致补丁无法应用、游戏无法启动。请关闭其中一个。
+%s counts as a controller, so the touch controls are hidden. To show them anyway: gear, Controls, Show the touch controls, Always.	%s 被识别为手柄，触屏操作已隐藏。如需继续显示，请进入「设置 → 操作 → 显示触屏操作」，选择「始终」。
+To everyone who created this game, and to everyone who kept it alive over the years: thank you. This work is a love letter to the Monster Hunter series, with my deepest respect to the people who develop it.	感谢创作这款游戏的每个人，以及多年来让它保持活力的玩家。这份作品献给《怪物猎人》系列，也向全体开发者致以敬意。
+W A S D move, Shift walks, I J K L turn the camera.	W A S D 移动，Shift 慢走，I J K L 转动镜头。
+U X, O or F A, Space B, R Y, Q L, E R, Tab ZL, T ZR, Enter START, Backspace SELECT, the arrows the D-pad.	U 对应 X，O 或 F 对应 A，空格对应 B，R 对应 Y，Q 对应 L，E 对应 R，Tab 对应 ZL，T 对应 ZR，回车对应 START，退格对应 SELECT，方向键对应十字键。
+The keys and mouse buttons for the game's buttons, for moving, the camera, the item bar and the combined buttons. A left click on the game's picture captures the mouse: it turns the camera until Escape lets it go. A click on the touch screen or on a touch control is a tap there. These rows show while a keyboard and a mouse are connected.	设置移动、镜头、道具栏、游戏按键和组合键的键鼠绑定。左键单击画面可锁定鼠标以操纵镜头，按 Esc 可解锁。单击触摸屏或触屏按键相当于点按。连接键盘和鼠标后才显示这些设置。
+How far the camera turns for the mouse's movement: 1.00x as in the MHGU port.	设置移动鼠标时镜头转动的幅度。1.00 倍与 MHGU 移植版相同。
+Escape or Back: cancel. A mouse button: click away from these buttons.	按 Esc 或返回键取消。绑定鼠标键时，请在这些按钮以外的区域单击。
+Playing online connects this device to %s. As with any server on the internet, the servers it connects to can see your IP address. You can choose another server, or none, in the menu's Multiplayer section.	在线游玩会连接到 %s，服务器可看到设备的 IP 地址。可在「多人联机」中更换服务器或关闭连接。
+It opens in your browser or the Discord app. On phones with little memory, Android may close the game, so save in the game first.	链接会在浏览器或 Discord 中打开。内存不足时 Android 可能关闭游戏，请先保存进度。
+Added: %s, off. It changes the game's code and the code library was not made with it: make the library again with this mod (System › Game code › Build the game code) before turning it on, or the game won't start.	已添加但未启用：%s。它会修改游戏代码，请先在「系统 → 游戏代码 → 构建游戏代码」重新构建包含该模组的游戏库，否则开启后无法启动。
+It writes into the game's code, which this port runs translated ahead of time: as a cheat it does nothing. Select it and choose Make a code mod, then turn that mod on in Mods and make your code library again with it: the change is then in the game's code.	这条金手指会修改游戏代码。请选择「制作代码模组」，在模组页启用它，再重新构建游戏库。
+Made the code mod "%s". Turn it on in Mods and make your code library again with it on: the game won't start with it on until then. Changes of the cheat outside the code still need the cheat on.	已制作代码模组「%s」。请在模组页启用并重新构建游戏库。金手指中不修改代码的部分仍需单独启用。
+It changes the code only while something holds (a button, a value of the game): that can't be built into the code library.	只有按键或游戏数值满足条件时才修改代码的金手指，无法编入游戏库。
+Made by khorne-hub. Free and open source, under the GPL-3.0 with additional terms.	由 khorne-hub 制作。项目免费开源，采用 GPL-3.0 及附加条款。
+Based on MH4UltimateDC by CompaLarios18, with parts from Azahar and Citra.	基于 CompaLarios18 的 MH4UltimateDC，并使用了 Azahar 和 Citra 的部分代码。
+Single-screen mode: after Heavenfall's, by popzol and BlitzWOLF (GPL-3.0).	单屏模式参考 popzol 和 BlitzWOLF 的 Heavenfall（GPL-3.0）。
+Building the game code on the phone was Klark231's idea (github.com/klark231/mh4u-builder).	手机端构建游戏代码的构想来自 Klark231（github.com/klark231/mh4u-builder）。
+Only the links khorne-hub gives are official. If you got it anywhere else, paid for it, or it came with ads, it is not the official one.	khorne-hub 提供的链接为原版官方渠道。请留意从其他地方取得、收费或包含广告的版本。
+Got it elsewhere, paid for it or it has ads? It is not the official one.	从别处取得、收费或带广告的安装包可能并非原作者发布。
+This app includes no game code, files, ROMs or keys: you need your own copy of the game. Not affiliated with the Great C or the Great N.	请使用你自己的游戏副本。应用不附带游戏代码、资源、ROM 或密钥，与卡普空和任天堂无关联。
+Moves and sizes the touch controls, and moves, sizes and hides the game's own HUD: the clock, the health and stamina bars, the sharpness, the name plates, the area's map, the target camera and the item bar. To see the map on the main screen, take the Map off your panels in Customize Panels (quest menu).	可移动和缩放触屏按键，也能移动、缩放或隐藏时钟、体力和耐力条、斩味、名称、区域地图、目标镜头和道具栏。若要在主画面显示地图，请在任务菜单的「自定义面板」中移除下屏地图。
+Ten slots, each a whole layout of the touch controls and the HUD: the port's own or an emulator-style one. Use one, save the one you play with in another, or edit it. A design by tabarong.	共有十个布局栏位，每个可保存全套触屏按键和 HUD，支持本移植版或模拟器风格。可以应用、另存或编辑。设计来自 tabarong。
+Each button presses only its own button of the game's, as an emulator's pad on the screen, laid out the same way. Move, resize and hide each one in the editor.	布局模拟模拟器手柄，每个按键对应一个游戏按键。可在编辑器中移动、缩放或隐藏各按键。
+Copy pictures of your own (PNG, JPG or WebP) to put on the touch buttons, then pick one in the layout editor with Picture. What you add is your own responsibility.	可以导入 PNG、JPG 或 WebP 图片，在布局编辑器中点「图片」应用到触屏按键。
+Control profiles: a design by tabarong (oliveaglien on GitHub).	控制布局由 tabarong（GitHub 用户 oliveaglien）设计。
+The phone's screen recorder records the game's sound too. The sound goes through the phone's usual path instead of its fastest one, so it may come a little later. From the next start.	手机录屏可同时录下游戏声音。声音走系统常规通道，可能略有延迟。重启后生效。
+Deletes an installed driver. If it was the one chosen, the system's is chosen instead.	删除已安装的驱动。如果它正在使用，则切换为系统驱动。
+Shows the frame rate and the phone's temperature at the top of the screen.	在画面顶部显示帧率和手机温度。
+The 3DS's touch screen: the map, the item shortcuts and the game's menus. Its own button on the screen shows and hides it too.	3DS 的触摸屏包含地图、道具快捷键和游戏菜单。可用下屏按钮显示或隐藏。
+In a corner: over the picture, which fills the screen. Stacked: under the top screen, as on a 3DS, for a 4:3 screen. Side by side: beside it, for a wide screen. On the second screen: on the device's second display, for devices with two screens, and you touch it there; it is offered only while there is one. If that display goes away, the layout you had before comes back.	角落：叠在主画面上。上下排列：像 3DS 一样上下显示，适合 4:3 画面。左右排列：适合宽屏。第二屏幕：把触摸屏放到另一块显示屏，断开后恢复原布局。
+Where the touch screen goes over the picture. The item bar is at the bottom right of the top screen, unless you moved it (Customize controls and HUD).	设置下屏在主画面中的位置。道具栏默认在上屏右下角，也可在「自定义操作与 HUD」中移动。
+Its height, in percent of the screen's.	高度占屏幕高度的百分比。
+How solid the touch screen looks over the picture.	调整下屏叠加在主画面上时的不透明度。
+How much of the scene you see: higher shows more around the hunter, lower less. 1.00 is the 3DS's. It applies at once.	数值越高，猎人周围显示的范围越大。1.00 为 3DS 视野，调整后立即生效。
+Auto: they show while no controller is connected. Never: only the settings button stays.	自动：未连接手柄时显示。永不：只保留设置按钮。
+How solid the touch controls look.	调整触屏操作的不透明度。
+How far the camera turns for a drag.	调整拖动时镜头转动的幅度。
+The camera follows your drag over a moment instead of at once, and glides to a stop after your finger does: a steadier turn. Higher is smoother, and a little slower to answer. Off: as before.	镜头平滑跟随手指，松手后逐渐停下。数值越高越平滑，响应也稍慢。关闭后恢复即时响应。
+Pill: A on its upper half, X on the lower, both on the seam. Two buttons: A and X apart. Corner band: the attacks and the guard round the screen's corner.	胶囊形：上半为 A、下半为 X，中间同时按两键。双按钮：A 和 X 分开。角落条：攻击和防御键沿屏幕边角排列。
+Move and resize each control: drag one, pinch it or use - and + for its size, then Save. Holding the settings button opens it too.	拖动按键可移动，双指缩放或按 −／＋调整大小，再点保存。长按设置按钮也能打开布局编辑器。
+A short vibration when you press a touch control.	点按触屏按键时短暂振动。
+Hold your finger still on an empty part of the screen (no button there) for a moment: every touch control hides, for a cutscene or a picture. Another long press shows them again. A drag of the camera, a hold on a button or two fingers never hide them.	长按没有按钮的空白处可隐藏触屏操作，再长按一次恢复。转动镜头、长按按钮或双指操作时不触发。
+How A, B, X and Y are read on a controller. Position: as on the 3DS, A is the right button and B the bottom one. Label: by the letter printed on each button (on a PlayStation controller, Cross is A). A controller you mapped is read as you mapped it.	位置：按 3DS 布局读取，A 在右、B 在下。标签：按手柄上印的字母读取，PlayStation 手柄叉键对应 A。自定义映射优先。
+What clicking the right stick does. Lock-on: the camera keeps turning to the monster (with Lock-on on, above). Camera (L): the camera behind the hunter, or to the monster with the target camera on. Target (ZL): the port's target button (Gameplay tab). Kick (ZR): the kick.	设置右摇杆按下时的功能。锁定使镜头持续跟随怪物。镜头（L）回到猎人背后或已选目标。目标（ZL）切换目标。踢击（ZR）执行踢击。
+The controller's button for the town's actions that only the touch screen had: Guild Cards, Gestures, Friends and Hunters for Hire. In a town, while the hunter walks, it opens their list (the D-pad or the stick moves, A chooses, B closes). SELECT's own use in a town (the touch screen's Customize Panels) is left out while it is SELECT.	在村庄走动时，可用该手柄键打开公会名片、动作、好友和雇佣猎人列表。方向键或摇杆移动，A 选择，B 关闭。绑定 SELECT 后会取代它在村庄的默认功能。
+A button for the kick, which on a 3DS only the touch screen's panel does. The touch controls' kick button is ZR.	用按键执行原本只能在 3DS 触摸屏上使用的踢击。触屏踢击键为 ZR。
+A button for the target camera panel: a press puts the camera on the monster, or goes through the large monsters and then off. L then turns the camera to it.	按下可开启目标镜头、切换大型怪物或关闭目标。随后按 L 可转向目标。
+Once a quest is complete, this button taps the touch screen's Skip, which skips the scene of the monster's end.	任务完成后，按下此键等同于点按下屏的「跳过」，可跳过怪物倒地镜头。
+The UDP port the room on this phone listens on. On the same Wi-Fi the others only need this phone's address; from the internet, forward this port on your router to this phone.	手机房间监听的 UDP 端口。同一 Wi-Fi 中其他玩家只需手机地址，从互联网连接时需在路由器转发该端口。
+Who comes and goes in the room shows for a few seconds at the top of the screen while you play, and so does its chat while the room chat is off. With the room chat on, its chat follows Lines over the game, above.	游玩时在画面顶部短暂显示谁进入或离开房间。房间聊天关闭时，也会在顶部显示聊天。开启后按「游戏内显示消息」设置显示。
+The lobby that lists public rooms (Azahar's web API): a tap on a room joins it. The default, http://88.198.47.46:5000, is where most of the game's players list their rooms; it is run by players, not by this project. Custom: type another, as http://name:port. Off: no list (rooms by address and on this Wi-Fi still work). The lobbies you type and save stay in this list, the last one first (up to 24): the × beside one takes it out (with a controller, the button that saves).	公开大厅通过 Azahar 的接口列出可加入的房间。默认地址为 http://88.198.47.46:5000，可改为 http://名称:端口。关闭后仍可通过地址或 Wi-Fi 加入。最多保存最近 24 个大厅，点 × 可移除。
+Looks for rooms hosted by phones on the same Wi-Fi as this one (Host a room, on the other phone), so there is no address to type. It takes a second and a half. A tap on a room found joins it.	搜索同一 Wi-Fi 上由其他手机创建的房间，无需输入地址。搜索约需一秒半，点房间即可加入。
+Asks the lobby above for its rooms again (the page asks it by itself as it opens). A tap on one joins it.	重新向上方大厅请求房间列表。打开页面时也会自动刷新，点房间即可加入。
+Deletes the shaders the game compiled and kept (their SPIR-V and the GPU driver's own cache) at the next start, before the game reads them: for a picture that shows something wrong after a GPU driver update or a crash. The list of what earlier sessions drew stays, so that start compiles all of it again, with a plate that says how far: it takes longer, and the first areas may stutter or show effects late until it is done. A second tap, before the game starts again, keeps the cache.	下次启动前清除已编译着色器和 GPU 驱动缓存。应用会根据已记录的内容重新编译，首次加载可能卡顿或延迟显示特效。在重启前再点一次可取消。
+That nickname is taken in this room, or is not valid. Choose another one.	该昵称已被房间使用或不符合要求，请更换。
+Another member of the room has this console's MAC address. Join again.	此房间已有使用相同 MAC 地址的设备，请重新加入。
+Only a moderator can do that.	此操作仅限管理员。
+There is no hunter of that name in the room.	房间里找不到这个名字的猎人。
+The hub server's name has no address: check it, and that the phone is online.	无法解析联机中心服务器地址，请检查名称和网络。
+Can't reach the hub server. It is run by players and may be down, or this network blocks it: try later, or on another network.	无法连接联机中心服务器。请稍后重试或换个网络。
+The hub server is busy: try again in a moment.	联机中心服务器繁忙，请稍后重试。
+The hub server runs another version.	联机中心服务器版本不兼容。
+That hub is gone: show the hubs again.	该联机中心已关闭，请刷新列表。
+The hub's host did not answer: their app may be closed or in the background.	主机没有响应，可能已关闭应用或切到了后台。
+That hub's host has another version of the game, or of this app.	主机使用的游戏或应用版本不同。
+That hub is full.	该联机中心人数已满。
+The link to the hub's host was lost, or the host closed the hub.	与主机的连接中断，或主机关闭了联机中心。
+Connecting to the hub server...	正在连接联机中心服务器……
+Waiting for the hub's host...	正在等待主机响应……
+%s, through the hub server %s. The game's Local Play now reaches its hunters: one creates a Gathering Hall and the others find it.	%s，已通过联机中心服务器 %s 连接。进入游戏的本地联机，由一人创建集会所，其他人即可找到。
+listed on the hub server %s	已在联机中心服务器 %s 上列出
+not listed on the hub server %s yet	尚未在联机中心服务器 %s 上列出
+%s, %s. The others find it in Multiplayer > Join a hub, with no port to open. The game's Local Play reaches its hunters: one creates a Gathering Hall and the others find it.	%s，%s。其他玩家可在「多人联机 → 加入联机中心」找到，无需开放端口。游戏内由一人创建本地集会所，其余玩家即可找到。
+%s, at %s. The game's Local Play now reaches its hunters: one creates a Gathering Hall and the others find it.	%s，地址 %s。进入游戏的本地联机，由一人创建集会所，其他人即可找到。
+Joining %s:%d as %s.	正在以 %s:%d 连接，昵称为 %s。
+Join a room with its address, or host one on this phone. Then, in the game's Local Play, one hunter creates a Gathering Hall and the others find it. It works while the game runs: do it before going to the Gathering Hall.	输入地址加入房间，或在此手机创建。进集会所前建立连接，然后由一名猎人在游戏内创建本地集会所，其他人即可找到。
+This phone is on no Wi-Fi: connect it to the host's Wi-Fi, or to the host's hotspot.	手机未连接 Wi-Fi。请连接到主机使用的 Wi-Fi 或其热点。
+No room answered. The host's phone must be on this Wi-Fi, with a room open (Host a room) and the app open.	没有房间响应。请确认主机与此手机在同一 Wi-Fi、应用处于前台且已创建房间。
+%d / %d	%d／%d
+At %s, UDP port %d. Hunters: %s. %s A tap joins it.	地址 %s，UDP 端口 %d。猎人：%s。%s 点按加入。
+Playing another game, so not in your Gathering Hall: %s.	对方在玩另一款游戏，不在你的集会所：%s。
+When another player's game stalls for a moment (a slow phone, the app in the background), yours waits for it, so the game is less likely to drop that player. Only between players of this app who turned it on; the whole room may pause for a moment.	另一名玩家短暂卡顿或切到后台时，房间可等候该玩家，减少掉线。仅对本应用中开启此选项的玩家生效，期间整个房间可能短暂停顿。
+The hubs of the hub server, for your copy of the game: a tap joins one. No address to type and no port to open.	显示该服务器中适用于你当前游戏的联机中心，点按即可加入，无需输入地址或开放端口。
+A hub on this phone, listed on the hub server: the others join it from their own hub list.	在此手机创建联机中心并公开列出，其他人可从列表加入。
+Its address and password, the rooms on this Wi-Fi, and the public rooms of the lobby.	设置房间地址和密码，查看同一 Wi-Fi 下的房间以及公开大厅的房间。
+The public lobby did not answer. Players run it and it is down at times, or this network blocks it: try again later, or on another network (Wi-Fi or mobile data). Rooms by address still work.	公开大厅没有响应。请稍后重试或更换网络。仍可通过地址加入房间。
+The lobby did not answer with a list of rooms. Check its address: http://name:port.	大厅未返回房间列表。请检查地址格式：http://名称:端口。
+%s. Host: %s. Game: %s. Hunters: %s. A tap joins it.	%s。主机：%s。游戏：%s。猎人：%s。点按加入。
+Closes the room on this phone: everyone in it leaves. The others join it at %s, port %d (UDP); from the internet, at your public address once that port is forwarded to this phone.	关闭此手机上的房间，所有玩家会离开。其他玩家可通过 %s、UDP 端口 %d 加入。互联网玩家需使用公网地址，并将端口转发到此手机。
+Playing: %s. Its console's address in the room: %s.	正在玩：%s。该设备在房间中的地址：%s。
+Another game: this hunter can't meet you in the Gathering Hall.	该猎人正在玩另一款游戏，无法进入同一集会所。
+This app's hubs: a hub server lists them and carries the players, so nobody types an address or opens a port; only this app's players, with the same region of the game. Azahar and Citra rooms: the rooms of 1.0 (an address, this Wi-Fi, the public lobby), with the emulators' players too. Both: both lists, and a hub you create also takes Azahar and Citra players at this phone's address. A room or hub you are in stays.	本应用的联机中心由服务器列出并中转，只支持同地区游戏的本应用玩家。Azahar 和 Citra 房间支持地址、Wi-Fi 和公开大厅。「两者」同时显示两个列表，并允许模拟器玩家用手机地址加入你创建的中心。当前连接会保留。
+The server that lists the hubs and carries their players: everyone who uses the same one finds the others' hubs. The default, %s, is run by players, not by this project (MHGU's players use it too: each game's hubs are apart). Custom: type another, a name or IP and :port if it is not 39510. Off: no hubs.	使用同一联机中心服务器的玩家可以找到彼此。默认服务器是 %s，由玩家运行，各游戏的联机中心相互独立。可自定义名称或 IP，端口为非 39510 时用「:端口」注明。关闭后隐藏联机中心。
+A name or an IP, and :port if it is not 39510.	输入名称或 IP，端口为非 39510 时加上「:端口」。
+That is not a server's address: a name or an IP, and :port if it is not 39510.	地址无效。请输入名称或 IP，端口为非 39510 时加上「:端口」。
+Hubs work once the game has started.	游戏启动后才能使用联机中心。
+Asks the hub server above whether it answers: how long it takes, and how many hubs it lists for your copy of the game. It also shows them below.	检查上方服务器是否响应，同时显示延迟和适用联机中心的数量，并在下方列出它们。
+The default hub server did not answer. Players run it and it is down at times, or this network blocks it: try again later, or on another network (Wi-Fi or mobile data). Rooms still work.	默认联机中心服务器未响应。请稍后重试或切换网络。普通房间仍可使用。
+The hub server did not answer. Check its address: a name or an IP, and :port if it is not 39510.	联机中心服务器没有响应。检查名称或 IP，端口为非 39510 时加上「:端口」。
+No hub open now for your copy of the game. Create one, and the others find it here.	此游戏当前没有开放的联机中心。创建后，其他玩家就能在这里找到它。
+%sHost: %s. Hunters: %s. App %s. %s A tap joins it.	%s主机：%s。猎人：%s。应用版本：%s。%s 点按加入。
+This hub has a password.	该联机中心设有密码。
+As the hub list shows it.	显示在联机中心列表中。
+For example: HR 7, G-rank, English.	例如：HR 7、G 级任务、中文。
+A few words the hub list shows under its name: your rank, what you hunt, your language.	显示在联机中心名称下方，可填写等级、目标或使用的语言。
+Players who join the hub type it. The hub list shows a lock; the password itself never leaves this phone and the room. Empty: anyone can join.	加入联机中心时需要输入密码。列表只显示锁形标记，密码仅保留在该设备和房间内。留空则任何人都可加入。
+How many hunters the hub takes, you included (the Gathering Hall has 4 places).	联机中心允许的猎人数量，包含你自己。集会所最多 4 人。
+Play online with is Both: the hub also takes Azahar and Citra players, who join this phone's address and this port as a room (from the internet, once the port is forwarded to this phone). This app's players come through the hub server.	同时启用两种联机方式时，模拟器玩家可使用此手机地址和端口加入。互联网玩家需要端口转发。本应用玩家通过联机中心服务器加入。
+Opens a hub on this phone, lists it on the hub server and joins it as its moderator. The others join it from their hub list: no address and no port. It stays open until you close it or close the app; keep the app open while others play in it.	在此手机创建联机中心并担任管理员。其他玩家从列表加入，无需地址和端口。要让房间保持开放，请让应用继续运行。
+, %d through the server	，其中 %d 人通过服务器加入
+Closes the hub: it leaves the list, and everyone in it leaves.	关闭联机中心。它会从列表中移除，所有玩家都会退出。
+its name has no address	无法解析服务器名称
+it can't be reached	无法连接
+the connection was lost	连接已中断
+it is busy (too many hubs from this address)	服务器繁忙，同一地址的联机中心过多
+it runs another version	服务器版本不同
+it did not answer	服务器没有响应
+Your hub is not listed on %s: %s. It tries again by itself; players already in it stay.	你的联机中心未在 %s 显示：%s。应用会自动重试，已加入的玩家可以继续游玩。
+Azahar and Citra players join it as a room at %s:%d (UDP).	Azahar 和 Citra 玩家可通过 %s:%d（UDP）加入。
+One hunter: Multiplayer > Create a hub. The others: Multiplayer > Join a hub, and a tap on it. Nobody types an address or opens a port: the hub server carries the players.	一名猎人在「多人联机」中创建联机中心，其他人从「加入联机中心」点选。服务器负责连接，无需输入地址或开放端口。
+Then, in the game: the Gathering Hall's Local Play. One creates a hall, the others find it there. The chat button talks to the hub.	然后在游戏里进入集会所的本地联机，由一人创建集会所，其他人搜索加入。点聊天按钮可与联机中心内的玩家交流。
+Join a room by its address, on this Wi-Fi or from the public lobby, or host one on this phone (from the internet, its UDP port must be forwarded to this phone). Emulator players can be in the same room.	可通过地址、同一 Wi-Fi 或公开大厅加入房间，也可以在此手机创建。互联网玩家需要转发 UDP 端口。支持模拟器玩家一起加入。
+Play online with chooses which of the two the Multiplayer section shows.	「在线游玩方式」决定多人联机页面显示哪类连接。
+Its library is not for this phone (64-bit ARM).	驱动库与此设备的 64 位 ARM 架构不兼容。
+Not installed: 	安装失败：
+A driver that isn't the system's can close the game, draw wrong or not start. It's at your own risk; if it doesn't start, the app goes back to the system's by itself.	自定义驱动可能导致崩溃、画面异常或启动失败。无法启动时，应用会自动切回系统驱动。
+%s. Its driver: %s.	%s。当前驱动：%s。
+The driver chosen is opened when the game starts: this closes the game and opens it again. Save your hunt in the game first.	应用在启动时加载所选驱动。请保存游戏进度后重启。
+No romfs or exefs folder, nor the game's own folders (data, eng...), was found in it (up to four folders down).	在所选文件夹及以下四级目录中没有找到 romfs、exefs 或游戏资源目录（如 data、eng）。
+It could not be written in the app's folder: is the phone's storage full?	无法写入应用目录。请检查剩余存储空间。
+Not added: 	添加失败：
+The code library must be made with it turned on (System › Game code › Build the game code), or the game won't start.	需要开启该模组，再在「系统 → 游戏代码 → 构建游戏代码」中重新构建游戏库，才能启动。
+A tap turns it on or off, moves it or removes it. Lower in the list wins where two mods change the same file. It loads when the game starts.	点按可启用、关闭、移动或删除模组。多个模组修改同一文件时，列表靠下的生效。重启后加载。
+Found in the mods folder beside the game and added off: %s. Turn on the ones you want, then save.	从游戏目录的 mods 中发现并添加：%s。默认关闭，按需启用后保存。
+With the code mods turned on here, the game's code is not the code your library was made from: the game won't start. Make the library again with the same code mods on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC), or turn them back as they were.	当前启用的代码模组与游戏库所用配置不一致。请按当前配置重新构建游戏库，或恢复模组原来的开启状态。
+A cheat: it acts from the game's next frame once saved.	运行时金手指保存后从下一帧起生效。
+%d of its lines are not codes and do nothing.	有 %d 行无法识别为代码，已忽略。
+Mods load from top to bottom: where two change the same file, the later one is used. They load when the game starts.	模组按列表顺序加载。同一文件被多次替换时，采用最后一项。重启后生效。
+Cheats act from the game's next frame once saved. Online: only use them when everyone in the room agrees to it.	运行时金手指保存后从下一帧起生效。联机时请先征得房间内其他玩家同意。
+How the 3D picture is scaled up when it is smaller than the screen shows it (a 3D resolution below 100 %, or the console's own size): Smooth blends it, as always. FSR 1 (AMD FidelityFX Super Resolution 1.0) keeps the edges sharp and sharpens the picture: a little more work for the GPU. It does nothing at 100 %, and not with the PS1 filter or Brick. The game draws its HUD and text into the same picture, so they are scaled with it.	3D 分辨率低于 100 % 时可选择放大滤镜。平滑模式柔化像素。FSR 1（AMD FidelityFX Super Resolution 1.0）让边缘更清晰，但增加 GPU 负载。分辨率为 100 %、启用 PS1 滤镜或极限省电模式时不起作用。HUD 和文字随游戏画面一起放大。
+Scales the game's picture in a simpler way: more frames a second on weak phones; some colours may change very slightly.	使用更简单的缩放方式，在性能较低的设备上可提高帧率，部分颜色可能略有变化。
+Keeps the seven colour controls to come back to them with Use. Saved at once in the settings file; Reset colour doesn't empty it.	保存七项色彩设置，之后可点「使用」恢复。预设会立即保存，重置颜色时仍会保留。
+Keeps the seven colour controls as the Colour page has them now in this preset, at once: the menu's Save is not needed for it.	将当前颜色页的七项设置写入此预设，立即生效，无需再点菜单的「保存」。
+Changes the game's two screens, its HUD and its menus; the touch controls and this menu stay as they are. Each change shows at once; Save keeps it.	调整游戏双屏、HUD 和游戏菜单的颜色。触屏按键和本设置菜单的颜色不受影响。调节立即预览，点保存保留。
+A dark outline round the game's letters, so its words, the red ones most, read well over a bright picture. Off: the letters as the game draws them.	为游戏文字添加深色轮廓，提高亮背景上的可读性，尤其是红色文字。关闭后恢复原来的显示。
+%.1f s	%.1f 秒
+At the end of a quest, the game's Send to Item Box sends every reward at once, as in the newer games, and the Palico's items too. What doesn't fit in the box stays in the list. Off: one at a time, as the game does it. Alfonso's idea.	任务结算时，「发送到道具箱」会一次发送全部奖励和随从道具。放不下的仍留在列表。关闭后按原版逐一发送。此构想来自 Alfonso。
+Brings the event quests and the DLC you already have, from an emulator (the DLC you installed in Azahar), a backup of your console or a decrypted .cia of your own. Only the quest files and the DLC are copied: your hunters, guild cards and Palico stay. The app includes none and decrypts nothing: you bring your own, at your own risk.	导入已有的活动任务或 DLC。来源可以是模拟器、主机备份或你自己的已解密 DLC CIA。该入口只复制任务和 DLC，猎人、公会名片和随从资料不受影响。
+Puts a shortcut to the game on your home screen, with a picture you choose from your phone and the name you want. The app's own icon stays as it is.	用选定的图片和名称，在手机主屏幕上创建游戏快捷方式。应用图标仍使用原样。
+The DLC you imported is used in every save. The game uses it only in a save that got its DLC on a console, through an online step that no longer exists, so when the game starts with a save without that mark, the app sets it, and the game keeps it when it saves. Before that, a copy of your save goes to save_backups. Nothing happens without imported DLC. Off: only saves that already had DLC use it (a mark already saved stays).	让所有存档使用已导入的 DLC。游戏原本要求存档完成主机上的领取流程，开启后应用会在备份存档后写入领取标记。未导入 DLC 时无效。关闭后只使用存档已有的标记。
+%d %%	%d %%
+%.1f	%.1f
+Put the pack's folder in your game folder's textures. Each texture takes memory as it's drawn.	打开材质目录，将解压后的材质包放入其中。材质会在绘制时占用内存。
+Contributed to development:	参与开发：
+Turn it on	启用
+Chat options	聊天选项
+Send	发送
+Keys	按键
+No friends yet	暂无好友
+Turn on the online chat?	开启在线聊天？
+GPU driver: %s did not work. The system's driver is in use (Settings, Graphics & Audio).	GPU 驱动 %s 无法使用，已切回系统驱动（设置 → 图形与音频）。
+The online chat (Global, General and friends) connects this device to public Nostr relays that anyone can use: %s. As with any server on the internet, they can see your IP address, and anyone can read Global and General: never share anything private there. While it is on, your chat name, your game and whether you are in a hub or room can be seen by anyone, so your friends find you. Messages to a friend are encrypted on this device. The project runs no server and there is no account: you are a key made on this device (your friend code). Nothing is saved anywhere, and the chat works only while you are connected. You can turn it off or choose other relays at any time. The room's chat needs none of this.	全球、综合和好友聊天通过公共 Nostr 中继 %s 连接。中继可看到 IP，全球和综合频道所有人都能读取，请勿分享隐私。开启后，你的昵称、游戏与联机状态可被其他人看到。好友私聊在设备上加密，无需账号，好友码由设备生成。可随时关闭或更换中继。房间聊天无需公共中继。
+friend	好友
+Share it with	分享给
+A new password, copied. Host or join the room with it, then share the room in the chat.	已生成并复制新密码。用它创建或加入房间，然后在聊天中分享房间。
+A new password (it could not be copied). Host or join the room with it, then share the room in the chat.	已生成新密码，复制失败。用它创建或加入房间，然后在聊天中分享房间。
+Generate a password	生成密码
+A random password (32 letters and digits), copied: host a room with it, or give it to the room's host. Then share the room in the chat so your friends join with one tap.	已复制由 32 个字母和数字组成的随机密码。可用于创建房间或发送给主机，再分享房间让好友点按加入。
+Share this room in the chat	在聊天中分享房间
+Sends the room's address and password to a friend online, or to General or Global, as a line they join with one tap. A room on this phone is reached from the internet only with its port forwarded to it.	将房间地址和密码发送给在线好友，或发到综合或全球频道。其他人点消息即可加入。通过互联网连接此手机时需转发端口。
+Talk with everyone in the room you are in, emulator players too. On: their lines show here and over the game, and in a room the chat button opens the chat. It travels with the room itself: no relay. Off: someone's line shows with Room messages over the game, as before.	与房间内所有玩家聊天，包括模拟器玩家。开启后，可在聊天页和游戏画面查看消息，并用聊天按钮打开。消息由房间直接传送。关闭后，可通过「房间消息」在画面上查看。
+Online chat	在线聊天
+online	在线
+Global, General and your friends travel through public relays (	全球、综合与好友聊天使用公共中继（
+), only while this is on. The room's chat needs no relay.	）。仅在启用时连接。房间聊天无需中继。
+Friend: 	好友：
+Friend	好友
+No friends yet: add one by their friend code in the chat's options (the gear above), Friends.	暂无好友。请在聊天窗口上方的「聊天选项 → 好友」使用好友码添加。
+Turn on the online chat in the chat's options (the gear above) to read and write here.	在聊天窗口上方的「聊天选项」开启在线聊天后，可在此阅读和发送消息。
+Turn on the room chat in the chat's options (the gear above) to read and write here.	在聊天窗口上方的「聊天选项」开启房间聊天。
+Not in a room: join or host one in Multiplayer.	尚未加入房间。请在「多人联机」中加入或创建房间。
+Join this room	加入此房间
+Someone in this chat	聊天中的玩家
+Add one of them as a friend, mute them (their lines no longer show here) or block them (nothing of theirs reaches you). Only you are affected, on this device.	可将玩家添加为好友、屏蔽其消息或阻止其联系你。设置仅在此设备生效。
+Add as a friend	添加好友
+Mute	静音
+Block	屏蔽
+Options	选项
+Lines over the game	游戏画面上的消息
+Room and friends	房间和好友
+All	全部
+New lines show for 8 seconds beside the chat button, up to four, each chat in its colour (the room's light blue, General green, Global gold, a friend pink) and each player's name in its own. Not yours; they go when a menu opens.	新消息在聊天按钮旁显示 8 秒，最多四条。房间为浅蓝、综合为绿、全球为金、好友为粉。自己的消息不显示，打开菜单时消息会消失。
+A round button over the game while the online chat is on, or the room chat is on and you are in a room: a tap opens the chat, a drag moves it. The number on it: lines not read yet.	开启在线聊天或加入已开启聊天的房间后，会出现圆形按钮。点按打开聊天，拖动可移动，数字表示未读消息。
+Move the chat button	移动聊天按钮
+Customize controls and HUD: drag the chat button where you want it, pinch or use - / + for its size, then Save. It is kept with the control profile.	在「自定义操作与 HUD」中拖动聊天按钮，双指缩放或用 −／＋调整大小，最后保存到当前布局。
+Chat window back in its place	恢复聊天窗口位置
+The chat opens in a window of its own: drag its top to move it and its bottom right corner to make it larger or smaller. It stays where you leave it. This puts it back as it came.	拖动窗口顶部可移动，拖动右下角可缩放。窗口会记住位置和大小。点此可恢复默认。
+Your name in the chat	聊天昵称
+ (the nickname)	（房间昵称）
+Empty: your room nickname. Up to 24 characters.	留空时使用房间昵称，最多 24 个字符。
+Relays	中继
+The usual ones	默认中继
+Type one or more relays, as wss://relay.example.org, separated by spaces.	输入一个或多个中继地址，如 wss://relay.example.org，用空格分隔。
+The Nostr relays the online chat goes through. The usual ones: 	在线聊天使用的 Nostr 中继。默认中继：
+Everyone you want to talk to needs at least one relay in common with you.	聊天的双方至少需要使用一个相同的中继。
+Chat and room keys after the designs of tabarong.	聊天和房间密钥参考 tabarong 的设计。
+Your friend code	我的好友码
+Give it to a friend: they add you with it while you are both online. A tap copies it. It is made on this device: deleting the app makes a new one.	点按复制好友码，发给好友。双方在线时对方即可添加你。好友码保存在此设备，删除应用后会重新生成。
+: copied.	：已复制。
+Add a friend	添加好友
+Their friend code	对方的好友码
+Type their code (XXXX-XXXX-XXXX). They are found as soon as both of you are online, and get your request; you can talk privately once they add you back.	输入对方的好友码（XXXX-XXXX-XXXX）。双方在线时发送请求，对方同意后可私聊。
+Requests	好友请求
+wants to be your friend	想添加你为好友
+Ignore	忽略
+looking for them...	正在查找……
+waiting for them to add you	等待对方接受
+online, in a room	在线，房间中
+seen 	上次在线：
+offline	离线
+Friend code: 	好友码：
+Talk	聊天
+Send this room	分享此房间
+Unmute	取消静音
+No friends yet: add one with their code.	暂无好友。可通过好友码添加。
+Muted and blocked	已静音和屏蔽的玩家
+blocked	已屏蔽
+muted	已静音
+A tap lets them back. Only you are affected, on this device.	点按恢复，仅在此设备生效。
+Chat and friends	聊天和好友
+unread	未读
+Talk with the room you are in, with every player of the ports (Global) or of this game (General), and with your friends. Off until you turn on the room chat or the online chat there; until then nothing of the chat shows over the game (the room's own messages show as before: Room messages over the game).	可与房间玩家、全球或综合频道的玩家，以及好友聊天。房间聊天和在线聊天默认关闭。开启前，房间自身的消息仍按游戏画面上的房间消息设置显示。
+requests	请求
+Your friend code, adding friends, and who you muted or blocked.	查看自己的好友码、添加好友，或管理静音和屏蔽名单。
+The map is on your touch screen panels. To see it on the main screen, take the Map off your panels in Customize Panels (quest menu).	地图在下屏面板上。若要在主画面显示，请在任务菜单的「自定义面板」中移除下屏地图。
+Button placement	按键位置
+Adjust button position	调整按键位置
+Edit layout	编辑按键布局
+Layout editor	按键布局编辑器
+Save layout	保存布局
+Adds the cheats of a .txt file in the format of Azahar and Citra ([Name] and the code lines), for MH4G JPN 1.2. They come off: turn on the ones you want and save. A cheat with the same name is replaced.	在编辑器粘贴 Azahar 或 Citra 格式的代码，也可输入名称、注释和代码来创建金手指。保存后重启加载。
+Spanish	西班牙语
+Simplified Chinese	简体中文

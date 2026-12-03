@@ -1,3 +1,4 @@
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#接入导入界面和自定义材质路径
 package com.mh4u.port;
 
 import android.app.Dialog;
@@ -74,6 +75,7 @@ public class GameActivity extends SDLActivity {
         if (!entered) AppHome.ensure(this);  // (a test run started with adb: the app's folder checked, as the entry does)
         SaveFolder.applyPending(this);  // (Settings -> Save folder, before the game reads the save: done by the gate already)
         SaveActivity.applyPending(this);  // (an imported save, before the game reads it: done by the gate already)
+        ImportCenter.configureTextures(this);
         ExtraImportActivity.applyPending(this);  // (imported event quests, before the game reads its extra data)
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -361,8 +363,7 @@ public class GameActivity extends SDLActivity {
 
     /** Settings -> Import save. */
     public static void showSaveImport() {
-        SDLActivity activity = mSingleton;
-        if (activity != null) activity.startActivity(new Intent(activity, SaveActivity.class));
+        ImportCenter.openFromGame(ImportCenter.SAVES);
     }
 
     /** Settings -> Import DLC and event quests (S37). */
@@ -379,8 +380,7 @@ public class GameActivity extends SDLActivity {
 
     /** Settings -> Save folder. */
     public static void showSaveFolder() {
-        SDLActivity activity = mSingleton;
-        if (activity != null) activity.startActivity(new Intent(activity, SaveFolderActivity.class));
+        ImportCenter.openFromGame(ImportCenter.SAVES);
     }
 
     /** Settings -> Export save. */
@@ -396,6 +396,8 @@ public class GameActivity extends SDLActivity {
     }
 
     /** Settings -> Cheats -> Import cheats (app_native/content.cpp): ImportActivity, over the game. */
+    public static void showTextureFolder() { ImportCenter.openFromGame(ImportCenter.TEXTURES); }
+
     public static void showCheatImport() { showImport(ImportActivity.CHEATS); }
 
     /** The layout editor's Picture -> Add pictures (app_native/touch.cpp img_tap): the buttons' own pictures. */
