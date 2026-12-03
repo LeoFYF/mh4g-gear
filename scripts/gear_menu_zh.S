@@ -99,6 +99,44 @@ save_path_hook mh4g_event_save, 3
     .asciz "{}"
 .p2align 2
 
+// AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#在原生设置的指定位置连接新按钮
+.global mh4g_cheat_row_hook
+mh4g_cheat_row_hook:
+    mov x2, x26                 // Row& in draw_rows' normal row branch
+    b mh4g_cheat_row_button
+
+.global mh4g_cheat_wrap_hook
+mh4g_cheat_wrap_hook:
+    stp x0, x30, [sp, #-16]!
+    mov x0, x26
+    fmov s0, s9
+    fmov s1, s8
+    bl mh4g_cheat_wrap
+    fmov s9, s0                 // Shared by stock measurement and drawing.
+    ldp x0, x30, [sp], #16
+    ret
+
+.global mh4g_cheat_header_hook
+mh4g_cheat_header_hook:
+    mov w8, #0x170
+    madd x1, x26, x8, x25       // Row vector base + section index *
+    b mh4g_cheat_header
+
+.global mh4g_update_row_hook
+mh4g_update_row_hook:
+    stp x19, x30, [sp, #-16]!
+    mov x19, x0
+    bl stock_update_toggle
+    mov x0, x19
+    ldp x19, x30, [sp], #16
+    b mh4g_append_manual_update
+
+.global mh4g_update_vtable_addr
+mh4g_update_vtable_addr:
+    adrp x0, mh4g_update_vtable
+    add x0, x0, :lo12:mh4g_update_vtable
+    ret
+
 .global mh4g_verify_format
 mh4g_verify_format:
     // Preserve the variadic integer, SIMD, and indirect return arguments.

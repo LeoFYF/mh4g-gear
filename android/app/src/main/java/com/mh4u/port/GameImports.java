@@ -85,7 +85,6 @@ final class GameImports {
         ImportCenter.button(a, actions, "存档管理", () -> ImportCenter.open(a, ImportCenter.SAVES));
         ImportCenter.button(a, actions, "自定义材质", () -> ImportCenter.open(a, ImportCenter.TEXTURES));
         LinearLayout options = ImportCenter.row(a, content);
-        ImportCenter.button(a, options, "手动检测更新", () -> GearUpdates.checkNow(a));
         if (!a.hasAccess()) ImportCenter.button(a, options, "共享存储权限", () -> ImportCenter.storagePermission(a));
     }
 

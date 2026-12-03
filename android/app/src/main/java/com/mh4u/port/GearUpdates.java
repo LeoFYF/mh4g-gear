@@ -109,6 +109,11 @@ final class GearUpdates {
         }, "gear-manual-update").start();
     }
 
+    static void checkFromGame() {
+        Activity game = org.libsdl.app.SDLActivity.getContext();
+        if (game != null) game.runOnUiThread(() -> checkNow(game));
+    }
+
     private static void openRelease(Activity activity, String tag) {
         try {
             activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES + "/tag/" + tag)));

@@ -400,6 +400,9 @@ public class GameActivity extends SDLActivity {
     public static void showTextureFolder() { ImportCenter.openFromGame(ImportCenter.TEXTURES); }
 
     public static void showCheatImport() { showImport(ImportActivity.CHEATS); }
+    public static void showNewCheat() { ImportCenter.openFromGame(ImportCenter.NEW_CHEAT); }
+    public static void showCheatVariables() { ImportCenter.openCheatVariables(); }
+    public static void checkGearUpdates() { GearUpdates.checkFromGame(); }
 
     /** The layout editor's Picture -> Add pictures (app_native/touch.cpp img_tap): the buttons' own pictures. */
     public static void importPictures() {

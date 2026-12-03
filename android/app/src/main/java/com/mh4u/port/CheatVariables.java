@@ -11,7 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class CheatVariables {
-    private static final Pattern HEADER = Pattern.compile("(?m)^[ \\t]*\\[([^\\]\\r\\n]+)\\][ \\t]*\\r?$");
+    private static final Pattern HEADER = Pattern.compile("(?m)^\\uFEFF?[ \\t]*\\[([^\\r\\n]*)\\][^\\r\\n]*");
     private static final Pattern CODE = Pattern.compile("(?m)^[ \\t]*([0-9A-Za-z]{8})[ \\t]+([0-9A-Za-z]{8})[ \\t]*\\r?$");
     private static final Pattern PART = Pattern.compile("(?i)([g-z])\\1*");
 
@@ -30,7 +30,10 @@ final class CheatVariables {
             StringBuilder notes = new StringBuilder();
             for (String line : text.substring(start, end).split("\\R")) {
                 line = line.trim();
-                if (line.startsWith("*") || line.startsWith("#") || line.startsWith(";") || line.startsWith("//")) {
+                if (line.startsWith("{")) {
+                    notes.append(line.substring(1, line.endsWith("}") && line.length() > 1 ? line.length() - 1 : line.length()).trim()).append('\n');
+                } else if (!line.equals("*citra_enabled") &&
+                        (line.startsWith("*") || line.startsWith("#") || line.startsWith(";") || line.startsWith("//"))) {
                     notes.append(line.substring(line.startsWith("//") ? 2 : 1).trim()).append('\n');
                 }
             }
@@ -82,20 +85,32 @@ final class CheatVariables {
 
     static List<Entry> entries(String text) {
         List<Entry> entries = new ArrayList<>();
+        for (Entry entry : indexed(text)) if (!entry.variables.isEmpty()) entries.add(entry);
+        return entries;
+    }
+
+    // The native list includes invalid code lines and skips headers with no code.
+    static List<Entry> indexed(String text) {
+        List<Entry> entries = new ArrayList<>();
         Matcher headers = HEADER.matcher(text);
-        String name = null;
+        String name = "";
         int start = 0;
         while (headers.find()) {
-            if (name != null) addEntry(entries, text, name, start, headers.start());
+            addEntry(entries, text, name, start, headers.start());
             name = headers.group(1);
             start = headers.end();
         }
-        if (name != null) addEntry(entries, text, name, start, text.length());
+        addEntry(entries, text, name, start, text.length());
         return entries;
     }
 
     private static void addEntry(List<Entry> entries, String text, String name, int start, int end) {
-        Entry entry = new Entry(text, name, start, end);
-        if (!entry.variables.isEmpty()) entries.add(entry);
+        for (String line : text.substring(start, end).split("\\R")) {
+            line = line.trim();
+            if (line.isEmpty() || line.startsWith("*") || line.startsWith("#") ||
+                    line.startsWith("{") || line.startsWith("//")) continue;
+            entries.add(new Entry(text, name, start, end));
+            return;
+        }
     }
 }

@@ -115,6 +115,24 @@ def official_linker_script(with_locale=False) -> str:
     imgui_current_font = 0x6d5b48;
     stock_getenv = 0xc46b20;
     stock_path_format = 0xbe1858;
+    stock_cursor_pos = 0x6d844c;
+    stock_cursor_set = 0x6d8468;
+    stock_font_size = 0x6d5b5c;
+    stock_button = 0x6fa6d0;
+    stock_dummy = 0x6fc0bc;
+    stock_push_color = 0x6b9460;
+    stock_pop_colors = 0x6b9568;
+    stock_setenv = 0xc46aa0;
+    stock_activity = 0xc46940;
+    stock_update_toggle = 0x5bf52c;
+    stock_section_action = 0x5acd3c;
+    stock_action_vtable = 0xc5c900;
+    mh4g_update_vtable = 0xd58120;
+    stock_new = 0xc3fd10;
+    stock_free = 0xc3fdc0;
+    stock_pop_clip = 0x6e0808;
+    stock_rect_fill = 0x6e3058;
+    mh4g_cheat_overlay = 0xd58180;
     jpn_title_visible = 0xd5804b;
     stock_verify_format_continue = 0x655230;
     stock_chat_text_continue = 0x5afa6c;
@@ -247,6 +265,11 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes
         _patch_branch(data, 0x591D94, 0xB0FFDD69, 0x591EB0)  # Skip the redundant Import save row.
         _patch_branch(data, 0x5968AC, 0xB0003853, 0x59693C)  # Preserve startup credits and manually opened cards.
         for pc, expected, name, link in (
+            (0x5DA604, 0x940486AE, "mh4g_cheat_header_hook", True),
+            (0x5DBCC4, 0x1E204120, "mh4g_cheat_wrap_hook", True),
+            (0x5DBF18, 0x940479EE, "mh4g_cheat_row_hook", True),
+            (0x5DD418, 0x94040CFC, "mh4g_cheat_row_draw", True),
+            (0x590D48, 0x1400B9F9, "mh4g_update_row_hook", False),
             (0x99FA14, 0x94090791, "mh4g_main_save", True),
             (0x99FB34, 0x94090749, "mh4g_main_meta", True),
             (0x99B940, 0x940917C6, "mh4g_extra_save", True),

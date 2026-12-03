@@ -34,7 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 
 final class ImportCenter {
-    static final int SAVES = 3, TEXTURES = 4;
+    static final int SAVES = 3, TEXTURES = 4, NEW_CHEAT = 5, CHEAT_VARIABLES = 6;
     private static final int PICK_MAIN = 51, PICK_EXTRA = 52, PICK_TEXTURE = 53, OPEN_TEXTURE = 54;
     private static final int PATH_MAIN = 55, PATH_EXTRA = 56;
     private static final int MAX_CHEATS = 4 << 20;
@@ -45,12 +45,10 @@ final class ImportCenter {
     private EditText editor;
     private String original = "";
     private boolean busy;
-    private boolean editingCheats;
 
     ImportCenter(ImportActivity activity, int mode, Bundle state) {
         this.activity = activity;
         this.mode = mode;
-        editingCheats = state != null && state.getBoolean("editing_cheats");
         show();
         if (editor != null && state != null && state.containsKey("cheat_draft")) {
             editor.setText(state.getString("cheat_draft"));
@@ -65,6 +63,20 @@ final class ImportCenter {
     static void openFromGame(int mode) {
         Activity game = org.libsdl.app.SDLActivity.getContext();
         if (game != null) game.runOnUiThread(() -> open(game, mode));
+    }
+
+    static void openCheatVariables() {
+        Activity game = org.libsdl.app.SDLActivity.getContext();
+        String name = android.system.Os.getenv("MH4G_CHEAT_NAME");
+        String index = android.system.Os.getenv("MH4G_CHEAT_INDEX");
+        int slot;
+        try {
+            slot = Integer.parseInt(index);
+        } catch (NumberFormatException e) {
+            return;
+        }
+        if (game != null && name != null) game.runOnUiThread(() -> game.startActivity(new Intent(game, ImportActivity.class)
+                .putExtra(ImportActivity.KIND, CHEAT_VARIABLES).putExtra("cheat_name", name).putExtra("cheat_index", slot)));
     }
 
     static LinearLayout page(Activity a, String name) {
@@ -120,42 +132,37 @@ final class ImportCenter {
 
     private void show() {
         if (mode == ImportActivity.CHEATS) {
-            if (editingCheats) showCheats();
-            else showCheatTools();
-            return;
-        }
-        if (mode == SAVES) showSaves();
+            showCheats();
+        } else if (mode == NEW_CHEAT || mode == CHEAT_VARIABLES) {
+            addStatus(page(activity, mode == NEW_CHEAT ? "新建金手指" : "修改变量"));
+            if (mode == NEW_CHEAT) createCheat();
+            else editSelectedVariables();
+        } else if (mode == SAVES) showSaves();
         else showTextures();
     }
 
     void resume() {
-        if (!busy && mode != ImportActivity.CHEATS) show();
+        if (!busy && (mode == SAVES || mode == TEXTURES)) show();
     }
 
     void remember(Bundle state) {
-        state.putBoolean("editing_cheats", editingCheats);
         if (editor != null && editor.length() < 80_000 && !original.contentEquals(editor.getText()))
             state.putString("cheat_draft", editor.getText().toString());
     }
 
     boolean back() {
         if (busy) return true;
-        if (!editingCheats || editor == null) return false;
+        if (editor == null) return false;
         if (original.contentEquals(editor.getText())) {
-            leaveEditor();
+            activity.finish();
             return true;
         }
         new AlertDialog.Builder(activity).setTitle("放弃未保存的编辑？")
                 .setNegativeButton("继续编辑", null)
-                .setPositiveButton("放弃", (dialog, which) -> leaveEditor()).show();
+                .setPositiveButton("放弃", (dialog, which) -> activity.finish()).show();
         return true;
     }
 
-    private void leaveEditor() {
-        editingCheats = false;
-        editor = null;
-        showCheatTools();
-    }
 
     private void addStatus(LinearLayout page) {
         status = Look.text(activity, "", 14, Look.GOLD, false);
@@ -351,17 +358,6 @@ final class ImportCenter {
         }, "save-import").start();
     }
 
-    private void showCheatTools() {
-        LinearLayout page = page(activity, "金手指");
-        button(activity, row(activity, page), "编辑金手指文本", () -> {
-            editingCheats = true;
-            showCheats();
-        });
-        button(activity, row(activity, page), "创建金手指", this::createCheat);
-        button(activity, row(activity, page), "替换变量", this::chooseCheatVariables);
-        addStatus(page);
-    }
-
     private String readCheats() throws IOException {
         File pending = new File(AppHome.home(activity), CHEAT_PENDING);
         File file = pending.isFile() ? pending : cheatFile(activity);
@@ -433,8 +429,9 @@ final class ImportCenter {
         fields.addView(code);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(fields);
-        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("创建金手指").setView(scroll)
-                .setNegativeButton("取消", null).setPositiveButton("添加", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("新建金手指").setView(scroll)
+                .setNegativeButton("取消", (closed, which) -> activity.finish())
+                .setOnCancelListener(closed -> activity.finish()).setPositiveButton("添加", null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String title = name.getText().toString().trim();
@@ -461,19 +458,32 @@ final class ImportCenter {
         });
     }
 
-    private void chooseCheatVariables() {
+    private void editSelectedVariables() {
         String text = loadCheats();
         if (text == null) return;
-        List<CheatVariables.Entry> entries = CheatVariables.entries(text);
-        if (entries.isEmpty()) {
-            status.setText("当前金手指没有需要替换的变量。");
+        String name = activity.getIntent().getStringExtra("cheat_name");
+        int index = activity.getIntent().getIntExtra("cheat_index", -1);
+        List<CheatVariables.Entry> entries = CheatVariables.indexed(text);
+        CheatVariables.Entry entry = index >= 0 && index < entries.size() ? entries.get(index) : null;
+        if (entry == null || (!entry.name.equals(name) && !(entry.name.isEmpty() && "-".equals(name)))) {
+            entry = null;
+            for (CheatVariables.Entry candidate : entries) {
+                if (!candidate.name.equals(name)) continue;
+                if (entry != null) {
+                    entry = null;
+                    break;
+                }
+                entry = candidate;
+            }
+        }
+        if (entry == null) {
+            new AlertDialog.Builder(activity).setTitle("无法定位该金手指")
+                    .setMessage("金手指列表与文本内容不一致。请保存并重新进入游戏后再试。")
+                    .setPositiveButton("关闭", (dialog, which) -> activity.finish())
+                    .setOnCancelListener(dialog -> activity.finish()).show();
             return;
         }
-        String[] names = new String[entries.size()];
-        for (int i = 0; i < names.length; i++) names[i] = (i + 1) + ". " + entries.get(i).name;
-        new AlertDialog.Builder(activity).setTitle("选择要赋值的金手指")
-                .setItems(names, (dialog, index) -> assignVariables(text, entries.get(index), false))
-                .setNegativeButton("取消", null).show();
+        assignVariables(text, entry, false);
     }
 
     private void assignVariables(String text, CheatVariables.Entry entry, boolean newCheat) {
@@ -487,6 +497,7 @@ final class ImportCenter {
             notes.setTextIsSelectable(true);
             fields.addView(notes);
         }
+        if (entry.variables.isEmpty()) fields.addView(Look.text(activity, "这条金手指没有待替换的变量。", 14, Look.CREAM, false));
         Map<String, EditText> inputs = new LinkedHashMap<>();
         for (String variable : entry.variables) {
             String label = variable + "（" + variable.length() + " 位十六进制）";
@@ -498,8 +509,13 @@ final class ImportCenter {
         }
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(fields);
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(entry.name).setView(scroll)
-                .setNegativeButton("取消", null).setPositiveButton("应用变量", null);
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(entry.name.isEmpty() ? "修改变量" : entry.name)
+                .setView(scroll).setOnCancelListener(dialog -> activity.finish());
+        if (inputs.isEmpty()) {
+            builder.setPositiveButton("关闭", (dialog, which) -> activity.finish()).show();
+            return;
+        }
+        builder.setNegativeButton("取消", (dialog, which) -> activity.finish()).setPositiveButton("应用变量", null);
         if (newCheat) builder.setNeutralButton("稍后赋值", (dialog, which) -> confirmCheats(text));
         AlertDialog dialog = builder.create();
         dialog.show();
@@ -529,7 +545,7 @@ final class ImportCenter {
         }
         new AlertDialog.Builder(activity).setTitle("保存金手指并重启？")
                 .setMessage("重启后重新加载金手指。请先保存游戏进度。")
-                .setNegativeButton("取消", null)
+                .setNegativeButton("取消", (dialog, which) -> { if (editor == null) activity.finish(); })
                 .setPositiveButton("保存并重启", (dialog, which) -> {
                     try {
                         atomicText(new File(AppHome.home(activity), CHEAT_PENDING), text);

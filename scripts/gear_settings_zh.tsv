@@ -361,7 +361,10 @@ Doesn't match	不匹配
 Remove this mod?	移除此模组？
 Remove this cheat?	移除此金手指？
 Open	打开
-Add cheats	金手指管理
+Add cheats	编辑金手指文本
+New cheat	新建金手指
+Edit variables	修改变量
+Check now	手动检查更新
 Remove a cheat	移除金手指
 Make a code mod	制作代码模组
 Comforts	便利功能
@@ -564,7 +567,7 @@ Could not save the cheats.	无法保存金手指。
 Could not save the mods' order.	无法保存模组排序。
 It couldn't be done. Is the save folder there?	操作失败，请检查存档文件夹是否存在。
 No mods yet. Add one here, or put it in a mods folder beside the game.	还没有模组。可以在这里添加，或将模组放到游戏目录下的 mods 文件夹。
-No cheats yet. Add cheats takes a .txt of cheats for MH4G JPN 1.2 in the format of Azahar and Citra.	还没有金手指。打开「金手指管理」可粘贴日版 MH4G 1.2 的代码或创建新条目。
+No cheats yet. Add cheats takes a .txt of cheats for MH4G JPN 1.2 in the format of Azahar and Citra.	还没有金手指。可用「编辑金手指文本」粘贴代码，或点「新建金手指」。
 It changes the game's code.	会修改游戏代码。
 It changes the game's files.	会修改游戏文件。
 It changes the game's files and its code.	会修改游戏文件和代码。
