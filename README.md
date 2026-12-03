@@ -13,7 +13,7 @@
 
 - **存档管理**可以分别更改、复制主存档和副存档的路径。默认目录为游戏目录下的 `title` 和 `extitle`，可从模拟器的 `title` 和 `extdata` 备份导入。默认目录含旧层级或其他文件时，应用会复制可识别的存档到同级专用目录，并保留原来的文件。
 - **自定义材质**管理页可打开目录、复制路径或更换目录。
-- **编辑金手指文本**直接打开文本编辑器，下一行的 **新建金手指** 打开创建表单。每条金手指开关左侧可以修改变量。赋值时可查看该条注释，`xxyymm` 会分别要求填写两位十六进制值。
+- **编辑金手指文本**直接打开文本编辑器，下一行的 **新建金手指** 打开创建表单。保存后直接刷新游戏内列表。每条金手指开关左侧可以修改变量。赋值时可查看该条注释，`xxyymm` 会分别要求填写两位十六进制值。普通数据类金手指开启并保存设置后即生效，修改游戏指令的部分需要用代码模组重新生成游戏库。手机上的构建器可复用之前保留且仍适用的编译产物。
 - **设置 → 系统 → 手动检查更新** 位于自动更新开关下方，会立即查询本项目的 GitHub Releases。[查看发布](https://github.com/LeoFYF/mh4g-gear/releases)
 
 ## 这次适配的内容
@@ -25,12 +25,14 @@
 - 保留原有桌面图标。
 - v38 在单屏标题画面的上屏直接绘制 `ver 1.2`。
 
-## 从源码复现 v42 APK
+## 从源码复现 v43 APK
+
+向 `mh4g` 分支提交 Android 更新时，提高 `scripts/upgrade_gear_imports.py` 中的 `APK_VERSION_CODE`。GitHub Actions 会签名并校验 APK，然后将安装包和 SHA-256 校验文件发布为最新版本。
 
 在源码根目录运行下方命令。使用 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 和 [上游 MH4U Android 1.0.2 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 作为输入。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
 
 ```sh
-python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v42-unsigned.apk \
+python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v43-unsigned.apk \
   --apktool apktool.jar --upstream-apk MH4U-1.0.2.apk --font NotoSansSC.ttf \
   --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
   --d8 "$ANDROID_HOME/build-tools/36.1.0/lib/d8.jar" --llvm-bin /path/to/ndk/llvm/bin

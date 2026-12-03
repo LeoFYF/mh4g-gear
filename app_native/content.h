@@ -46,6 +46,9 @@ struct ContentCheat {
 };
 // The cheats as the engine has them now (empty before the game has started). `ready`: the engine exists.
 std::vector<ContentCheat> content_cheats(bool* ready = nullptr);
+#ifdef __ANDROID__
+bool content_cheats_reload();
+#endif
 // The states of the list (in its order) to the engine (at the next frame) and to the file. False when it can't be saved.
 bool content_cheats_apply(const std::vector<char>& on, std::string* error);
 bool content_cheat_remove(size_t index);

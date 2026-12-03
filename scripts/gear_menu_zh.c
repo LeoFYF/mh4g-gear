@@ -251,6 +251,23 @@ static const char *row_string(const GearString *s) {
     return (s->small.size & 1) ? s->large.text : s->small.text;
 }
 
+extern unsigned long stock_cheat_load(void *engine);
+extern struct { char *begin, *end, *capacity; } stock_cheat_draft;
+
+void mh4g_reload_cheat_file(void *engine) {
+    // The engine owns its filename as the first field. Keep the shared owner alive in the original caller.
+    const char *path = row_string(engine);
+    if (!*path) return;
+    const char *published = stock_getenv("MH4G_CHEAT_FILE");
+    if (!published || !same_text(published, path)) stock_setenv("MH4G_CHEAT_FILE", path, 1);
+    const char *requested = stock_getenv("MH4G_CHEAT_RELOAD");
+    if (requested && same_text(requested, path) && stock_setenv("MH4G_CHEAT_RELOAD", "", 1) == 0) {
+        stock_cheat_load(engine);
+        // Force stock sync_cheats to take the saved flags even when the names did not change.
+        stock_cheat_draft.end = stock_cheat_draft.begin;
+    }
+}
+
 static const char *cheat_index(const char *key) {
     const char *prefix = "cheat.";
     while (*prefix && *key == *prefix) ++key, ++prefix;

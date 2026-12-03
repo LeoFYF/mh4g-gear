@@ -1,3 +1,4 @@
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#为用户编写的金手指扩充中日韩字体覆盖
 """Generate relocatable Chinese labels and an OFL font subset for the official host."""
 import hashlib
 import json
@@ -44,8 +45,12 @@ def locale_sources(work, font_path):
     glyphs = set(range(32, 0x250))
     glyphs.update(ord(c) for c in "".join(texts.values()) + "✓▶◆→←↑↓⇦⇧⇨⇩⊕×⋯")
     font = TTFont(font_path, recalcTimestamp=False)
-    if not glyphs.intersection(range(0x4E00, 0x9FFF)).issubset(font.getBestCmap()):
+    cmap = font.getBestCmap()
+    if not glyphs.intersection(range(0x4E00, 0xA000)).issubset(cmap):
         raise ValueError("the font is missing a Chinese menu character")
+    # Cheat names and notes are user text. ImGui 1.92 rasterizes the available glyphs on demand.
+    glyphs.update(c for c in cmap if 0x2000 <= c <= 0x206F or 0x3000 <= c <= 0x30FF
+                  or 0x3400 <= c <= 0x9FFF or 0xF900 <= c <= 0xFAFF or 0xFF00 <= c <= 0xFFEF)
     options = subset.Options()
     options.name_IDs = ["*"]
     options.name_languages = ["*"]

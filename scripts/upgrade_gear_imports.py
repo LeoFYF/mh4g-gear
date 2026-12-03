@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#将新导入流程集成进 v36 安卓运行时
-"""Build unsigned MH4G Gear v42 from the verified v36 Android package.
+"""Build an unsigned MH4G Gear upgrade from the verified v36 Android package.
 
 Keep the existing native AArch64 runtime and phone builder. Align the output
 with zipalign and sign it with the same key as v36 for an in-place upgrade.
@@ -18,6 +18,7 @@ from pathlib import Path
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
+APK_VERSION_CODE = 43
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -398,7 +399,7 @@ def main():
         version_at = 0x1428
         if manifest[version_at:version_at + 8] != bytes.fromhex("08 00 00 10 24 00 00 00"):
             raise ValueError("unexpected versionCode in the v36 APK")
-        struct.pack_into("<I", manifest, version_at + 4, 42)
+        struct.pack_into("<I", manifest, version_at + 4, APK_VERSION_CODE)
         lib = "lib/arm64-v8a/libmain.so"
         sys.path.insert(0, str(args.public_source.resolve() / "scripts"))
         from gear_official_host import patch_official_host

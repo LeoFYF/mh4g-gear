@@ -1,78 +1,86 @@
-# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#使用发布签名在 GitHub Actions 构建 v37
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#FIX#随版本号更新自动构建签名并发布安卓安装包
 name: Build public Android release
 
 on:
+  push:
+    branches: [mh4g]
+    paths:
+      - scripts/upgrade_gear_imports.py
+      - .github/workflows/android-release.yml
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Draft release tag matching the package version
-        default: v1.0.2-mh4g.42
-        required: true
-        type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
 
 jobs:
   apk:
     if: github.repository == 'LeoFYF/mh4g-gear' && github.ref == 'refs/heads/mh4g'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      RELEASE_TAG: ${{ inputs.tag }}
     steps:
+      - name: Select the next APK version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git clone --no-tags --single-branch --branch mh4g "https://github.com/$GITHUB_REPOSITORY.git" source
+          git -C source checkout --detach "$GITHUB_SHA"
+          version=$(sed -nE 's/^APK_VERSION_CODE = ([1-9][0-9]*)$/\1/p' source/scripts/upgrade_gear_imports.py)
+          [[ "$version" =~ ^[1-9][0-9]*$ ]] && (( version >= 43 ))
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -s '
+            add | map(select(.draft == false and .prerelease == false)
+            | .tag_name | capture("^v1\\.0\\.2-mh4g\\.(?<version>[0-9]+)$").version | tonumber)
+            | max // 0')
+          if (( version <= latest )); then
+            echo "APK v$version is already covered by published v$latest."
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "RELEASE_TAG=v1.0.2-mh4g.$version" >> "$GITHUB_ENV"
+          echo 'needed=true' >> "$GITHUB_OUTPUT"
       - name: Set up Android SDK
+        if: steps.version.outputs.needed == 'true'
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: ''
           log-accepted-android-sdk-licenses: false
       - name: Build from the official Android APK
+        if: steps.version.outputs.needed == 'true'
         run: |
           set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v1\.0\.2-mh4g\.[0-9]+$ ]]
-          git clone --no-tags --single-branch --branch mh4g "https://github.com/$GITHUB_REPOSITORY.git" source
-          git -C source checkout --detach "$GITHUB_SHA"
           mkdir -p release
           curl --fail --location --retry 3 -o release/MH4U-1.0.2.apk 'https://github.com/khorne-hub/4u-native/releases/download/v1.0.2/MH4U-1.0.2.apk'
           curl --fail --location --retry 3 -o release/apktool.jar 'https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar'
           printf '56d59c524fc764263ba8d345754d8daf55b1887818b15cd3b594f555d249e2db  release/apktool.jar\n' | sha256sum -c
           font_url='https://raw.githubusercontent.com/google/fonts/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc'
           curl --fail --location --retry 3 -o release/NotoSansSC.ttf "$font_url/NotoSansSC%5Bwght%5D.ttf"
-          if [[ "$RELEASE_TAG" == v1.0.2-mh4g.42 ]]; then
-            sdkmanager 'platforms;android-36' 'build-tools;36.1.0' 'ndk;27.0.12077973'
-            curl --fail --location --retry 3 -o release/MH4G-Gear-v36.apk \
-              'https://github.com/LeoFYF/mh4g-gear/releases/download/v1.0.2-mh4g.36/MH4G-Gear-v36.apk'
-            python3 -m pip install --disable-pip-version-check --target release/python-tools \
-              fonttools==4.62.1 keystone-engine==0.9.2
-            export JAVA_HOME="$JAVA_HOME_21_X64"
-            export PATH="$JAVA_HOME/bin:$PATH"
-            PYTHONPATH="$PWD/release/python-tools" python3 source/scripts/upgrade_gear_imports.py \
-              release/MH4G-Gear-v36.apk release/unsigned.apk --apktool release/apktool.jar \
-              --upstream-apk release/MH4U-1.0.2.apk --font release/NotoSansSC.ttf \
-              --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
-              --d8 "$ANDROID_HOME/build-tools/36.1.0/lib/d8.jar" \
-              --llvm-bin "$ANDROID_HOME/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          else
-            toolchain=llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64
-            curl --fail --location --retry 3 -o "release/$toolchain.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20241217/$toolchain.tar.xz"
-            tar -xJf "release/$toolchain.tar.xz" -C release
-            curl --fail --location --retry 3 -o release/OFL.txt "$font_url/OFL.txt"
-            python3 -m pip install --disable-pip-version-check --target release/font-tools fonttools==4.62.1
-            PYTHONPATH="$PWD/release/font-tools" python3 source/scripts/patch_official_gear_apk.py \
-              release/MH4U-1.0.2.apk release/unsigned.apk --apktool release/apktool.jar \
-              --llvm-bin "release/$toolchain/bin" --font release/NotoSansSC.ttf --font-license release/OFL.txt
-          fi
+          sdkmanager 'platforms;android-36' 'build-tools;36.1.0' 'ndk;27.0.12077973'
+          curl --fail --location --retry 3 -o release/MH4G-Gear-v36.apk \
+            'https://github.com/LeoFYF/mh4g-gear/releases/download/v1.0.2-mh4g.36/MH4G-Gear-v36.apk'
+          python3 -m pip install --disable-pip-version-check --target release/python-tools \
+            fonttools==4.62.1 keystone-engine==0.9.2
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          PYTHONPATH="$PWD/release/python-tools" python3 source/scripts/upgrade_gear_imports.py \
+            release/MH4G-Gear-v36.apk release/unsigned.apk --apktool release/apktool.jar \
+            --upstream-apk release/MH4U-1.0.2.apk --font release/NotoSansSC.ttf \
+            --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
+            --d8 "$ANDROID_HOME/build-tools/36.1.0/lib/d8.jar" \
+            --llvm-bin "$ANDROID_HOME/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin"
       - name: Sign and verify the public APK
+        if: steps.version.outputs.needed == 'true'
         env:
           MH4G_RELEASE_KEYSTORE: ${{ secrets.MH4G_RELEASE_KEYSTORE }}
           MH4G_RELEASE_PASSWORD: ${{ secrets.MH4G_RELEASE_PASSWORD }}
         run: |
           set -euo pipefail
           export LC_ALL=C
-          build_tools_version=35.0.0
-          if [[ "$RELEASE_TAG" == v1.0.2-mh4g.42 ]]; then build_tools_version=36.1.0; fi
-          build_tools="$ANDROID_HOME/build-tools/$build_tools_version"
-          if [[ ! -x "$build_tools/apksigner" ]]; then sdkmanager "build-tools;$build_tools_version"; fi
+          build_tools="$ANDROID_HOME/build-tools/36.1.0"
           umask 077
           key=$(mktemp)
           trap 'rm -f "$key"' EXIT
@@ -86,7 +94,9 @@ jobs:
             --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false \
             --v3-signing-enabled true --v4-signing-enabled false --out "release/$name" release/aligned.apk
           unset MH4G_RELEASE_PASSWORD
-          "$build_tools/apksigner" verify --verbose --print-certs "release/$name"
+          "$build_tools/apksigner" verify --verbose --print-certs "release/$name" > release/signature.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' release/signature.txt
+          grep -F 'certificate SHA-256 digest: a934eb8148456328376eb96f95c25201a775d9021129ea5e02260572e8e3d348' release/signature.txt
           "$build_tools/zipalign" -c -P 16 4 "release/$name"
           "$build_tools/aapt" dump badging "release/$name" > release/badging.txt
           grep -F "name='com.mh4g.gearui' versionCode='$version'" release/badging.txt
@@ -107,19 +117,38 @@ jobs:
               sys.exit(f"Invalid packaged Android resources: {sorted(missing)}")
           PY
           (cd release && sha256sum "$name" > SHA256SUMS.txt)
-      - name: Attach the verified APK to the draft
+      - name: Upload and publish the verified APK
+        if: steps.version.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
-            --jq ".[] | select(.draft and .tag_name == \"$RELEASE_TAG\" and .target_commitish == \"$GITHUB_SHA\") | .id")
-          [[ "$id" =~ ^[0-9]+$ ]] || { echo 'No matching release draft for this commit'; exit 1; }
-          apk="MH4G-Gear-v${RELEASE_TAG##*.}.apk"
-          url="https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets"
-          curl --fail-with-body --silent --show-error -o release/apk-upload.json \
-            -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' \
-            --data-binary "@release/$apk" "$url?name=$apk"
-          curl --fail-with-body --silent --show-error -o release/checksum-upload.json \
-            -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: text/plain' \
-            --data-binary @release/SHA256SUMS.txt "$url?name=SHA256SUMS.txt"
+          version="${RELEASE_TAG##*.}"
+          apk="MH4G-Gear-v$version.apk"
+          digest=$(cut -d ' ' -f 1 release/SHA256SUMS.txt)
+          {
+            printf '## 下载\n\n[下载 %s](https://github.com/%s/releases/download/%s/%s)，适用于 Android ARM64。\n\n' "$apk" "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$apk"
+            git -C source show -s --format=%B "$GITHUB_SHA"
+            printf '\n[对应源码](https://github.com/%s/tree/%s)\n\nAPK SHA-256 `%s`\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$digest"
+          } > release/notes.md
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          current=$(gh api --paginate "$releases" | jq -c --arg tag "$RELEASE_TAG" '.[] | select(.tag_name == $tag)')
+          if [[ -z "$current" ]]; then
+            current=$(gh api -X POST "$releases" -f tag_name="$RELEASE_TAG" \
+              -f target_commitish="$GITHUB_SHA" -f name="MH4G Gear v$version" \
+              -F draft=true -F prerelease=false -F body=@release/notes.md)
+          fi
+          id=$(jq -er --arg sha "$GITHUB_SHA" 'select(.draft and .target_commitish == $sha) | .id' <<< "$current")
+          endpoint="$releases/$id"
+          for asset in "$apk" SHA256SUMS.txt; do
+            old=$(gh api "$endpoint/assets" | jq -r --arg name "$asset" '.[] | select(.name == $name) | .id')
+            if [[ -n "$old" ]]; then gh api -X DELETE "$releases/assets/$old"; fi
+            expected="sha256:$(sha256sum "release/$asset" | cut -d ' ' -f 1)"
+            curl --fail-with-body --silent --show-error \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
+              --data-binary "@release/$asset" \
+              "https://uploads.github.com/$endpoint/assets?name=$asset" |
+              jq -e --arg digest "$expected" '.state == "uploaded" and .digest == $digest'
+          done
+          gh api -X PATCH "$endpoint" -f tag_name="$RELEASE_TAG" -f target_commitish="$GITHUB_SHA" \
+            -F draft=false -F prerelease=false -f make_latest=true --jq .html_url

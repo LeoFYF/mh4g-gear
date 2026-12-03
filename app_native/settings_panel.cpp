@@ -3202,6 +3202,9 @@ void cheat_code_mod_menu(Row& row, size_t i, bool on) {
 
 void cheat_rows(std::vector<Row>& r) {
     Draft& c = s.draft;
+#ifdef __ANDROID__
+    if (content_cheats_reload()) c.cheats.clear();
+#endif
     {  // (an import that came back from ImportActivity.java: merged into the cheats file)
         const ContentImport in = content_cheats_import_result();
         if (in.done) {

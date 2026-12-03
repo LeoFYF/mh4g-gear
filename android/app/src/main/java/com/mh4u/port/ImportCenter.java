@@ -43,6 +43,7 @@ final class ImportCenter {
     private final int mode;
     private TextView status;
     private EditText editor;
+    private Button retryCheatSave;
     private String original = "";
     private boolean busy;
 
@@ -360,7 +361,7 @@ final class ImportCenter {
 
     private String readCheats() throws IOException {
         File pending = new File(AppHome.home(activity), CHEAT_PENDING);
-        File file = pending.isFile() ? pending : cheatFile(activity);
+        File file = pending.isFile() ? pending : liveCheatFile();
         if (!file.isFile()) return "";
         if (file.length() > MAX_CHEATS) throw new IOException("金手指文件超过 4 MB");
         return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
@@ -383,7 +384,7 @@ final class ImportCenter {
         page.requestFocus();
         LinearLayout actions = row(activity, page);
         button(activity, actions, "返回", this::back);
-        Button save = button(activity, actions, "保存并重启", this::saveCheats);
+        Button save = button(activity, actions, "保存", this::saveCheats);
         addStatus(page);
         editor = field("粘贴 Azahar / Citra 格式的金手指", false);
         editor.setBackgroundColor(0xfffaf7ef);
@@ -478,7 +479,7 @@ final class ImportCenter {
         }
         if (entry == null) {
             new AlertDialog.Builder(activity).setTitle("无法定位该金手指")
-                    .setMessage("金手指列表与文本内容不一致。请保存并重新进入游戏后再试。")
+                    .setMessage("金手指列表与文本内容不一致。请关闭此窗口后重新选择该条目。")
                     .setPositiveButton("关闭", (dialog, which) -> activity.finish())
                     .setOnCancelListener(dialog -> activity.finish()).show();
             return;
@@ -535,25 +536,45 @@ final class ImportCenter {
     }
 
     private void saveCheats() {
-        confirmCheats(editor.getText().toString());
+        persistCheats(editor.getText().toString());
     }
 
     private void confirmCheats(String text) {
+        new AlertDialog.Builder(activity).setTitle("保存金手指？")
+                .setNegativeButton("取消", (dialog, which) -> activity.finish())
+                .setPositiveButton("保存", (dialog, which) -> persistCheats(text)).show();
+    }
+
+    private void persistCheats(String text) {
+        if (busy) return;
         if (text.getBytes(StandardCharsets.UTF_8).length > MAX_CHEATS) {
             status.setText("金手指文本不能超过 4 MB");
             return;
         }
-        new AlertDialog.Builder(activity).setTitle("保存金手指并重启？")
-                .setMessage("重启后重新加载金手指。请先保存游戏进度。")
-                .setNegativeButton("取消", (dialog, which) -> { if (editor == null) activity.finish(); })
-                .setPositiveButton("保存并重启", (dialog, which) -> {
-                    try {
-                        atomicText(new File(AppHome.home(activity), CHEAT_PENDING), text);
-                        restart();
-                    } catch (IOException e) {
-                        status.setText("保存失败。 " + e.getMessage());
+        busy = true;
+        new Thread(() -> {
+            try {
+                File file = liveCheatFile();
+                saveCheatFile(file, text);
+                Files.deleteIfExists(new File(AppHome.home(activity), CHEAT_PENDING).toPath());
+                android.system.Os.setenv("MH4G_CHEAT_RELOAD", file.getPath(), true);
+                activity.runOnUiThread(activity::finish);
+            } catch (IOException | android.system.ErrnoException e) {
+                activity.runOnUiThread(() -> {
+                    busy = false;
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    status.setText("无法保存或刷新金手指。 " + e.getMessage());
+                    if (editor == null && retryCheatSave == null) {
+                        retryCheatSave = button(activity, (LinearLayout) status.getParent(), "重试保存", () -> persistCheats(text));
                     }
-                }).show();
+                });
+            }
+        }, "save-cheats").start();
+    }
+
+    private File liveCheatFile() {
+        String path = android.system.Os.getenv("MH4G_CHEAT_FILE");
+        return path == null || path.isEmpty() ? cheatFile(activity) : new File(path);
     }
 
     private void restart() {
@@ -572,10 +593,13 @@ final class ImportCenter {
     static void applyCheats(Context c) throws IOException {
         File pending = new File(AppHome.home(c), CHEAT_PENDING);
         if (!pending.isFile()) return;
-        File file = cheatFile(c);
-        if (file.isFile()) SaveFolder.copyChecked(file, new File(file.getParentFile(), file.getName() + ".bak"));
-        atomicText(file, new String(Files.readAllBytes(pending.toPath()), StandardCharsets.UTF_8));
+        saveCheatFile(cheatFile(c), new String(Files.readAllBytes(pending.toPath()), StandardCharsets.UTF_8));
         if (!pending.delete()) android.util.Log.w("MH4G", "Could not clear the pending cheat edit");
+    }
+
+    private static void saveCheatFile(File file, String text) throws IOException {
+        if (file.isFile()) SaveFolder.copyChecked(file, new File(file.getParentFile(), file.getName() + ".bak"));
+        atomicText(file, text);
     }
 
     static void atomicText(File file, String text) throws IOException {

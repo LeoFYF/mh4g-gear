@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <filesystem>
@@ -175,6 +176,20 @@ void content_add_port_cheats(const std::string& text) {
 }
 
 // ---- cheats ---------------------------------------------------------------------------------------------------
+#ifdef __ANDROID__
+bool content_cheats_reload() {
+    const auto engine = mh4n::cheats::Current();
+    if (!engine || engine->Path().empty()) return false;
+    const auto& path = engine->Path();
+    const char* published = std::getenv("MH4G_CHEAT_FILE");
+    if (!published || path != published) setenv("MH4G_CHEAT_FILE", path.c_str(), 1);
+    const char* requested = std::getenv("MH4G_CHEAT_RELOAD");
+    if (!requested || path != requested || setenv("MH4G_CHEAT_RELOAD", "", 1) != 0) return false;
+    engine->Load();
+    return true;
+}
+#endif
+
 std::vector<ContentCheat> content_cheats(bool* ready) {
     std::vector<ContentCheat> out;
     const auto engine = mh4n::cheats::Current();

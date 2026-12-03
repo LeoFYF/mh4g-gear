@@ -105,6 +105,15 @@ mh4g_cheat_row_hook:
     mov x2, x26                 // Row& in draw_rows' normal row branch
     b mh4g_cheat_row_button
 
+.global mh4g_cheat_list_hook
+mh4g_cheat_list_hook:
+    stp x0, x8, [sp, #-32]!
+    str x30, [sp, #16]
+    bl mh4g_reload_cheat_file
+    ldr x30, [sp, #16]
+    ldp x0, x8, [sp], #32
+    b stock_cheat_list
+
 .global mh4g_cheat_wrap_hook
 mh4g_cheat_wrap_hook:
     stp x0, x30, [sp, #-16]!
