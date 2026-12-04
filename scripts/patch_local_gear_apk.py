@@ -84,7 +84,9 @@ def patch_manifest(data: bytes) -> bytes:
 
 def patch_builder_zip(data: bytes, upgrade: bool = False) -> bytes:
     scripts = {name: (MH4N / name).read_bytes().replace(b"\r\n", b"\n") for name in BUILDER_SCRIPTS}
-    extra_names = ("tools/mh4g_ips.py",) if upgrade else (*BUILDER_CONFIG, "tools/mh4g_ips.py")
+    dynamic_tools = ("tools/mh4g_ips.py", "tools/mh4g_dynamic.py", "tools/recomp/runtime/mh4g_dynamic.h",
+                     "tools/recomp/runtime/mh4g_dynamic_glue.c")
+    extra_names = dynamic_tools if upgrade else (*BUILDER_CONFIG, *dynamic_tools)
     extra = {name: (MH4N / name).read_bytes().replace(b"\r\n", b"\n") for name in extra_names}
     patched = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(data)) as original, zipfile.ZipFile(patched, "w") as output:

@@ -93,4 +93,5 @@ gear_zh_font:
     .incbin {font_asm}
 gear_zh_font_end:
 """, encoding="ascii")
-    return (SCRIPTS / "gear_menu_zh.S", SCRIPTS / "gear_menu_zh.c", asm)
+    return (SCRIPTS / "gear_menu_zh.S", SCRIPTS / "gear_menu_zh.c", SCRIPTS / "gear_dynamic_cheats.S",
+            SCRIPTS / "gear_dynamic_cheats.c", asm)

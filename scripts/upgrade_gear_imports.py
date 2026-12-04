@@ -18,7 +18,7 @@ from pathlib import Path
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 44
+APK_VERSION_CODE = 45
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -337,7 +337,7 @@ def patch_native(data):
     if len(candidates) != 1:
         raise ValueError("unexpected v36 writable ELF segment")
     off, mem = candidates[0]
-    struct.pack_into("<Q", payload, off + 40, mem + 0x100)
+    struct.pack_into("<Q", payload, off + 40, mem + 0x140)
     payload[address:address + len(capsule)] = capsule
     return payload
 

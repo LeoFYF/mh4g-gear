@@ -62,6 +62,7 @@ TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 
 import build_game  # noqa: E402
+import mh4g_dynamic  # noqa: E402
 import mh4g_ips  # noqa: E402
 
 TITLE = "0004000000126300"
@@ -150,6 +151,8 @@ def written(out: str) -> str:
         h.update(f"{n} {os.path.getsize(os.path.join(src, n))}\n".encode("utf-8", "surrogateescape"))
     exheader = os.path.join(out, "dump", "exheader.bin")
     h.update(file_digest(exheader).encode() if os.path.isfile(exheader) else b"no exheader")
+    marker = os.path.join(out, "recomp", mh4g_dynamic.MARKER)
+    h.update(file_digest(marker).encode() if os.path.isfile(marker) else b"no dynamic guards")
     return h.hexdigest()
 
 

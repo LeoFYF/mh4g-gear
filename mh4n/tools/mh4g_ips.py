@@ -129,6 +129,6 @@ def sha256_file(path):
 
 
 def variant_key(game, update, lib_id, patches):
-    signature = "mh4g-ips-v1\n" + lib_id + "\n" + file_identity(game) + file_identity(update)
+    signature = "mh4g-ips-v2\n" + lib_id + "\n" + file_identity(game) + file_identity(update)
     signature += "".join(hashlib.sha256(read_patch(patch)).hexdigest() + "\n" for patch in patches)
     return hashlib.sha256(signature.encode("utf-8")).hexdigest()

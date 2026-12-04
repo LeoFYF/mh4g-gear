@@ -160,21 +160,24 @@ final class CodeVariants {
             String base = option(sources, "base"), update = option(sources, "update");
             String libId = GameFolderActivity.wantedId(context);
             if (base.isEmpty() || update.isEmpty() || libId.isEmpty()) return "";
-            StringBuilder signature = new StringBuilder("mh4g-ips-v1\n").append(libId).append('\n')
+            StringBuilder signature = new StringBuilder(libId).append('\n')
                     .append(identity(new File(base))).append(identity(new File(update)));
             for (File file : activePatches(new File(user, "load/mods"))) signature.append(hash(file)).append('\n');
-            String key = hex(digest().digest(signature.toString().getBytes(StandardCharsets.UTF_8)));
-            File cache = new File(variants, key);
-            File library = new File(cache, "libmh4g_code_native.so");
-            String checksum = AppHome.read(new File(cache, "sha256.txt"));
-            if (!library.isFile() || !libId.equals(AppHome.read(new File(cache, "libmh4g_code_native.id")))
-                    || !hash(library).equals(checksum)) return "";
-            for (int i = 0; i < lines.size(); ++i) {
-                if (lines.get(i).startsWith("code=")) lines.set(i, "code=" + library.getAbsolutePath());
+            for (String format : new String[]{"mh4g-ips-v2\n", "mh4g-ips-v1\n"}) {
+                String key = hex(digest().digest((format + signature).getBytes(StandardCharsets.UTF_8)));
+                File cache = new File(variants, key);
+                File library = new File(cache, "libmh4g_code_native.so");
+                String checksum = AppHome.read(new File(cache, "sha256.txt"));
+                if (!library.isFile() || !libId.equals(AppHome.read(new File(cache, "libmh4g_code_native.id")))
+                        || !hash(library).equals(checksum)) continue;
+                for (int i = 0; i < lines.size(); ++i) {
+                    if (lines.get(i).startsWith("code=")) lines.set(i, "code=" + library.getAbsolutePath());
+                }
+                ImportCenter.atomicText(launch, String.join("\n", lines) + "\n");
+                android.util.Log.i("MH4G", "Loaded the cached game library for IPS variant " + key);
+                return key + " " + checksum;
             }
-            ImportCenter.atomicText(launch, String.join("\n", lines) + "\n");
-            android.util.Log.i("MH4G", "Loaded the cached game library for IPS variant " + key);
-            return key + " " + checksum;
+            return "";
         } catch (IOException | SecurityException e) {
             android.util.Log.i("MH4G", "IPS library cache unavailable: " + e.getMessage());
             return "";

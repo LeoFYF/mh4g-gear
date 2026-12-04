@@ -66,6 +66,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import code_mods  # noqa: E402
+import mh4g_dynamic  # noqa: E402
 import mh4g_ips  # noqa: E402
 import build_function_table  # noqa: E402
 import codebin2elf  # noqa: E402
@@ -401,9 +402,15 @@ def compile_library(args, out: str, program_id: int, modes: list[str]) -> tuple[
         name = (android_library_name if args.android else library_name)(program_id, args.native, args.deterministic)
     print(f"compiling with {cc} -{args.opt}{' for Android' if args.android else ' for the PC app' if args.pc else ''} "
           f"({args.jobs} jobs; -O1 takes a while)")
+    dynamic = args.android and args.native and os.path.isfile(os.path.join(out, mh4g_dynamic.MARKER))
+    glue = str(mh4g_dynamic.GLUE) if dynamic else rbuild.DLL_GLUE
+    flags = ["-fvisibility=hidden"]
+    if dynamic:
+        header_id = mh4g_ips.sha256_file(mh4g_dynamic.GLUE.with_name("mh4g_dynamic.h"))[:8]
+        flags.append(f"-DMH4G_PATCH_LAYOUT=0x{header_id}u")
     lib = rbuild.build(out, args.jobs, args.opt, modes or ["RC_PAGED"],
                        os.path.join("android", name) if args.android else os.path.join("pc", name) if args.pc else name,
-                       [rbuild.DLL_GLUE], cc=cc, extra_flags=["-fvisibility=hidden"], android=args.android)
+                       [glue], cc=cc, extra_flags=flags, android=args.android)
     print(f"code library: {lib}")
     if (args.android or args.pc) and args.native:  # (the native app checks it: GameFolderActivity, MH4U.exe)
         with open(id_path(lib), "w", encoding="ascii") as f:
@@ -641,13 +648,21 @@ def main(argv=None) -> int:
                       "work with it")
     segs = [(header.ro.address, header.ro.size), (header.data.address, header.data.size)]
     cached_sources = {}
+    dynamic = bool(japanese_ips and args.android and args.native)
     if japanese_ips:
         for name in (game_version.SOURCE_NAME, "pica_native.c"):
             path = os.path.join(out, "src", name)
             if os.path.isfile(path):
                 cached_sources[path] = mh4g_ips.sha256_file(path), os.stat(path).st_mtime_ns
-    res = recompile.recompile(img, entries, out, data_segments=segs, title_id=program_id,
-                              hooks=hooks, tunables=tunables, log=lambda m: print(m, flush=True))
+    with mh4g_dynamic.use_dynamic_emitter(recompile, dynamic):
+        res = recompile.recompile(img, entries, out, data_segments=segs, title_id=program_id,
+                                  hooks=hooks, tunables=tunables, log=lambda m: print(m, flush=True))
+    marker = os.path.join(out, mh4g_dynamic.MARKER)
+    if dynamic:
+        with open(marker, "w", encoding="ascii") as f:
+            f.write("1\n")
+    elif os.path.isfile(marker):
+        os.remove(marker)
     print(f"{res['report']['functions']} functions, {res['report']['hook_points']} hook points")
     for p in res["problems"]:
         print(f"  warning: {p}")

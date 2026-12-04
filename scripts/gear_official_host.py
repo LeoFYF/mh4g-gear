@@ -126,6 +126,12 @@ def official_linker_script(with_locale=False) -> str:
     stock_cheat_list = 0x7069b8;
     stock_cheat_load = 0x705d50;
     stock_cheat_draft = 0xc9dec8;
+    stock_cheat_read = 0xa274e4;
+    stock_cheat_write = 0xa27614;
+    stock_calloc = 0xc476a0;
+    stock_memcpy = 0xc47600;
+    stock_interpret_missing = 0xa1bfb0;
+    mh4g_dynamic_state = 0xd581a0;
     stock_update_toggle = 0x5bf52c;
     stock_section_action = 0x5acd3c;
     stock_action_vtable = 0xc5c900;
@@ -269,6 +275,10 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None) -> bytes
         for pc, expected, name, link in (
             (0x58F1FC, 0x940076D0, "mh4g_cheat_actions", True),
             (0x62B124, 0x94036E25, "mh4g_cheat_list_hook", True),
+            (0xA1D9E0, 0xD63F0300, "mh4g_dynamic_init_hook", True),
+            (0x709C94, 0x940C7660, "mh4g_dynamic_store", True),
+            (0x709CE8, 0x940C764B, "mh4g_dynamic_store", True),
+            (0x709D3C, 0x940C7636, "mh4g_dynamic_store", True),
             (0x5DBCC4, 0x1E204120, "mh4g_cheat_wrap_hook", True),
             (0x5DBF18, 0x940479EE, "mh4g_cheat_row_hook", True),
             (0x5DD418, 0x94040CFC, "mh4g_cheat_row_draw", True),
