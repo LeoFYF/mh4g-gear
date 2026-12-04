@@ -58,6 +58,7 @@ public class GameFolderActivity extends Activity {
 
     private boolean es, waitingAccess;
     boolean change;
+    boolean importBusy;
     TextView status;
     Button pick, buildHere;
     File buildFolder;  // (a folder with the game and its update but no usable library: BuilderActivity can make it)
@@ -621,6 +622,7 @@ public class GameFolderActivity extends Activity {
             }
             final String problem = wrong;
             runOnUiThread(() -> {
+                GameImports.verified(this);
                 pick.setEnabled(true);
                 buildFolder = buildable;
                 buildHere.setEnabled(c[0] != null && c[1] != null);

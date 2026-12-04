@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#将新导入流程集成进 v36 安卓运行时
-# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#OPT#打包上游顶点缓存宿主并沿用存量游戏库
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#FIX#接入顶点缓存宿主并修复导入闪退
 """Build an unsigned MH4G Gear upgrade from the verified v36 Android package.
 
 Use the pinned 1.0.2.5 AArch64 renderer host and keep the existing phone builder.
@@ -20,7 +20,7 @@ from string import Template
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 46
+APK_VERSION_CODE = 47
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -71,6 +71,7 @@ def patch_smali(decoded):
 
     name = "GameFolderActivity"
     text = read(name)
+    text = once(text, "# instance fields", "# instance fields\n.field importBusy:Z")
     for field in ("buildFolder", "buildHere", "pick", "status", "change"):
         text = once(text, ".field private " + field + ":", ".field " + field + ":")
     for method in ("saved()", f"contents({FILE})", f"verify({FILE})", f"libraryVersionProblem({FILE})", "hasAccess()"):

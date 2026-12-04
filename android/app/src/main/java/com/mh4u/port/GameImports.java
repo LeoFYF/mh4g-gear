@@ -77,8 +77,8 @@ final class GameImports {
                 message(a, "无法创建游戏目录");
                 return;
             }
-            if (busy(a)) return;
-            a.getWindow().getDecorView().setTag(android.R.id.custom, true);
+            if (a.importBusy) return;
+            a.importBusy = true;
             a.verify(folder);
         });
         a.pick.setEnabled(readable(files[0]) && readable(files[1]) && readable(files[2]));
@@ -93,7 +93,7 @@ final class GameImports {
     }
 
     private static void build(GameFolderActivity a, File folder, File[] files) {
-        if (busy(a)) return;
+        if (a.importBusy) return;
         if (!readable(files[0]) || !readable(files[1])) return;
         if (!folder.isDirectory() && !folder.mkdirs()) {
             message(a, "无法创建构建目录");
@@ -112,16 +112,12 @@ final class GameImports {
         }
     }
 
-    private static boolean busy(GameFolderActivity a) {
-        return Boolean.TRUE.equals(a.getWindow().getDecorView().getTag(android.R.id.custom));
-    }
-
     static void verified(GameFolderActivity a) {
-        a.getWindow().getDecorView().setTag(android.R.id.custom, null);
+        a.importBusy = false;
     }
 
     private static void pick(GameFolderActivity a, int kind) {
-        if (busy(a)) return;
+        if (a.importBusy) return;
         if (BuilderService.busy()) {
             message(a, "请等当前 SO 构建结束后再更换文件");
             return;
@@ -140,7 +136,8 @@ final class GameImports {
         int kind = request - FIRST_PICK;
         if (kind < 0 || kind >= KEYS.length) return false;
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return true;
-        a.getWindow().getDecorView().setTag(android.R.id.custom, true);
+        if (a.importBusy) return true;
+        a.importBusy = true;
         a.pick.setEnabled(false);
         a.buildHere.setEnabled(false);
         a.status.setText("正在检查所选文件…");
@@ -151,12 +148,13 @@ final class GameImports {
                 select(a, kind, uri);
                 outcome = "已选择" + LABELS[kind].substring(2);
             } catch (Exception e) {
+                android.util.Log.w("MH4G", "Cannot import " + KEYS[kind], e);
                 outcome = "无法导入。 " + e.getMessage();
             }
             String status = outcome;
             a.runOnUiThread(() -> {
                 if (!a.isFinishing() && !a.isDestroyed()) {
-                    a.getWindow().getDecorView().setTag(android.R.id.custom, null);
+                    a.importBusy = false;
                     show(a);
                     message(a, status);
                 }
