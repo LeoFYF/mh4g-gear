@@ -82,18 +82,19 @@ def patch_manifest(data: bytes) -> bytes:
     return bytes(manifest)
 
 
-def patch_builder_zip(data: bytes) -> bytes:
-    scripts = {name: (MH4N / name).read_bytes() for name in BUILDER_SCRIPTS}
-    configs = {name: (MH4N / name).read_bytes() for name in BUILDER_CONFIG}
+def patch_builder_zip(data: bytes, upgrade: bool = False) -> bytes:
+    scripts = {name: (MH4N / name).read_bytes().replace(b"\r\n", b"\n") for name in BUILDER_SCRIPTS}
+    extra_names = ("tools/mh4g_ips.py",) if upgrade else (*BUILDER_CONFIG, "tools/mh4g_ips.py")
+    extra = {name: (MH4N / name).read_bytes().replace(b"\r\n", b"\n") for name in extra_names}
     patched = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(data)) as original, zipfile.ZipFile(patched, "w") as output:
         names = set(original.namelist())
-        if not names.issuperset(scripts) or names.intersection(configs):
+        if not names.issuperset(scripts) or names.intersection(extra):
             raise ValueError("unexpected entries in the original builder archive")
         for entry in original.infolist():
             contents = scripts[entry.filename] if entry.filename in scripts else original.read(entry)
             output.writestr(entry, contents)
-        for name, contents in configs.items():
+        for name, contents in extra.items():
             entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
             output.writestr(entry, contents)

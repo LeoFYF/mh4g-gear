@@ -87,6 +87,7 @@ final class SaveParts {
         applyImport(c, false);
         applyImport(c, true);
         ImportCenter.applyCheats(c);
+        CodeVariants.selectForLaunch(c);
     }
 
     static File target(Context c, boolean extra) {

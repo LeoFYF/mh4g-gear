@@ -107,7 +107,7 @@ final class GameImports {
     static void buildFinished(Context c, File dir) {
         BuilderService.Job job = BuilderService.job;
         if (dir != null && "done".equals(job.status) && dir.getAbsolutePath().equals(job.folder)
-                && new File(dir, GameFolderActivity.LIBRARY).isFile()) {
+                && new File(dir, GameFolderActivity.LIBRARY).getAbsolutePath().equals(job.library)) {
             prefs(c).edit().remove("library").remove("library_name").commit();
         }
     }

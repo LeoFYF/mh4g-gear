@@ -878,7 +878,7 @@ Shows again the credits that appear when the app opens.	查看首次启动时显
 Closes the game and opens it again, for the options marked *. Save in the game first.	重启游戏以应用标有星号的设置。请先在游戏里保存进度。
 Closes the game and the app. Save your hunt in the game first.	关闭游戏与应用。请先保存游戏进度。
 Closes this menu.	关闭设置菜单。
-A mod with an exefs folder changes the game's code, and this port runs that code translated ahead of time: your code library has to be made with the same code mods turned on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC). If they don't match, the game won't start.	代码模组会改变游戏代码，需用相同的模组重新构建游戏库，否则无法启动。
+A mod with an exefs folder changes the game's code, and this port runs that code translated ahead of time: your code library has to be made with the same code mods turned on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC). If they don't match, the game won't start.	代码模组需要匹配的游戏库。首次使用某个 IPS 组合时，在「系统 → 游戏代码」创建游戏库。切回已构建的组合后，重启会自动加载缓存。
 Mods that change the same game files: where both are on, the one lower in the list is used. Select it to see each pair and choose which mod is used.	查看修改同一个文件的模组。都开启时，列表中靠后的模组会覆盖前面的。
 Orders the mods that change the same files from the biggest to the smallest, so a small tweak wins over a large overhaul. The others keep their places.	按文件覆盖范围调整冲突模组的顺序，让较小的模组可以覆盖大型模组。
 Reads the mods folder again: a mod added there joins the end of the list, on; one deleted there leaves it.	重新扫描游戏目录的 mods 文件夹，同步增删的模组。
@@ -1025,7 +1025,7 @@ Not added: 	添加失败：
 The code library must be made with it turned on (System › Game code › Build the game code), or the game won't start.	需要开启该模组，再在「系统 → 游戏代码 → 构建游戏代码」中重新构建游戏库，才能启动。
 A tap turns it on or off, moves it or removes it. Lower in the list wins where two mods change the same file. It loads when the game starts.	点按可启用、关闭、移动或删除模组。多个模组修改同一文件时，列表靠下的生效。重启后加载。
 Found in the mods folder beside the game and added off: %s. Turn on the ones you want, then save.	从游戏目录的 mods 中发现并添加：%s。默认关闭，按需启用后保存。
-With the code mods turned on here, the game's code is not the code your library was made from: the game won't start. Make the library again with the same code mods on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC), or turn them back as they were.	当前启用的代码模组与游戏库所用配置不一致。请按当前配置重新构建游戏库，或恢复模组原来的开启状态。
+With the code mods turned on here, the game's code is not the code your library was made from: the game won't start. Make the library again with the same code mods on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC), or turn them back as they were.	所选模组和正在运行的游戏库不同。保存并重启会加载匹配的缓存。如果此组合尚未构建，请先到「系统 → 游戏代码」创建游戏库。
 A cheat: it acts from the game's next frame once saved.	运行时金手指保存后从下一帧起生效。
 %d of its lines are not codes and do nothing.	有 %d 行无法识别为代码，已忽略。
 Mods load from top to bottom: where two change the same file, the later one is used. They load when the game starts.	模组按列表顺序加载。同一文件被多次替换时，采用最后一项。重启后生效。

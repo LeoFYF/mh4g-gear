@@ -18,7 +18,7 @@ from pathlib import Path
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 43
+APK_VERSION_CODE = 44
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -139,6 +139,10 @@ def patch_smali(decoded):
     invoke-static {{p0, v2, v1}}, {GAME_IMPORTS}->input({CONTEXT}I{FILE}){FILE}
     move-result-object v1
     iput-object v1, p0, {PACKAGE}BuilderActivity;->update:{FILE}"""))
+    text = replace_method(text, f"private static codeMods({FILE})Ljava/util/List;", f"""
+    invoke-static {{p0}}, {PACKAGE}CodeVariants;->codeMods({FILE})Ljava/util/List;
+    move-result-object v0
+    return-object v0""", 1)
     write(name, text)
 
     name = "ImportActivity"
@@ -352,7 +356,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("GameImports", "ImportCenter", "SaveParts", "GearUpdates", "CheatVariables")
+    keep = ("GameImports", "ImportCenter", "SaveParts", "GearUpdates", "CheatVariables", "CodeVariants")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
             if file.stem.split("$", 1)[0] in keep:
@@ -403,10 +407,15 @@ def main():
         lib = "lib/arm64-v8a/libmain.so"
         sys.path.insert(0, str(args.public_source.resolve() / "scripts"))
         from gear_official_host import patch_official_host
+        from patch_local_gear_apk import BUILDER_ASSET, builder_library_id, patch_builder_zip
 
         with zipfile.ZipFile(args.upstream_apk) as source:
             localized_host = patch_official_host(source.read(lib), args.llvm_bin, args.font)
-        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_native(localized_host)}
+        builder = patch_builder_zip(original.read(BUILDER_ASSET), upgrade=True)
+        if builder_library_id(builder).strip() != original.read("assets/code_library_id.txt").strip():
+            raise ValueError("the upgraded builder changed the code library ABI")
+        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_native(localized_host),
+                        BUILDER_ASSET: builder}
         with zipfile.ZipFile(args.output, "x") as output:
             for entry in original.infolist():
                 if not entry.filename.startswith("META-INF/"):

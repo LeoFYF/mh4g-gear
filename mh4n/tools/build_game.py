@@ -66,6 +66,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import code_mods  # noqa: E402
+import mh4g_ips  # noqa: E402
 import build_function_table  # noqa: E402
 import codebin2elf  # noqa: E402
 import exheader as exh  # noqa: E402
@@ -371,8 +372,10 @@ def mod_folders(args, program_id: int) -> list[str]:
         if own.code:   # (a mod's own folder, with exefs/ or exheader.bin in it)
             return [own.path]
         found = code_mods.game_folder_mods(args.game_mods, program_id)
-        return [path for _, path in sorted(found.items())
-                if code_mods.describe_mod(os.path.dirname(path), os.path.basename(path)).code]
+        japanese = code_mods.mod_id(program_id) == 0x000400000011D700
+        return [path for name, path in sorted(found.items())
+                if not (japanese and name.startswith((".", "_")))
+                and code_mods.describe_mod(os.path.dirname(path), os.path.basename(path)).code]
     user = args.mods or args.install
     if not user:
         return []
@@ -524,15 +527,24 @@ def main(argv=None) -> int:
     used, changes_code = [], False
     unmodded_code = code
     mod_code = None          # a code mod's exheader.bin and the version its code is made from
+    japanese_ips = version and version.get("key") == "jpn_mh4g"
+    ips_ranges = []
     folders = mod_folders(args, program_id)
     if folders:
         for kind, a, b in code_mods.code_conflicts([code_mods.describe_mod(os.path.dirname(f), os.path.basename(f))
                                                      for f in folders]):
             print(f"warning: the code mods don't go together: {code_mods.describe_conflict(kind, a, b)}")
-        override = code_mods.exheader_override(folders)
+        override = None if japanese_ips else code_mods.exheader_override(folders)
         bss_size = exh.parse(override[1]).bss_size if override else header.bss_size
         try:
-            modded, used = code_mods.apply_folders(code, folders, bss_size)
+            if japanese_ips:
+                if check_version(header, code, args.versions) != version:
+                    raise code_mods.ModError("The IPS profile requires the original Japanese 1.2 code image.")
+                paths = list(mh4g_ips.patch_files(folders))
+                modded, ips_ranges = mh4g_ips.apply(code, paths, header.text.size)
+                used = list(map(str, paths))
+            else:
+                modded, used = code_mods.apply_folders(code, folders, bss_size)
         except code_mods.ModError as e:
             raise SystemExit(f"a code mod can't be applied: {e}") from None
         if override:
@@ -606,6 +618,11 @@ def main(argv=None) -> int:
     entries, hooks, tunables = translate_tables(
         version or {}, recompile.load_entries(args.functions, [args.extra] if args.extra else []),
         recompile.load_hooks(args.hooks), recompile.load_tunables(args.tunables))
+    if ips_ranges:
+        try:
+            mh4g_ips.validate(unmodded_code, code, header.text.address, header.text.size, entries, ips_ranges)
+        except code_mods.ModError as e:
+            raise SystemExit(f"a code mod can't be applied: {e}") from None
     if changes_code:
         # (what of the code the port hooks, tunes or calls the mod changed: those features may not work with it)
         reference = unmodded_code if unmodded_code is not None else game_version.reference_code(
@@ -623,6 +640,12 @@ def main(argv=None) -> int:
                 print(f"  warning: the code mod changes code the port uses ({what}): that part of the port may not "
                       "work with it")
     segs = [(header.ro.address, header.ro.size), (header.data.address, header.data.size)]
+    cached_sources = {}
+    if japanese_ips:
+        for name in (game_version.SOURCE_NAME, "pica_native.c"):
+            path = os.path.join(out, "src", name)
+            if os.path.isfile(path):
+                cached_sources[path] = mh4g_ips.sha256_file(path), os.stat(path).st_mtime_ns
     res = recompile.recompile(img, entries, out, data_segments=segs, title_id=program_id,
                               hooks=hooks, tunables=tunables, log=lambda m: print(m, flush=True))
     print(f"{res['report']['functions']} functions, {res['report']['hook_points']} hook points")
@@ -662,6 +685,9 @@ def main(argv=None) -> int:
             os.remove(shader_c)
         print("geometry shaders: interpreted (give --romfs with the base game's dump or romfs.bin to compile them in)")
 
+    for path, (digest, mtime) in cached_sources.items():
+        if os.path.isfile(path) and mh4g_ips.sha256_file(path) == digest:
+            os.utime(path, ns=(os.stat(path).st_atime_ns, mtime))
     lib, name = compile_library(args, out, program_id, modes)
     if args.android and not args.install:
         print(f"next: copy it to your device, into the native app's folder as {name}" if args.native else

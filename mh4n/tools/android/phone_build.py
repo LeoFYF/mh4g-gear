@@ -52,6 +52,7 @@ import re
 import shutil
 import struct
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -61,6 +62,7 @@ TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 
 import build_game  # noqa: E402
+import mh4g_ips  # noqa: E402
 
 TITLE = "0004000000126300"
 LIBRARY = "libmh4g_code_native.so"
@@ -597,12 +599,56 @@ def mh4g_profile_options(args):
     if (not game or game[0].program_id != game_id or not game[0].no_crypto or not game[0].romfs_size
             or (game[1] and (game[1].title_id != game_id or game[1].encrypted))):
         raise SystemExit("Choose the decrypted Japanese MH4G base game beside its matching 1.2 update.")
-    mod_args = argparse.Namespace(game_mods=args.game_mods, mods=args.user_mods, no_mods=False,
-                                  native=True, install=None)
-    if args.mod or build_game.mod_folders(mod_args, game_id):
-        raise SystemExit("Build this MH4G profile with its Chinese update and without additional code mods.")
     return ["--versions", catalog, "--extra", prefix + "-entries.txt",
-            "--port-addresses", prefix + "-port-addresses.txt", "--hooks", prefix + "-hooks.txt", "--tunables", "", "--no-mods"]
+            "--port-addresses", prefix + "-port-addresses.txt", "--hooks", prefix + "-hooks.txt", "--tunables", ""]
+
+
+def mh4g_selection(args, lib_id):
+    game_mods = args.game_mods or args.mod
+    options = argparse.Namespace(game_mods=game_mods, mods=args.user_mods, no_mods=False, native=True, install=None)
+    folders = build_game.mod_folders(options, 0x000400000011D700)
+    patches = list(mh4g_ips.patch_files(folders))
+    if args.mod and not patches:
+        raise SystemExit("The selected folder has no Japanese MH4G IPS patch.")
+    key = mh4g_ips.variant_key(args.game, args.update, lib_id, patches)
+    options = ["--game-mods", game_mods] if game_mods else ["--mods", args.user_mods] if args.user_mods else ["--no-mods"]
+    return key, patches, options
+
+
+def cached_variant(folder, lib_id):
+    path = os.path.join(folder, LIBRARY)
+    try:
+        with open(build_game.id_path(path), encoding="ascii") as f:
+            if f.read().strip() != lib_id:
+                return None
+        with open(os.path.join(folder, "sha256.txt"), encoding="ascii") as f:
+            return path if f.read().strip() == mh4g_ips.sha256_file(path) else None
+    except (OSError, UnicodeError):
+        return None
+
+
+def keep_variant(lib, folder):
+    parent = os.path.dirname(folder)
+    os.makedirs(parent, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=parent) as temp:
+        cached = install(lib, temp)
+        with open(os.path.join(temp, "sha256.txt"), "w", encoding="ascii") as f:
+            f.write(mh4g_ips.sha256_file(cached) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        if os.path.isdir(folder):
+            shutil.rmtree(folder)
+        os.replace(temp, folder)
+    return os.path.join(folder, LIBRARY)
+
+
+def place_variant(lib, dest, patches):
+    # Preserve a manually imported or already built base library as the fallback.
+    if not patches:
+        return install(lib, dest)
+    if not os.path.isfile(os.path.join(dest, LIBRARY)):
+        install(lib, dest)
+    return lib
 
 
 def main(argv=None) -> int:
@@ -631,6 +677,19 @@ def main(argv=None) -> int:
         return 1
     try:
         os.makedirs(args.work, exist_ok=True)
+        profile = mh4g_profile_options(args)
+        variant = None
+        if profile:
+            tap.set("mods")
+            key, patches, options = mh4g_selection(args, lib_id)
+            variant = os.path.join(args.work, "variants", key)
+            cached = None if args.clean else cached_variant(variant, lib_id)
+            if cached:
+                tap.set("install")
+                print("Reusing the finished library for this IPS combination; no analysis, compilation or linking.")
+                emit(f"@@done {place_variant(cached, args.dest, patches)}")
+                return 0
+        tap.set("extract")
         free = shutil.disk_usage(args.work).free
         out = os.path.join(args.work, "game")
         recomp = os.path.join(out, "recomp")
@@ -646,7 +705,9 @@ def main(argv=None) -> int:
             return 1
 
         # the stages before the compile: kept from the last run if they were made from the same files and tools
-        if args.game_mods:
+        if profile:
+            mods = f"mh4g IPS variant {key}"
+        elif args.game_mods:
             mods = f"game-mods {args.game_mods} {mods_digest(args.game_mods)}"
         elif args.user_mods:
             mods = f"user-mods {args.user_mods} {mods_digest(os.path.join(args.user_mods, 'load', 'mods'))}"
@@ -671,9 +732,8 @@ def main(argv=None) -> int:
         whole = hasattr(build_game, "mod_folders")
         single = args.mod
         tap.set("extract")
-        profile = mh4g_profile_options(args)
         if profile:
-            cmd.extend(profile)
+            cmd += profile + options
             single = None
         elif args.game_mods and whole:
             cmd += ["--game-mods", args.game_mods]
@@ -732,7 +792,12 @@ def main(argv=None) -> int:
             sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
         lib = os.path.join(recomp, "android", LIBRARY)
         tap.set("install")
-        placed = install(lib, args.dest)
+        if variant and mh4g_selection(args, lib_id)[0] != key:
+            raise SystemExit("The game or active IPS patches changed during the build. Try again.")
+        if variant and not args.clean:
+            placed = place_variant(keep_variant(lib, variant), args.dest, patches)
+        else:
+            placed = install(lib, args.dest)
         if args.clean:
             shutil.rmtree(args.work, ignore_errors=True)
         else:

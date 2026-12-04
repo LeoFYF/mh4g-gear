@@ -25,14 +25,18 @@
 - 保留原有桌面图标。
 - v38 在单屏标题画面的上屏直接绘制 `ver 1.2`。
 
-## 从源码复现 v43 APK
+## 日版 1.2 指令模组
+
+把原地替换指令的 `code.ips` 放进模组的 `exefs` 目录，也可以在金手指菜单用「制作代码模组」生成。启用并保存模组后，首次选择这个组合需要点「创建游戏库」，选「设置中启用的模组」。已有编译缓存时，只重编内容变化的代码块，再链接游戏库。之后切回同一组合，保存设置并重启即可自动加载已构建缓存。更换本体、补丁、模组内容或加载顺序会使用对应的新组合。此模式支持原指令范围内的原地替换，代码扩展、程序替换和改跳转目标的补丁不在支持范围内。
+
+## 从源码复现 v44 APK
 
 向 `mh4g` 分支提交 Android 更新时，提高 `scripts/upgrade_gear_imports.py` 中的 `APK_VERSION_CODE`。GitHub Actions 会签名并校验 APK，然后将安装包和 SHA-256 校验文件发布为最新版本。
 
 在源码根目录运行下方命令。使用 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 和 [上游 MH4U Android 1.0.2 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 作为输入。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
 
 ```sh
-python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v43-unsigned.apk \
+python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v44-unsigned.apk \
   --apktool apktool.jar --upstream-apk MH4U-1.0.2.apk --font NotoSansSC.ttf \
   --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
   --d8 "$ANDROID_HOME/build-tools/36.1.0/lib/d8.jar" --llvm-bin /path/to/ndk/llvm/bin
