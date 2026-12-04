@@ -14,10 +14,10 @@ ldr x8, [x24, #0x28]
 stur x8, [x29, #-8]
 mov x19, x1
 
-adrp x9, #0xc5c000
-add x9, x9, #0x900
-adrp x8, #0xd58000
-add x8, x8, #0xa0
+adrp x9, #$vtable_page
+add x9, x9, #$vtable_offset
+adrp x8, #$state_page
+add x8, x8, #$state_offset
 ldp x10, x11, [x9]
 stp x10, x11, [x8]
 adr x10, clone_new
@@ -50,7 +50,7 @@ add x2, sp, #0x18
 mov x3, x20
 mov w4, #1
 mov x5, xzr
-bl #0x5acd3c
+bl #$action
 ldr x0, [sp, #0x50]
 cbz x0, finished
 cmp x0, x20
@@ -72,25 +72,25 @@ ldp x29, x30, [sp, #0x70]
 add sp, sp, #0xb0
 ret
 stack_failure:
-b #0xc46970
+b #$stack_failure
 clone_new:
 stp x29, x30, [sp, #-0x10]!
 mov x29, sp
 mov w0, #0x10
-bl #0xc3fd10
-adrp x8, #0xd58000
-add x8, x8, #0xa0
+bl #$allocate
+adrp x8, #$state_page
+add x8, x8, #$state_offset
 str x8, [x0]
 ldp x29, x30, [sp], #0x10
 ret
 clone_into:
-adrp x8, #0xd58000
-add x8, x8, #0xa0
+adrp x8, #$state_page
+add x8, x8, #$state_offset
 str x8, [x1]
 ret
 open_folder:
 adr x0, java_method
-b #0xc46940
+b #$activity
 .align 3
 row_id:
 .byte 30

@@ -1053,7 +1053,9 @@ public:
     // ---- core: resources ----
     Result<std::shared_ptr<Buffer>> CreateBuffer(const BufferDesc& desc);
     // A ring buffer of `size` bytes in the Upload heap, usable as `usage` (Transfer is not needed).
-    Result<std::unique_ptr<Ring>> CreateRing(u64 size, BufferUsage usage, std::string name = {});
+    // `tail_bytes`: the buffer is that much larger, past the ring's `size` (which its allocator manages): space the
+    // caller manages itself in the same buffer (native_gpu.cpp's vertex cache).
+    Result<std::unique_ptr<Ring>> CreateRing(u64 size, BufferUsage usage, std::string name = {}, u64 tail_bytes = 0);
     Result<std::shared_ptr<BindingSet>> CreateBindingSet(const BindingSetDesc& desc);
     Result<std::shared_ptr<Pipeline>> CreateGraphicsPipeline(const GraphicsPipelineDesc& desc);
     Result<std::shared_ptr<Pipeline>> CreateComputePipeline(const ComputePipelineDesc& desc);

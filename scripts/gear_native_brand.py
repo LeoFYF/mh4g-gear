@@ -1,3 +1,4 @@
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#FIX#保留新版上游宿主的作者署名
 """Apply the MH4G runtime names and messages to the pinned Android Gear binary."""
 from __future__ import annotations
 
@@ -51,7 +52,7 @@ def _brand_text(text: str) -> str:
         return text.replace("Monster Hunter 4 Ultimate", "Monster Hunter 4G")
     if text == "MH4U hub key:" or text.startswith("# MH4U for Android: the port's options"):
         return text  # hash salt and first-run ownership check for existing settings
-    if text in ("MH4U for Android", "MH4U for Android 1.0.2", " (MH4U)", "  (MH4U)") or text.startswith((
+    if text in ("MH4U for Android", "MH4U for Android 1.0.2", "MH4U for Android 1.0.2.5", " (MH4U)", "  (MH4U)") or text.startswith((
         "Everyone in the online chat, from both ports", "Todos los del chat en línea, de los dos ports"
     )):
         return text  # upstream credits and references to the original MH4U port

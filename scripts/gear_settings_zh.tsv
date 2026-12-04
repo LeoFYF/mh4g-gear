@@ -366,7 +366,6 @@ New cheat	新建金手指
 Edit variables	修改变量
 Check now	手动检查更新
 Remove a cheat	移除金手指
-Make a code mod	制作代码模组
 Comforts	便利功能
 Hold A to gather	长按 A 连续采集
 Move to skip the flex	移动跳过喝药动作
@@ -454,6 +453,8 @@ Picture for: %s	%s 的图片
 Add pictures	添加图片
 No picture	无图片
 Long press hides the controls	长按隐藏触屏按键
+Move the HUD for touch	触控时移动游戏 HUD
+While the touch controls are on the screen, the game's HUD moves out of your thumbs' way: on a wide screen (20:9 or 19.5:9) the map goes left of the buttons at the top right. Off, or with a controller, the map is where the game puts it. It can still be moved in Customize controls and HUD.	显示触控按键时，20:9 或 19.5:9 屏幕上的小地图会移到右上角按键左侧。关闭此选项或使用手柄时，小地图回到游戏默认位置。仍可在「调整按键位置和 HUD」中手动移动。
 Slide between buttons: both pressed	在按键间滑动会同时按下两键
 Camera smoothing	视角平滑
 Pictures (.png, .bmp)	图片（.png、.bmp）
@@ -748,9 +749,6 @@ Open the project's page?	打开项目主页？
 It opens in your browser. On phones with little memory, Android may close the game, so save in the game first.	将在浏览器打开。内存不足时 Android 可能关闭游戏，请先保存进度。
 Open the community's Discord?	打开社区 Discord？
 Shows the thank-you again, as it showed the first time the game opened.	查看感谢页。
-It finds where to write while the game runs (a pointer): that can't be built into the code library.	此金手指在运行时通过指针寻找写入位置，无法编入游戏库。
-It writes values it reads while the game runs: that can't be built into the code library.	此金手指使用游戏运行时读取的值，无法编入游戏库。
-It could not be made a code mod (%s).	无法转换为代码模组（%s）。
 Drag to move  -  pinch or use - / + for its size	拖动可移动，双指缩放或用 −／＋调整大小
 The panel: drag its title to move it  -  pinch or use - / + for its size	拖动标题可移动面板，双指缩放或按 −／＋调节大小。
 Tap a control or a part of the game's screen to pick it, drag it to move it	点按控件或画面元素可选中，拖动可移动
@@ -901,9 +899,7 @@ Escape or Back: cancel. A mouse button: click away from these buttons.	按 Esc �
 Playing online connects this device to %s. As with any server on the internet, the servers it connects to can see your IP address. You can choose another server, or none, in the menu's Multiplayer section.	在线游玩会连接到 %s，服务器可看到设备的 IP 地址。可在「多人联机」中更换服务器或关闭连接。
 It opens in your browser or the Discord app. On phones with little memory, Android may close the game, so save in the game first.	链接会在浏览器或 Discord 中打开。内存不足时 Android 可能关闭游戏，请先保存进度。
 Added: %s, off. It changes the game's code and the code library was not made with it: make the library again with this mod (System › Game code › Build the game code) before turning it on, or the game won't start.	已添加但未启用：%s。它会修改游戏代码，请先在「系统 → 游戏代码 → 构建游戏代码」重新构建包含该模组的游戏库，否则开启后无法启动。
-It writes into the game's code, which this port runs translated ahead of time: as a cheat it does nothing. Select it and choose Make a code mod, then turn that mod on in Mods and make your code library again with it: the change is then in the game's code.	这条金手指会修改游戏指令。先用 v45 或更新版本创建一次游戏库，之后打开金手指并保存设置即可按原码的条件生效。
-Made the code mod "%s". Turn it on in Mods and make your code library again with it on: the game won't start with it on until then. Changes of the cheat outside the code still need the cheat on.	已制作代码模组「%s」。请在模组页启用并重新构建游戏库。金手指中不修改代码的部分仍需单独启用。
-It changes the code only while something holds (a button, a value of the game): that can't be built into the code library.	只有按键或游戏数值满足条件时才修改代码的金手指，无法编入游戏库。
+It writes into the game's code, which this port runs translated ahead of time: as a cheat it does nothing. Select it and choose Make a code mod, then turn that mod on in Mods and make your code library again with it: the change is then in the game's code.	这条金手指会修改游戏指令。使用 v45 或更新版本生成的日版 1.2 游戏库时，打开开关并保存即可按原码的条件生效。关闭后若已写入的指令仍生效，请重启游戏。
 Made by khorne-hub. Free and open source, under the GPL-3.0 with additional terms.	由 khorne-hub 制作。项目免费开源，采用 GPL-3.0 及附加条款。
 Based on MH4UltimateDC by CompaLarios18, with parts from Azahar and Citra.	基于 CompaLarios18 的 MH4UltimateDC，并使用了 Azahar 和 Citra 的部分代码。
 Single-screen mode: after Heavenfall's, by popzol and BlitzWOLF (GPL-3.0).	单屏模式参考 popzol 和 BlitzWOLF 的 Heavenfall（GPL-3.0）。

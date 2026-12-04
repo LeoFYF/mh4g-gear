@@ -222,61 +222,6 @@ bool content_cheat_remove(size_t index) {
     return engine->Save();
 }
 
-bool content_cheat_to_code_mod(size_t index, std::string* name, std::string* error) {
-    const auto engine = mh4n::cheats::Current();
-    if (!engine || g_user.empty()) {
-        if (error) *error = "not_started";
-        return false;
-    }
-    std::vector<uint8_t> ips;
-    std::string why;
-    if (!engine->CodePatch(index, &ips, &why)) {
-        if (error) *error = why;
-        return false;
-    }
-    const auto list = engine->List();
-    std::string cheat = index < list.size() ? list[index].name : "";
-    std::string safe;  // (a folder's name: letters, digits and a few signs; as ImportActivity.safeName)
-    for (char c : cheat) {
-        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                        strchr(" ._()[]+-", c) != nullptr;
-        safe += ok ? c : '_';
-    }
-    while (!safe.empty() && (safe.back() == ' ' || safe.back() == '.')) safe.pop_back();
-    if (safe.size() > 48) safe.resize(48);
-    *name = "Cheat - " + (safe.empty() ? std::to_string(index + 1) : safe);
-    const std::string dir = ModsDir() + *name + "/exefs";
-    std::error_code ec;
-    fs::create_directories(dir, ec);
-    {
-        std::ofstream out(dir + "/code.ips", std::ios::binary | std::ios::trunc);
-        out.write(reinterpret_cast<const char*>(ips.data()), static_cast<std::streamsize>(ips.size()));
-        out.close();
-        if (ec || !out) {
-            if (error) *error = "unwritable";
-            Log("cheat %s: its code mod could not be written in %s", cheat.c_str(), dir.c_str());
-            return false;
-        }
-    }
-    // (off, as a code mod the app adds: the game wouldn't start until the library is made with it; one there already
-    // keeps its place and state)
-    auto mods = content_mods();
-    bool known = false;
-    for (const std::string& l : Lines(ModsDir() + mh4n::mods::kOrderFile)) known |= l == *name || l == "# off: " + *name;
-    if (!known) {
-        for (auto& m : mods)
-            if (m.name == *name) m.on = false;
-        std::string save_error;
-        if (!mh4n::mods::SaveOrder(ModsDir(), mods, &save_error)) {
-            if (error) *error = "unwritable";
-            return false;
-        }
-    }
-    Log("cheat %s made the code mod %s (%zu bytes of IPS), off until the code library is made with it", cheat.c_str(),
-        name->c_str(), ips.size());
-    return true;
-}
-
 void content_cheats_import() {
     if (g_user.empty()) return;
     unlink((CheatsDir() + "/import_result.txt").c_str());

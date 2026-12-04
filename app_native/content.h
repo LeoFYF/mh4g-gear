@@ -41,7 +41,7 @@ inline bool content_has_menu_layout() {
 struct ContentCheat {
     std::string name, comments, code;
     bool on = false;
-    bool touches_code = false;  // it writes into the game's code: no effect in this port
+    bool touches_code = false;
     size_t invalid_lines = 0;
 };
 // The cheats as the engine has them now (empty before the game has started). `ready`: the engine exists.
@@ -54,12 +54,6 @@ bool content_cheats_apply(const std::vector<char>& on, std::string* error);
 bool content_cheat_remove(size_t index);
 // Import cheats: the phone's file picker (ImportActivity); its outcome comes once, through content_cheats_import_result.
 void content_cheats_import();
-// A cheat that writes into the game's code (touches_code), which this port runs recompiled: its writes made a code mod,
-// load/mods/<name>/exefs/code.ips ("Cheat - <its name>"), off in the load order until the code library is made with it
-// on (then the cheat's change is in the game's code). The same cheat again replaces its mod, keeping its place and
-// state. False and *error: CheatEngine::CodePatch's reasons (conditional, loaded_offset, register, none,
-// no_code_range, ips_eof), not_started, unwritable.
-bool content_cheat_to_code_mod(size_t index, std::string* name, std::string* error);
 struct ContentImport {
     bool done = false, ok = false;
     std::string name;    // the file or the mod imported

@@ -1,4 +1,5 @@
 <!-- AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#更新 v37 使用与构建说明 -->
+<!-- AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#FIX#更新 v46 游戏库兼容与 APK 构建说明 -->
 # MH4G Gear
 
 这是日版《怪物猎人 4G》1.2 汉化更新的非官方 Android 适配，适用于 ARM64 手机。[下载最新版 APK](https://github.com/LeoFYF/mh4g-gear/releases/latest)
@@ -27,26 +28,26 @@
 
 ## 日版 1.2 指令模组
 
-把原地替换指令的 `code.ips` 放进模组的 `exefs` 目录，也可以在金手指菜单用「制作代码模组」生成。启用并保存模组后，首次选择这个组合需要点「创建游戏库」，选「设置中启用的模组」。已有编译缓存时，只重编内容变化的代码块，再链接游戏库。之后切回同一组合，保存设置并重启即可自动加载已构建缓存。更换本体、补丁、模组内容或加载顺序会使用对应的新组合。此模式支持原指令范围内的原地替换，代码扩展、程序替换和改跳转目标的补丁不在支持范围内。
+把原地替换指令的 `code.ips` 放进模组的 `exefs` 目录。启用并保存模组后，首次选择这个组合需要点「创建游戏库」，选「设置中启用的模组」。已有编译缓存时，只重编内容变化的代码块，再链接游戏库。之后切回同一组合，保存设置并重启即可自动加载已构建缓存。更换本体、补丁、模组内容或加载顺序会使用对应的新组合。此模式支持原指令范围内的原地替换，代码扩展、程序替换和改跳转目标的补丁不在支持范围内。
 
 ## 直接使用会修改指令的金手指
 
-用 v45 或更新版本在手机上创建一次适用于日版 1.2 的游戏库。之后在金手指页粘贴原始 Gateway 码，打开开关并保存。应用保留原码的条件判断，执行到受影响的函数时会转到 ARM 解释器，可以执行金手指写入的新例程。仍可加载旧游戏库。需要这个功能时，请为所用的组合生成新版游戏库。若金手指只写入补丁且没有恢复指令，关闭后重启游戏即可恢复原版内存。
+使用 v45 或更新版本生成的日版 1.2 游戏库，在金手指页粘贴原始 Gateway 码，打开开关并保存。应用保留原码的条件判断，执行到受影响的函数时会转到 ARM 解释器，可以执行金手指写入的新例程。v44 或更早版本生成的游戏库仍可加载，如需使用这类金手指，请用 v45 或更新版本为所用的组合生成一次游戏库。若金手指只写入补丁且没有恢复指令，关闭后重启游戏即可恢复原版内存。
 
-## 从源码复现 v45 APK
+## 从源码复现 v46 APK
 
 向 `mh4g` 分支提交 Android 更新时，提高 `scripts/upgrade_gear_imports.py` 中的 `APK_VERSION_CODE`。GitHub Actions 会签名并校验 APK，然后将安装包和 SHA-256 校验文件发布为最新版本。
 
-在源码根目录运行下方命令。使用 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 和 [上游 MH4U Android 1.0.2 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2) 作为输入。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
+在源码根目录运行下方命令。以 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 为打包输入，从 [上游 MH4U Android 1.0.2.5 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2.5) 提取包含顶点缓存的宿主。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
 
 ```sh
-python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v45-unsigned.apk \
-  --apktool apktool.jar --upstream-apk MH4U-1.0.2.apk --font NotoSansSC.ttf \
+python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v46-unsigned.apk \
+  --apktool apktool.jar --upstream-apk MH4U-1.0.2.5.apk --font NotoSansSC.ttf \
   --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
   --d8 "$ANDROID_HOME/build-tools/36.1.0/lib/d8.jar" --llvm-bin /path/to/ndk/llvm/bin
 ```
 
-构建脚本会核对 v36 输入包的 SHA-256。要安装自己构建的包，先用 `zipalign -P 16 -f 4` 对齐，再用 `apksigner` 签名。
+构建脚本会核对 v36 输入包和上游宿主的 SHA-256，并检查游戏库识别 ID。要安装自己构建的包，先用 `zipalign -P 16 -f 4` 对齐，再用 `apksigner` 签名。
 
 ## 致谢与许可证
 

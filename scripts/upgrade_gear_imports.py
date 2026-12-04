@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#WRITE#将新导入流程集成进 v36 安卓运行时
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#OPT#打包上游顶点缓存宿主并沿用存量游戏库
 """Build an unsigned MH4G Gear upgrade from the verified v36 Android package.
 
-Keep the existing native AArch64 runtime and phone builder. Align the output
-with zipalign and sign it with the same key as v36 for an in-place upgrade.
+Use the pinned 1.0.2.5 AArch64 renderer host and keep the existing phone builder.
+Align the output with zipalign and sign it with the upgrade signing key.
 """
 import argparse
 import hashlib
@@ -14,11 +15,12 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
+from string import Template
 
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 45
+APK_VERSION_CODE = 46
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -306,25 +308,30 @@ def patch_smali(decoded):
     localize(directory)
 
 
-def patch_native(data):
+def patch_native(data, locate):
     for suffix in (b"/", b"/00000000/{:08x}/"):
         original = b"{}Nintendo 3DS/{}/{}/extdata" + suffix + b"\0"
         replacement = original.replace(b"extdata", b"extitle")
         data = once(data, original, replacement)
     data = once(data, b"/extdata/00000000/%08x\0", b"/extitle/00000000/%08x\0")
-    # The original texture note is a registered callback with a fixed footprint
-    # in v36. Replace its body while keeping the other menu rows and the native
-    # runtime intact.
+    # The original texture note is a registered callback with a fixed footprint.
     from keystone import Ks, KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN
 
-    address = 0x60DB88
+    address = locate(0x60DB88)
+    vtable = locate(0xC5C900)
+    state = locate(0xD580A0)
     source = (ROOT / "scripts/gear_texture_folder.S").read_text(encoding="utf-8")
     source = "\n".join(line.split("//", 1)[0] for line in source.splitlines())
+    source = Template(source).substitute(
+        vtable_page=hex(vtable & ~0xFFF), vtable_offset=hex(vtable & 0xFFF),
+        state_page=hex(state & ~0xFFF), state_offset=hex(state & 0xFFF),
+        action=hex(locate(0x5ACD3C)), stack_failure=hex(locate(0xC46970)),
+        allocate=hex(locate(0xC3FD10)), activity=hex(locate(0xC46940)),
+    )
     capsule, _ = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(source, address, as_bytes=True)
-    if len(capsule) > 0x60DDF8 - address or data[address:address + 4] != bytes.fromhex("ff4302d1"):
+    if len(capsule) > locate(0x60DDF8) - address or data[address:address + 4] != bytes.fromhex("ff4302d1"):
         raise ValueError("unexpected texture settings callback")
-    # The original RW segment ends at the first byte used by the new
-    # callback's vtable. The next mapping starts at 0xd5c000.
+    # The original RW segment ends at the first byte used by Gear's vtables.
     payload = bytearray(data)
     phoff, = struct.unpack_from("<Q", payload, 32)
     size, count = struct.unpack_from("<HH", payload, 54)
@@ -332,10 +339,10 @@ def patch_native(data):
     for index in range(count):
         off = phoff + index * size
         kind, flags, _, va, _, _, mem, _ = struct.unpack_from("<II6Q", payload, off)
-        if (kind, flags, va + mem) == (1, 6, 0xD580A0):
+        if (kind, flags, va + mem) == (1, 6, state):
             candidates.append((off, mem))
     if len(candidates) != 1:
-        raise ValueError("unexpected v36 writable ELF segment")
+        raise ValueError("unexpected Gear writable ELF segment")
     off, mem = candidates[0]
     struct.pack_into("<Q", payload, off + 40, mem + 0x140)
     payload[address:address + len(capsule)] = capsule
@@ -375,7 +382,7 @@ def main():
     parser.add_argument("--apktool", required=True, type=Path)
     parser.add_argument("--android-jar", required=True, type=Path)
     parser.add_argument("--d8", required=True, type=Path)
-    parser.add_argument("--upstream-apk", required=True, type=Path, help="official MH4U 1.0.2 APK")
+    parser.add_argument("--upstream-apk", required=True, type=Path, help="official MH4U 1.0.2.5 APK")
     parser.add_argument("--font", required=True, type=Path, help="pinned Noto Sans SC variable font")
     parser.add_argument("--llvm-bin", required=True, type=Path, help="Android LLVM executable directory")
     parser.add_argument("--public-source", type=Path, default=ROOT)
@@ -407,14 +414,15 @@ def main():
         lib = "lib/arm64-v8a/libmain.so"
         sys.path.insert(0, str(args.public_source.resolve() / "scripts"))
         from gear_official_host import patch_official_host
+        from gear_vertex_cache_host import address
         from patch_local_gear_apk import BUILDER_ASSET, builder_library_id, patch_builder_zip
 
         with zipfile.ZipFile(args.upstream_apk) as source:
-            localized_host = patch_official_host(source.read(lib), args.llvm_bin, args.font)
+            localized_host = patch_official_host(source.read(lib), args.llvm_bin, args.font, vertex_cache=True)
         builder = patch_builder_zip(original.read(BUILDER_ASSET), upgrade=True)
         if builder_library_id(builder).strip() != original.read("assets/code_library_id.txt").strip():
             raise ValueError("the upgraded builder changed the code library ABI")
-        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_native(localized_host),
+        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_native(localized_host, address),
                         BUILDER_ASSET: builder}
         with zipfile.ZipFile(args.output, "x") as output:
             for entry in original.infolist():

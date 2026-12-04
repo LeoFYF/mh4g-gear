@@ -361,9 +361,9 @@ static bool RingInHostMemory(BufferUsage usage) {
     return host && !HasUsage(usage, BufferUsage::Transfer);
 }
 
-Result<std::unique_ptr<Ring>> Backend::CreateRing(u64 size, BufferUsage usage, std::string name) {
+Result<std::unique_ptr<Ring>> Backend::CreateRing(u64 size, BufferUsage usage, std::string name, u64 tail_bytes) {
     BufferDesc desc;
-    desc.size = size;
+    desc.size = size + tail_bytes;
     desc.heap = Heap::Upload;
     desc.usage = usage;
     desc.name = std::move(name);

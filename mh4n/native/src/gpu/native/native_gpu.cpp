@@ -40,6 +40,7 @@
 #include <string_view>
 #include <thread>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -160,6 +161,8 @@ constexpr u64 kHdRoomIdlePictures = 300;
 constexpr u32 kMaxDrawsPerRecording = 256;
 constexpr u32 kMaxDrawsPerRecordingHard = 512;
 constexpr u32 kVsUniformAllocation = 2048;  // PicaUniformData (1,616) padded to 1,792, then VertexUniformData (32)
+constexpr u64 kVertexCacheMb = 24;           // the vertex cache's room (VcLookup; MH4N_VERTEX_CACHE_MB)
+constexpr u64 kVertexCacheMin = 512;         // ... the smallest buffer it keeps (bytes)
 
 enum class ColorFormat : u32 { RGBA8 = 0, RGB8 = 1, RGB5A1 = 2, RGB565 = 3, RGBA4 = 4 };
 enum class DepthFormat : u32 { D16 = 0, D24 = 2, D24S8 = 3 };
@@ -1024,8 +1027,10 @@ public:
         if (texture_cache_) {
             if (!ranged) {
                 texture_cache_->OnGpuWrite(0, 0xFFFFFFFFu);  // a fill, transfer or copy may have written any texture's memory
+                VcDrop(0, 0xFFFFFFFFull);
             } else {
                 for (const auto& [begin, end] : ranges.writes) texture_cache_->OnGpuWrite(begin, end - begin);
+                for (const auto& [begin, end] : ranges.writes) VcDrop(begin, u64{end} - begin);
             }
         }
     }
@@ -1097,6 +1102,7 @@ public:
                          addr, value);
             }
             texture_cache_->OnGpuWrite(0, 0xFFFFFFFFu);
+            VcDrop(0, 0xFFFFFFFFull);
         }
     }
 
@@ -1120,6 +1126,8 @@ public:
             return;
         }
         FlushHeldCpuDraw();
+        ++frame_.cpu_flushes;
+        frame_.cpu_flush_bytes += size;
         const CauseScope cause(*this, WritebackCause::Cpu);
         const StaleWhy why(*this, "the CPU's flush");
         if (const std::optional<u32> paddr = host_.VirtualToPhysical(vaddr)) {
@@ -1128,6 +1136,7 @@ public:
             MaterializeOverlapping(*paddr, end, /*keep_cpu_writes=*/true);
             WriteBackOverlapping(*paddr, size, /*stale=*/true);
             texture_cache_->OnFlush(*paddr, size);
+            VcDrop(*paddr, size);
             if (HasScreens()) {
                 ForgetScaledScreens(GxWrites{{{*paddr, end}}, false});
             }
@@ -1140,6 +1149,7 @@ public:
             WriteBackAll();
             MarkAllStale();
             texture_cache_->OnFlush(0, 0xFFFFFFFFu);
+            VcDrop(0, 0xFFFFFFFFull);
             if (HasScreens()) {
                 ForgetScaledScreens(GxWrites{{}, true});
             }
@@ -1587,6 +1597,17 @@ public:
         add("pull_draws", frame_.pull_draws);
         add("pull_vertices", frame_.pull_vertices);
         add("touch_skipped", frame_.touch_skipped);
+        add("cpu_flushes", frame_.cpu_flushes);
+        add("cpu_flush_kb", frame_.cpu_flush_bytes >> 10);
+        add("vcache_hits", frame_.vcache_hits);
+        add("vcache_hit_kb", frame_.vcache_hit_bytes >> 10);
+        add("vcache_misses", frame_.vcache_misses);
+        add("vcache_copy_kb", frame_.vcache_copy_bytes >> 10);
+        add("vcache_drops", frame_.vcache_drops);
+        add("vcache_resets", frame_.vcache_resets);
+        add("vcache_entries", vcache_.size());
+        add("plcache_hits", frame_.plcache_hits);
+        add("plcache_misses", frame_.plcache_misses);
         add("target_pictures", frame_.target_pictures);
         add("target_write_handovers", frame_.target_write_handovers);
         add("target_vblank_handovers", frame_.target_vblank_handovers);
@@ -1741,6 +1762,11 @@ private:
         u64 tile_draws = 0;          // ... drawn in one pass instead of copied (DrawTiles, gpu4)
         u64 fixup_draws = 0;  // draws with the lighting fix-up's geometry stage
         u64 pull_draws = 0, pull_vertices = 0;  // ... with it in the vertex stage, and their vertices
+        u64 cpu_flushes = 0, cpu_flush_bytes = 0;  // the CPU's flushes (FlushRegion) and their bytes
+        // the vertex cache (VcLookup): buffers bound where an earlier copy is, and their bytes; buffers copied into it, and
+        // their bytes; copies let go because their memory was written; the times it was emptied
+        u64 vcache_hits = 0, vcache_hit_bytes = 0, vcache_misses = 0, vcache_copy_bytes = 0, vcache_drops = 0, vcache_resets = 0;
+        u64 plcache_hits = 0, plcache_misses = 0;  // ... the pull draws' lists and tables (PlLookup)
         u64 touch_skipped = 0;                  // draws of the hidden touch screen left out (NoteScreenTransfer)
         // screen targets (gpu3): pictures that were the target's own image; hand-overs at a write, at a VBlank and at a
         // ping-pong; the pixels they copied and owed; owed pixels taken back (the expected clear did not come) and owed
@@ -1914,9 +1940,21 @@ private:
         composer_ = std::move(*composer);
         rhi::Result<std::unique_ptr<fragment::FragmentUniformRing>> uniforms = fragment::FragmentUniformRing::Create(*backend_, kFragmentUniformRingBytes);
         rhi::Result<std::unique_ptr<fragment::TableRings>> tables = fragment::TableRings::Create(*backend_);
+        {
+            // (MH4N_VERTEX_CACHE_MB=<n>, 0 off: the vertex cache's room after the ring, VcLookup; within the largest
+            // storage buffer the device binds, as the pull draws read both through one binding)
+            const char* v = std::getenv("MH4N_VERTEX_CACHE_MB");
+            const u64 mb = v != nullptr ? std::strtoull(v, nullptr, 10) : kVertexCacheMb;
+            const u64 range = backend_->Caps().max_storage_buffer_range;
+            vcache_bytes_ = std::min<u64>(mb, 256) << 20;
+            if (range != 0 && kVertexRingBytes + vcache_bytes_ > range) {
+                vcache_bytes_ = range > kVertexRingBytes ? (range - kVertexRingBytes) & ~u64{0xFFFFF} : 0;
+            }
+            vcache_base_ = kVertexRingBytes;
+        }
         rhi::Result<std::unique_ptr<rhi::Ring>> vertex_ring =
             backend_->CreateRing(kVertexRingBytes, rhi::BufferUsage::Vertex | rhi::BufferUsage::Index | rhi::BufferUsage::Storage,
-                                 "native vertices");
+                                 "native vertices", vcache_bytes_);
         rhi::Result<std::unique_ptr<rhi::Ring>> vs_ring =
             backend_->CreateRing(kVsUniformRingBytes, rhi::BufferUsage::Uniform | rhi::BufferUsage::Storage,
                                  "native vertex-stage uniforms");
@@ -1931,6 +1969,9 @@ private:
         tables_ = std::move(*tables);
         vertex_ring_ = std::move(*vertex_ring);
         vs_ring_ = std::move(*vs_ring);
+        if (vcache_bytes_ != 0) {
+            MH4N_LOG(Info, kLog, "the vertex cache: {} MB after the {} MB vertex ring", vcache_bytes_ >> 20, kVertexRingBytes >> 20);
+        }
         staging_ring_ = std::move(*staging);
         fragment_state_ = std::make_unique<fragment::FragmentState>(profile_, *registry_);
         // MH4N_SHADERS_BEFORE=1 (a measurement aid): the fragment stages as before gpu5 for the whole run (what
@@ -2478,6 +2519,7 @@ private:
         }
         frame_.writeback_us += NowUs() - start;
         texture_cache_->OnGpuWrite(t.paddr + offset, bytes);  // a texture drawn into is out of date in the cache
+        VcDrop(t.paddr + offset, bytes);
         const u64 took_us = static_cast<u64>(
             std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - slow_start).count());
         if (took_us >= 2000 && slow_writebacks_told_ < 40) {  // (which write-backs stall: the first 40)
@@ -3899,6 +3941,7 @@ private:
         }
         if (texture_cache_) {
             texture_cache_->OnGpuWrite(out, out_end - out);
+            VcDrop(out, u64{out_end} - out);
         }
         ++frame_.async_transfers;
         return true;
@@ -4073,6 +4116,7 @@ private:
         }
         if (texture_cache_) {
             texture_cache_->OnGpuWrite(s.address, s.bytes);
+            VcDrop(s.address, s.bytes);
         }
         frame_.materialize_us += NowUs() - start;
     }
@@ -6581,7 +6625,29 @@ private:
             const bool upload_indices = loaded.index_type != vertex::IndexType::None && !pull_draw;
             const auto part = [](u64 size) { return (std::max<u64>(size, 16) + 15) & ~u64{15}; };
             u64 upload = upload_indices ? part(loaded.index_data.size()) : 0;
-            for (const vertex::VertexBuffer& b : loaded.buffers) {
+            std::array<u64, 16> reused_at;  // (a buffer's copy in the vertex cache, VcLookup; ~0 none)
+            reused_at.fill(~u64{0});
+            bool vcache = vcache_bytes_ != 0 && !AbOffFor("vcache");
+            if (vcache) {
+                // (room for every buffer of the draw the cache may take, before any is looked up: a reset submits the
+                // recording, and the lookups' offsets are then all of the new one)
+                u64 want = 0;
+                for (const vertex::VertexBuffer& b : loaded.buffers) {
+                    if (b.source != nullptr && b.Bytes() >= kVertexCacheMin) want += part(b.Bytes());
+                }
+                if (pull_draw && PlCacheable(loaded)) want += part(4 * (u64{pull_list_words_} + pull_table_words_));
+                if (want > vcache_bytes_) {
+                    vcache = false;  // (more than all of its room: this draw copies into the ring, as before)
+                } else if (vcache_next_ + want > vcache_bytes_) {
+                    VcReset();
+                }
+            }
+            for (size_t i = 0; i < loaded.buffers.size(); ++i) {
+                const vertex::VertexBuffer& b = loaded.buffers[i];
+                if (vcache && i < 16 && b.source != nullptr && b.Bytes() >= kVertexCacheMin) {
+                    reused_at[i] = VcLookup(b, part(b.Bytes()));
+                    continue;
+                }
                 upload += part(b.Bytes());
             }
             const u64 pull_at = upload;  // (a pull draw's block, after its buffers)
@@ -6593,7 +6659,12 @@ private:
                 return drop("the vertex buffers do not fit the ring");
             }
             u64 at = 0;
-            for (const vertex::VertexBuffer& b : loaded.buffers) {
+            for (size_t i = 0; i < loaded.buffers.size(); ++i) {
+                const vertex::VertexBuffer& b = loaded.buffers[i];
+                if (i < 16 && reused_at[i] != ~u64{0}) {
+                    vertex_buffers.push_back(rhi::VertexBufferBinding{vertex_ring_->GetBuffer().get(), reused_at[i]});
+                    continue;
+                }
                 b.CopyTo(upload_alloc->data.data() + at);  // from guest memory
                 vertex_buffers.push_back(rhi::VertexBufferBinding{vertex_ring_->GetBuffer().get(), upload_alloc->offset + at});
                 at += part(b.Bytes());
@@ -6614,8 +6685,15 @@ private:
                 for (u32 b = 0; b < shader::kPullHeaderWords; ++b) {
                     words[b] = b < vertex_buffers.size() ? static_cast<u32>(vertex_buffers[b].offset) : 0u;
                 }
-                WritePullList(loaded, reinterpret_cast<u8*>(words + shader::kPullHeaderWords));
-                pull_corners_ = 3 * WritePullTriangles(loaded, words + shader::kPullHeaderWords + pull_list_words_);
+                // (the list and its triangle table in the vertex cache's room when the cache takes it, PlLookup: the
+                // words the draw's block has for them are then not used)
+                pull_cached_list_word_ = pull_cached_table_word_ = 0;
+                if (vcache && PlCacheable(loaded)) {
+                    pull_corners_ = 3 * PlLookup(loaded, part(4 * (u64{pull_list_words_} + pull_table_words_)));
+                } else {
+                    WritePullList(loaded, reinterpret_cast<u8*>(words + shader::kPullHeaderWords));
+                    pull_corners_ = 3 * WritePullTriangles(loaded, words + shader::kPullHeaderWords + pull_list_words_);
+                }
                 if (pull_prefill_indices_ && pull_corners_ != 0) {
                     // Mali's driver finds an indexed draw's range by reading its indices when the draw is recorded: zeros
                     // and, first, the largest the flip pass can write give it the right one (the vertices are numbered
@@ -6655,6 +6733,10 @@ private:
                 pull_job_.list_form = pull_list_form_;
                 pull_job_.base_vertex = pull_base_vertex_;
                 pull_job_.table_word = table_word;
+                if (pull_cached_list_word_ != 0) {
+                    pull_job_.list_word = pull_cached_list_word_;  // (PlLookup: the list and the table in the cache's room)
+                    pull_job_.table_word = pull_cached_table_word_;
+                }
                 desc.first_instance = header_word;
                 vertex_buffers.clear();
                 index_buffer = vertex_ring_->GetBuffer().get();
@@ -7857,6 +7939,154 @@ private:
 
     // A pull draw's bytes in the vertex ring: the header, its index list (words), its triangle table (room for every
     // triangle), the quaternions (4 words a vertex), the indices (room for every triangle's corners).
+    // ---- the vertex cache (perf3) ----
+    // A draw's vertex buffer read from guest memory (VertexBuffer::source), 512 bytes or more, is copied once into the
+    // room after the vertex ring (vcache_base_, vcache_bytes_; the same VkBuffer, so a pull draw reaches it through its
+    // one binding) and bound there by every later draw of the same vertices (the same source, count and strides) until
+    // that memory is written: the CPU's flush of it (FlushRegion: the game flushes what it writes, as the console's
+    // GPU needs) or a write of the GPU's there (a fill, transfer, DMA or write-back: wherever the texture cache is told
+    // of one), VcDrop. A sample of the vertices (VcSpot: 64 bytes at four places) is compared at each use as well, as
+    // the texture cache's spot check does. MHXX's Bherna copies 3.3 MB of vertices a frame into the ring, nearly all of
+    // them the same every frame (the CPU flushes about 430 KB a frame). The room is used in order; when it is full the
+    // recording is submitted, the GPU waited for and the cache emptied (VcReset). MH4N_VERTEX_CACHE_MB=0: off.
+    struct VcKey {
+        const u8* source = nullptr;
+        u32 vertices = 0, stride = 0, source_stride = 0;
+        bool operator==(const VcKey&) const = default;
+    };
+    struct VcKeyHash {
+        size_t operator()(const VcKey& k) const {
+            u64 h = reinterpret_cast<std::uintptr_t>(k.source) * 0x9E3779B97F4A7C15ull;
+            h ^= (u64{k.vertices} << 32 | k.stride << 16 | k.source_stride) * 0xC2B2AE3D27D4EB4Full;
+            return static_cast<size_t>(h ^ (h >> 31));
+        }
+    };
+    struct VcEntry {
+        u32 paddr = 0, bytes = 0;  // the guest memory it copies (physical)
+        u64 offset = 0;            // its copy, in the vertex ring's buffer
+        u64 spot = 0;              // VcSpot of the guest memory when it was copied
+        bool valid = false;
+    };
+    static u64 VcSpot(const u8* p, u64 n) {
+        u64 h = n * 0x100000001B3ull;
+        if (n < 64) {  // (a short one whole: the samples below would read past its end)
+            for (u64 i = 0; i < n; ++i) h = (h ^ p[i]) * 0x100000001B3ull;
+            return h ^ (h >> 29);
+        }
+        const u64 at[4] = {0, (n / 3) & ~u64{7}, (2 * n / 3) & ~u64{7}, n - 16};
+        for (u64 a : at) {
+            u64 x, y;
+            std::memcpy(&x, p + a, 8);
+            std::memcpy(&y, p + a + 8, 8);
+            h = (h ^ x) * 0x100000001B3ull;
+            h = (h ^ y) * 0x100000001B3ull;
+            h ^= h >> 29;
+        }
+        return h;
+    }
+    // The buffer's copy in the cache (its offset in the vertex ring's buffer): the one made before, or one made now in
+    // `room` bytes (the caller made sure they are free).
+    u64 VcLookup(const vertex::VertexBuffer& b, u64 room) {
+        const u64 guest = u64{b.source_stride} * b.vertex_count;
+        const u64 spot = VcSpot(b.source, guest);
+        VcEntry& e = vcache_[VcKey{b.source, b.vertex_count, b.stride, b.source_stride}];
+        if (e.valid && e.spot == spot) {
+            ++frame_.vcache_hits;
+            frame_.vcache_hit_bytes += b.Bytes();
+            return vcache_base_ + e.offset;
+        }
+        frame_.vcache_misses += 1;
+        frame_.vcache_copy_bytes += b.Bytes();
+        const u64 at = vcache_next_;
+        vcache_next_ += room;
+        const std::shared_ptr<rhi::Buffer>& buffer = vertex_ring_->GetBuffer();
+        b.CopyTo(buffer->Mapped().data() + vcache_base_ + at);  // from guest memory
+        buffer->Flush(vcache_base_ + at, b.Bytes());               // (a no-op on coherent memory)
+        e = VcEntry{b.source_paddr, static_cast<u32>(std::min<u64>(guest, 0xFFFFFFFFu)), at, spot, true};
+        return vcache_base_ + at;
+    }
+    // Guest memory [begin, begin + size) was written: the copies of it are no longer used (their room stays taken until
+    // the next VcReset: a submitted draw may still read it).
+    void VcDrop(u32 begin, u64 size) {
+        const u64 end = u64{begin} + size;
+        for (auto& [key, e] : vcache_) {
+            if (e.valid && u64{e.paddr} < end && begin < u64{e.paddr} + e.bytes) {
+                e.valid = false;
+                ++frame_.vcache_drops;
+            }
+        }
+        for (auto& [key, e] : plcache_) {
+            if (e.valid && u64{e.paddr} < end && begin < u64{e.paddr} + e.bytes) {
+                e.valid = false;
+                ++frame_.vcache_drops;
+            }
+        }
+    }
+    // A pull draw's list and its triangle table (WritePullList, WritePullTriangles) are the same as long as the list in
+    // guest memory is: kept in the vertex cache's room too, by the list's place, length, index size and topology, and
+    // let go the same way (VcDrop, VcSpot, VcReset). The flip pass reads them there (its job's list and table words).
+    struct PlKey {
+        const u8* source = nullptr;
+        u32 count = 0;
+        u8 u16 = 0, topology = 0;
+        bool operator==(const PlKey&) const = default;
+    };
+    struct PlKeyHash {
+        size_t operator()(const PlKey& k) const {
+            u64 h = reinterpret_cast<std::uintptr_t>(k.source) * 0x9E3779B97F4A7C15ull;
+            h ^= (u64{k.count} << 16 | u64{k.u16} << 8 | k.topology) * 0xC2B2AE3D27D4EB4Full;
+            return static_cast<size_t>(h ^ (h >> 31));
+        }
+    };
+    struct PlEntry {
+        u32 paddr = 0, bytes = 0;  // the list in guest memory (physical)
+        u64 offset = 0;            // its list's words, then its table's, in the vertex ring's buffer
+        u32 kept = 0;              // the triangles the table names (WritePullTriangles)
+        u64 spot = 0;
+        bool valid = false;
+    };
+    bool PlCacheable(const vertex::LoadedDraw& d) const {
+        // (a deferred list is read as the guest has it: index_source, whose values LoadInto copied into `list` unchanged)
+        return d.indices_deferred && d.index_source != nullptr && d.index_source_paddr != 0 &&
+               pull_list_words_ != 0 && d.count * (d.index_source_u16 ? 2u : 1u) >= 16;
+    }
+    // The draw's list and table: those kept before, or written now into `room` bytes of the cache's room (the caller made
+    // sure they are free). Sets pull_cached_list_word_ and pull_cached_table_word_; returns the triangles kept.
+    u32 PlLookup(const vertex::LoadedDraw& d, u64 room) {
+        const u32 bytes = d.count * (d.index_source_u16 ? 2u : 1u);
+        const u64 spot = VcSpot(d.index_source, bytes);
+        PlEntry& e = plcache_[PlKey{d.index_source, d.count, static_cast<u8>(d.index_source_u16 ? 1 : 0),
+                                    static_cast<u8>(d.topology)}];
+        if (!(e.valid && e.spot == spot)) {
+            const u64 at = vcache_next_;
+            vcache_next_ += room;
+            const std::shared_ptr<rhi::Buffer>& buffer = vertex_ring_->GetBuffer();
+            u8* out = buffer->Mapped().data() + vcache_base_ + at;
+            WritePullList(d, out);
+            const u32 kept = WritePullTriangles(d, reinterpret_cast<u32*>(out + 4 * u64{pull_list_words_}));
+            buffer->Flush(vcache_base_ + at, 4 * (u64{pull_list_words_} + pull_table_words_));
+            e = PlEntry{d.index_source_paddr, bytes, at, kept, spot, true};
+            ++frame_.plcache_misses;
+        } else {
+            ++frame_.plcache_hits;
+        }
+        pull_cached_list_word_ = static_cast<u32>((vcache_base_ + e.offset) / 4);
+        pull_cached_table_word_ = pull_cached_list_word_ + pull_list_words_;
+        return e.kept;
+    }
+
+    // The room is full: the recording submitted, the GPU waited for (its draws may read any of it), the cache emptied.
+    void VcReset() {
+        FlushRecording();
+        if (last_submit_ != 0) backend_->WaitIdle(last_submit_);
+        vcache_.clear();
+        plcache_.clear();
+        vcache_next_ = 0;
+        ++frame_.vcache_resets;
+        EnsureRecording();
+    }
+
+
     u64 PullBytes() const {
         return 4 * (shader::kPullHeaderWords + u64{pull_list_words_} + u64{pull_table_words_} +
                     4 * u64(pull_high_ - pull_low_ + 1) + 3 * u64{pull_triangles_});
@@ -8214,6 +8444,11 @@ private:
     u32 pull_triangles_ = 0, pull_corners_ = 0, pull_list_words_ = 0, pull_list_form_ = 0, pull_table_words_ = 0;
     s32 pull_base_vertex_ = 0;
     bool pull_prefill_indices_ = false;  // the pull draws' indices are filled on the CPU first (Mali; EnsureRenderer)
+    // the vertex cache (VcLookup): its room in the vertex ring's buffer, the next free byte there, its copies
+    u64 vcache_bytes_ = 0, vcache_base_ = 0, vcache_next_ = 0;
+    std::unordered_map<VcKey, VcEntry, VcKeyHash> vcache_;
+    std::unordered_map<PlKey, PlEntry, PlKeyHash> plcache_;  // the pull draws' lists and tables there (PlLookup)
+    u32 pull_cached_list_word_ = 0, pull_cached_table_word_ = 0;  // ... this draw's, or 0
     s64 pull_low_ = 0, pull_high_ = 0;  // ... the range of its vertices
     // A pull draw's compute passes (RecordFixupPasses; the words of the vertex ring's and the uniform ring's buffers).
     struct PullJob {

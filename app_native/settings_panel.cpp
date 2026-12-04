@@ -3171,35 +3171,6 @@ void mods_rows(std::vector<Row>& r) {
     }
 }
 
-// S41: a cheat that writes into the game's code - which the port runs recompiled, so the cheat does nothing - made a code
-// mod (content_cheat_to_code_mod): built into the code library with the mod on, its change is in the game's code. Its row
-// is a menu: on / off, and Make a code mod; the outcome in the page's note.
-void cheat_code_mod_menu(Row& row, size_t i, bool on) {
-    Row copy = row;
-    row.menu = true;
-    row.activate = [copy, i, on]() {
-        choices(copy, {tr(on ? "Turn off" : "Turn on"), tr("Make a code mod")}, -1, [i](int v) {
-            if (v == 0) {
-                if (i < s.draft.cheats.size()) s.draft.cheats[i] = !s.draft.cheats[i];
-                return;
-            }
-            std::string name, why;
-            if (content_cheat_to_code_mod(i, &name, &why)) {
-                reload_mods();  // (the Mods page lists it at once, off)
-                s.cheats_note_bad = false;
-                s.cheats_note = fmt("Made the code mod \"%s\". Turn it on in Mods and make your code library again with it on: the game won't start with it on until then. Changes of the cheat outside the code still need the cheat on.",
-                                    name.c_str());
-                return;
-            }
-            s.cheats_note_bad = true;
-            s.cheats_note = why == "conditional" ? tr("It changes the code only while something holds (a button, a value of the game): that can't be built into the code library.")
-                          : why == "loaded_offset" ? tr("It finds where to write while the game runs (a pointer): that can't be built into the code library.")
-                          : why == "register" ? tr("It writes values it reads while the game runs: that can't be built into the code library.")
-                                              : fmt("It could not be made a code mod (%s).", why.c_str());
-        });
-    };
-}
-
 void cheat_rows(std::vector<Row>& r) {
     Draft& c = s.draft;
 #ifdef __ANDROID__
@@ -3245,18 +3216,16 @@ void cheat_rows(std::vector<Row>& r) {
         row.help = notes.empty() ? say("A cheat: it acts from the game's next frame once saved.", "Un truco: actúa desde el próximo cuadro del juego al guardar.")
                                  : notes;
         if (cheat.touches_code)
-            row.help += " " + std::string(tr("It writes into the game's code, which this port runs translated ahead of time: as a cheat it does nothing. Select it and choose Make a code mod, then turn that mod on in Mods and make your code library again with it: the change is then in the game's code."));
+            row.help += " " + std::string(tr("This cheat changes game instructions and requires runtime instruction cheat support."));
         if (cheat.invalid_lines)
             row.help += " " + fmt(say("%d of its lines are not codes and do nothing.", "%d de sus líneas no son códigos y no hacen nada."),
                                   (int)cheat.invalid_lines);
-        if (cheat.touches_code) row.ink = touch_look().dim;
         row.adjust = [i](int d) {
             if (i < s.draft.cheats.size()) s.draft.cheats[i] = d > 0;
         };
         row.activate = [i]() {
             if (i < s.draft.cheats.size()) s.draft.cheats[i] = !s.draft.cheats[i];
         };
-        if (cheat.touches_code) cheat_code_mod_menu(row, i, on);
         r.push_back(std::move(row));
     }
     action(r, "cheats.remove", tr("Remove a cheat"),
