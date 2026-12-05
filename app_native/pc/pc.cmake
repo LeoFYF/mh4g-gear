@@ -36,7 +36,7 @@ list(APPEND MH4U_PC_SRC pc/pc_net.cpp pc/pc_net_lan.cpp pc/pc_discord.cpp)
 add_executable(MH4G WIN32 ${MH4U_SHARED_SRC} ${MH4U_PC_SRC})
 # the builder (pc_builder.cpp), the settings' files and folders (pc_files.cpp) and the .zip reader they share (unzip.c)
 # the error screen when the game crashes (pc_crash.cpp) and the update notice (pc_updates.cpp)
-target_sources(MH4G PRIVATE pc/pc_builder.cpp pc/pc_files.cpp pc/unzip.c pc/pc_crash.cpp pc/pc_updates.cpp)
+target_sources(MH4G PRIVATE ui_zh.cpp pc/pc_builder.cpp pc/pc_files.cpp pc/unzip.c pc/pc_crash.cpp pc/pc_updates.cpp)
 # the port's chat (chat/, as the Android app's: its WebSocket through WinHTTP on Windows, chat_ws_win.cpp)
 set(CHAT_SRC chat/chat.cpp chat/chat_crypto.cpp chat/chat_json.cpp chat/chat_text.cpp chat/chat_overlay.cpp
              chat/chat_ws_android.cpp chat/chat_ws_win.cpp chat/chat_ws_none.cpp chat/chat_secp256k1.c)

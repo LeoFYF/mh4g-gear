@@ -12,6 +12,7 @@
 #include "settings_panel.h"
 #include "settings_pc.h"
 #include "ui.h"
+#include "../ui_zh.h"
 
 void pc_net_start() {
     pc_discord_start();
@@ -26,7 +27,7 @@ std::vector<std::string> pc_chat_keys() {
 }
 
 std::string pc_chat_key_label(const std::string& key, bool spanish) {
-    if (key.empty()) return spanish ? "Ninguna" : "None";
+    if (key.empty()) return ui_pick(spanish, "Ninguna", "None");
     const SDL_Scancode sc = SDL_GetScancodeFromName(key.c_str());
     if (sc == SDL_SCANCODE_UNKNOWN) return key;
     // (what the key types on this keyboard's layout: the US "/" is "-" on a Spanish one)

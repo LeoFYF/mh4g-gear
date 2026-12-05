@@ -36,6 +36,7 @@
 #include "settings_panel.h"
 #include "unzip.h"
 #include "verify_files.h"
+#include "../ui_zh.h"
 
 #include <windows.h>  // (last: its macros)
 #include <commctrl.h>
@@ -615,10 +616,10 @@ std::string When(fs::file_time_type t) {
     return b;
 }
 std::string SaveLine(const SaveInfo& i, bool es) {
-    if (!i.valid) return es ? "sin partida" : "no save";
+    if (!i.valid) return ui_pick(es, "sin partida", "no save");
     const std::string who = es ? (i.hunters == 1 ? "1 cazador" : std::to_string(i.hunters) + " cazadores")
                                : (i.hunters == 1 ? "1 hunter" : std::to_string(i.hunters) + " hunters");
-    return who + (es ? " · guardada el " : " · saved ") + When(i.time);
+    return who + (ui_pick(es, " · guardada el ", " · saved ")) + When(i.time);
 }
 // A copy of the save of root in save_backups/<date>-<what>/<title>/{data, extdata, 00000001.metadata}
 fs::path Backup(const fs::path& root, const std::string& what) {
@@ -728,12 +729,12 @@ bool Under(const fs::path& p, const fs::path& dir) {
 }
 bool InUse(const fs::path& dir) { return Under(dir, User()) || Under(dir, SaveRoot()); }
 std::string GameName(const std::string& title, bool es) {
-    return title == "00126100" ? (es ? "el europeo (Monster Hunter 4 Ultimate)" : "the European one (Monster Hunter 4 Ultimate)")
-           : title == "00126300" ? (es ? "el de EE. UU. (Monster Hunter 4 Ultimate)" : "the USA one (Monster Hunter 4 Ultimate)")
-                                 : (es ? "el japonés (Monster Hunter 4G)" : "the Japanese one (Monster Hunter 4G)");
+    return title == "00126100" ? (ui_pick(es, "el europeo (Monster Hunter 4 Ultimate)", "the European one (Monster Hunter 4 Ultimate)"))
+           : title == "00126300" ? (ui_pick(es, "el de EE. UU. (Monster Hunter 4 Ultimate)", "the USA one (Monster Hunter 4 Ultimate)"))
+                                 : (ui_pick(es, "el japonés (Monster Hunter 4G)", "the Japanese one (Monster Hunter 4G)"));
 }
 std::string Problem(const Source& s, const std::map<std::string, fs::path>& files, const std::string& game, bool es) {
-    if (InUse(s.data)) return es ? "Esa es la partida que el juego usa ahora." : "That is the save the game uses now.";
+    if (InUse(s.data)) return ui_pick(es, "Esa es la partida que el juego usa ahora.", "That is the save the game uses now.");
     if (s.title == "00126300" || s.title == "00126100")
         return es ? "Esa partida es de Monster Hunter 4 Ultimate (" + GameName(s.title, es) + "): MH4G no puede leerla. No se cambió nada."
                   : "That save is from Monster Hunter 4 Ultimate (" + GameName(s.title, es) + "): MH4G can't read it. Nothing was changed.";
@@ -751,10 +752,9 @@ std::string Problem(const Source& s, const std::map<std::string, fs::path>& file
                     "damaged. Nothing was changed.";
     }
     if (system == files.end() && !IsFile(DataDir(SaveRoot(), game) / "system"))
-        return es ? "En esa carpeta está el archivo del cazador pero no el archivo system que va con él. Cópialo también (está junto a "
-                    "user1 en la carpeta de la partida) y vuelve a importar."
-                  : "That folder has the hunter's file but not the system file that goes with it. Copy that one too (it's next to "
-                    "user1 in the save's folder) and import again.";
+        return ui_pick(es, "En esa carpeta está el archivo del cazador pero no el archivo system que va con él. Cópialo también (está junto a "
+                    "user1 en la carpeta de la partida) y vuelve a importar.", "That folder has the hunter's file but not the system file that goes with it. Copy that one too (it's next to "
+                    "user1 in the save's folder) and import again.");
     for (int u = 1; u <= 3; u++) {
         const auto f = files.find("user" + std::to_string(u));
         if (f != files.end() && SizeOf(f->second) > 0 && SizeOf(f->second) < kUserSize) {
@@ -780,9 +780,9 @@ std::string Label(const Source& s, const std::map<std::string, fs::path>& files,
     }
     const int users = HunterFiles(files);
     const std::string region = s.title.empty() || s.title == game ? ""
-                               : " · " + std::string(s.title == "00126100"   ? (es ? "juego europeo" : "European game")
-                                                     : s.title == "00126300" ? (es ? "juego de EE. UU." : "USA game")
-                                                                             : (es ? "juego japonés" : "Japanese game"));
+                               : " · " + std::string(s.title == "00126100"   ? (ui_pick(es, "juego europeo", "European game"))
+                                                     : s.title == "00126300" ? (ui_pick(es, "juego de EE. UU.", "USA game"))
+                                                                             : (ui_pick(es, "juego japonés", "Japanese game")));
     return where + region + " · " + std::to_string(users) +
            (es ? (users == 1 ? " personaje" : " personajes") : (users == 1 ? " hunter" : " hunters")) + " · " + When(s.time);
 }
@@ -833,20 +833,17 @@ std::string NothingHere(const fs::path& dir, bool es) {
         }
     }
     if (sav)
-        return es ? "Ahí hay una imagen de partida (.sav, de la tarjeta SD de una consola o de un volcado del cartucho): el juego no "
-                    "puede leerla así. Respáldala con Checkpoint o JKSM en la consola e importa esa carpeta."
-                  : "There's a raw save image there (.sav, from a console's SD card or a cartridge dump): the game can't read it "
-                    "like that. Back the save up with Checkpoint or JKSM on the console and import that folder.";
+        return ui_pick(es, "Ahí hay una imagen de partida (.sav, de la tarjeta SD de una consola o de un volcado del cartucho): el juego no "
+                    "puede leerla así. Respáldala con Checkpoint o JKSM en la consola e importa esa carpeta.", "There's a raw save image there (.sav, from a console's SD card or a cartridge dump): the game can't read it "
+                    "like that. Back the save up with Checkpoint or JKSM on the console and import that folder.");
     if (ext)
-        return es ? "Ahí están los datos extra (tarjetas de gremio, misiones de evento, Felyne), pero no la partida. La partida está "
+        return ui_pick(es, "Ahí están los datos extra (tarjetas de gremio, misiones de evento, Felyne), pero no la partida. La partida está "
                     "en title/00040000/0011d700/data/00000001 (Azahar, Citra) o en la copia \"saves\" de Checkpoint. Las misiones "
-                    "de evento se traen con Importar DLC y misiones de evento."
-                  : "That holds the extra data (guild cards, event quests, Palico), not the save. The save is in "
+                    "de evento se traen con Importar DLC y misiones de evento.", "That holds the extra data (guild cards, event quests, Palico), not the save. The save is in "
                     "title/00040000/0011d700/data/00000001 (Azahar, Citra) or in Checkpoint's \"saves\" backup. Event quests "
-                    "come in with Import DLC and event quests.";
-    const std::string base = es ? "En esa carpeta no hay una partida de MH4G. Elige la que tiene system y user1, o la carpeta sdmc de tu emulador."
-                                : "There is no MH4G save in that folder. Choose the one with system and user1, or your emulator's sdmc folder.";
-    return zip ? base + (es ? " Si tu partida está en un .zip, descomprímelo primero." : " If your save is in a .zip, unzip it first.") : base;
+                    "come in with Import DLC and event quests.");
+    const std::string base = ui_pick(es, "En esa carpeta no hay una partida de MH4G. Elige la que tiene system y user1, o la carpeta sdmc de tu emulador.", "There is no MH4G save in that folder. Choose the one with system and user1, or your emulator's sdmc folder.");
+    return zip ? base + (ui_pick(es, " Si tu partida está en un .zip, descomprímelo primero.", " If your save is in a .zip, unzip it first.")) : base;
 }
 
 void ImportSave(const std::string& picked) {
@@ -861,7 +858,7 @@ void ImportSave(const std::string& picked) {
     if (best == nullptr && !found.empty()) best = &found[0];
     const fs::path staged = Home() / "save_import";
     std::string record = Stamp("%Y-%m-%d %H:%M:%S") + " chosen folder " + picked + ": ";
-    const std::string cant = es ? "NO SE PUEDE IMPORTAR" : "IT CAN'T BE IMPORTED", ok = es ? "Entendido" : "OK";
+    const std::string cant = ui_pick(es, "NO SE PUEDE IMPORTAR", "IT CAN'T BE IMPORTED"), ok = ui_pick(es, "Entendido", "OK");
     if (best == nullptr) {
         const std::string why = NothingHere(P(picked), es);
         WriteText(Home() / "save_import.txt", record + why + "\n");
@@ -875,13 +872,12 @@ void ImportSave(const std::string& picked) {
         Ask(cant, best->problem, {ok});
         return;
     }
-    const int sure = Ask(es ? "IMPORTAR PARTIDA" : "IMPORT SAVE",
-                         (es ? "Se encontró: " : "Found: ") + best->label + "\n\n" +
-                             (es ? "La partida actual queda guardada en save_backups antes de reemplazarla. El juego se reinicia: "
-                                   "guarda antes lo que no quieras perder."
-                                 : "The current save is kept in save_backups before it is replaced. The game restarts: save first "
-                                   "if you have progress to keep."),
-                         {es ? "Importar y reiniciar" : "Import and restart", es ? "Cancelar" : "Cancel"});
+    const int sure = Ask(ui_pick(es, "IMPORTAR PARTIDA", "IMPORT SAVE"),
+                         (ui_pick(es, "Se encontró: ", "Found: ")) + best->label + "\n\n" +
+                             (ui_pick(es, "La partida actual queda guardada en save_backups antes de reemplazarla. El juego se reinicia: "
+                                   "guarda antes lo que no quieras perder.", "The current save is kept in save_backups before it is replaced. The game restarts: save first "
+                                   "if you have progress to keep.")),
+                         {ui_pick(es, "Importar y reiniciar", "Import and restart"), ui_pick(es, "Cancelar", "Cancel")});
     if (sure != 0) return;
     DeleteTree(staged);
     const fs::path to = staged / game, data = to / "data";
@@ -896,7 +892,7 @@ void ImportSave(const std::string& picked) {
     } catch (const Fail& f) {
         DeleteTree(staged);
         WriteText(Home() / "save_import.txt", record + "\nnot copied: " + f.detail + "\n");
-        Ask(es ? "NO SE IMPORTÓ LA PARTIDA" : "THE SAVE WASN'T IMPORTED",
+        Ask(ui_pick(es, "NO SE IMPORTÓ LA PARTIDA", "THE SAVE WASN'T IMPORTED"),
             es ? "No se pudo copiar esa partida (" + f.detail + "). No se cambió nada." : "That save could not be copied (" + f.detail + "). Nothing was changed.",
             {ok});
         return;
@@ -924,7 +920,7 @@ std::pair<std::string, std::string> ApplySaveImport(bool es) {
             const fs::path src = staged / t, data = src / "data";
             if (!IsDir(data)) continue;
             if (!IsFile(data / "system")) {
-                if (!IsFile(DataDir(root, t) / "system")) throw Fail{"", es ? "falta su archivo system" : "its system file is missing"};
+                if (!IsFile(DataDir(root, t) / "system")) throw Fail{"", ui_pick(es, "falta su archivo system", "its system file is missing")};
                 CopyChecked(DataDir(root, t) / "system", data / "system");
             }
             titles++;
@@ -935,7 +931,7 @@ std::pair<std::string, std::string> ApplySaveImport(bool es) {
             else WriteText(MetaFile(from, t), std::string(reinterpret_cast<const char*>(kMetadata), sizeof kMetadata));
             if (IsDir(src / "extdata")) CopyTree(src / "extdata", ExtDir(from, t));
         }
-        if (titles == 0) throw Fail{"", es ? "no había nada preparado" : "nothing was staged"};
+        if (titles == 0) throw Fail{"", ui_pick(es, "no había nada preparado", "nothing was staged")};
         if (DescribeSave(root).valid) backup = Backup(root, "import");
         CopySave(from, root);
         Log("save import applied in " + U(root) + (backup.empty() ? " (there was no save before)" : ", the old save kept in " + U(backup)));
@@ -945,19 +941,18 @@ std::pair<std::string, std::string> ApplySaveImport(bool es) {
     }
     DeleteTree(staged);
     if (!error.empty())
-        return {es ? "NO SE IMPORTÓ LA PARTIDA" : "THE SAVE WASN'T IMPORTED",
-                (es ? "No se pudo traer la partida: " : "The save couldn't be brought in: ") + error + ".\n\n" +
-                    (es ? "Tu partida quedó como estaba. Puedes intentarlo otra vez en los ajustes (F1), Sistema, Tu partida, Importar partida."
-                        : "Your save is as it was. You can try again in the settings (F1), System, Your game, Import save.")};
+        return {ui_pick(es, "NO SE IMPORTÓ LA PARTIDA", "THE SAVE WASN'T IMPORTED"),
+                (ui_pick(es, "No se pudo traer la partida: ", "The save couldn't be brought in: ")) + error + ".\n\n" +
+                    (ui_pick(es, "Tu partida quedó como estaba. Puedes intentarlo otra vez en los ajustes (F1), Sistema, Tu partida, Importar partida.", "Your save is as it was. You can try again in the settings (F1), System, Your game, Import save."))};
     const std::string who = es ? (hunters == 1 ? "1 cazador" : std::to_string(hunters) + " cazadores")
                                : (hunters == 1 ? "1 hunter" : std::to_string(hunters) + " hunters");
     const std::string kept = backup.empty() ? ""
                              : es           ? "\n\nLa partida que tenías quedó guardada en " + U(backup) + "."
                                             : "\n\nThe save you had is kept in " + U(backup) + ".";
-    return {es ? "PARTIDA IMPORTADA" : "SAVE IMPORTED",
+    return {ui_pick(es, "PARTIDA IMPORTADA", "SAVE IMPORTED"),
             (es ? "Se trajo la partida (" + who + ")" : "The save was brought in (" + who + ")") +
-                (where.empty() ? "" : (es ? " desde " : " from ") + where) + ". " +
-                (es ? "Elige tu cazador en la selección de personaje del juego." : "Pick your hunter on the game's Character Select.") + kept};
+                (where.empty() ? "" : (ui_pick(es, " desde ", " from ")) + where) + ". " +
+                (ui_pick(es, "Elige tu cazador en la selección de personaje del juego.", "Pick your hunter on the game's Character Select.")) + kept};
 }
 
 // Export save: a new folder "MH4U save <date>" in the one chosen, the save in Azahar's layout
@@ -974,9 +969,9 @@ void ExportSave(const std::string& picked) {
             if (IsDir(ExtDir(SaveRoot(), t))) CopyTree(ExtDir(SaveRoot(), t), ExtDir(out, t));
             copied++;
         }
-        if (copied == 0) throw Fail{"", es ? "todavía no hay una partida" : "there is no save yet"};
+        if (copied == 0) throw Fail{"", ui_pick(es, "todavía no hay una partida", "there is no save yet")};
     } catch (const Fail& f) {
-        Ask(es ? "EXPORTAR PARTIDA" : "EXPORT SAVE", (es ? "No se pudo copiar: " : "Could not copy it: ") + f.detail, {es ? "Entendido" : "OK"});
+        Ask(ui_pick(es, "EXPORTAR PARTIDA", "EXPORT SAVE"), (ui_pick(es, "No se pudo copiar: ", "Could not copy it: ")) + f.detail, {ui_pick(es, "Entendido", "OK")});
         return;
     }
     Log("save export: " + U(out));
@@ -988,17 +983,17 @@ void ExportSave(const std::string& picked) {
 // Save folder (SaveFolderActivity): a change waits in save_folder_pending.txt and is applied before the game starts again
 void SaveFolderChosen(const std::string& picked) {
     const bool es = Spanish();
-    const std::string title = es ? "CARPETA DE PARTIDAS" : "SAVE FOLDER", ok = es ? "Entendido" : "OK";
+    const std::string title = ui_pick(es, "CARPETA DE PARTIDAS", "SAVE FOLDER"), ok = ui_pick(es, "Entendido", "OK");
     fs::path to = P(picked);
     if (!DescribeSave(to).valid && DescribeSave(to / "MH4U save").valid) to /= "MH4U save";
     if (Under(to, Home()) || Under(Home(), to) || Lower(U(to)) == Lower(U(Home()))) {
-        Ask(title, es ? "Esa es la carpeta del programa (o la contiene). Elige otra." : "That is the program's own folder (or holds it). Choose another one.", {ok});
+        Ask(title, ui_pick(es, "Esa es la carpeta del programa (o la contiene). Elige otra.", "That is the program's own folder (or holds it). Choose another one."), {ok});
         return;
     }
     const fs::path probe = to / ".mh4u_write_test";
     WriteText(probe, "0");
     if (!IsFile(probe)) {
-        Ask(title, es ? "El juego no puede escribir en esa carpeta. Elige otra." : "The game can't write in that folder. Choose another one.", {ok});
+        Ask(title, ui_pick(es, "El juego no puede escribir en esa carpeta. Elige otra.", "The game can't write in that folder. Choose another one."), {ok});
         return;
     }
     std::error_code ec;
@@ -1006,20 +1001,19 @@ void SaveFolderChosen(const std::string& picked) {
     const SaveInfo there = DescribeSave(to), here = DescribeSave(SaveRoot());
     bool keep_folder = there.valid;
     if (there.valid && here.valid) {
-        const int a = Ask(es ? "DOS PARTIDAS" : "TWO SAVES",
-                          (es ? "Esa carpeta ya tiene una partida (" : "That folder has a save already (") + SaveLine(there, es) + ")" +
-                              (es ? " y la que usas ahora es otra (" : " and the one you use now is another (") + SaveLine(here, es) + ").\n\n" +
-                              (es ? "¿Cuál sigue? La otra queda en save_backups. El juego se reinicia."
-                                  : "Which one goes on? The other one is kept in save_backups. The game restarts."),
-                          {es ? "La de esa carpeta" : "That folder's", es ? "La de ahora" : "The one I use now", es ? "Cancelar" : "Cancel"});
+        const int a = Ask(ui_pick(es, "DOS PARTIDAS", "TWO SAVES"),
+                          (ui_pick(es, "Esa carpeta ya tiene una partida (", "That folder has a save already (")) + SaveLine(there, es) + ")" +
+                              (ui_pick(es, " y la que usas ahora es otra (", " and the one you use now is another (")) + SaveLine(here, es) + ").\n\n" +
+                              (ui_pick(es, "¿Cuál sigue? La otra queda en save_backups. El juego se reinicia.", "Which one goes on? The other one is kept in save_backups. The game restarts.")),
+                          {ui_pick(es, "La de esa carpeta", "That folder's"), ui_pick(es, "La de ahora", "The one I use now"), ui_pick(es, "Cancelar", "Cancel")});
         if (a != 0 && a != 1) return;
         keep_folder = a == 0;
     } else if (Ask(title,
-                   (es ? "La partida se guardará en " : "The save will be kept in ") + U(to) + "." +
-                       (here.valid && !there.valid ? (es ? " Tu partida se copia ahí." : " Your save is copied there.") : "") +
-                       (there.valid ? (es ? " Se usa la partida que tiene." : " Its save is used.") : "") +
-                       (es ? "\n\nEl juego se reinicia: guarda antes lo que no quieras perder." : "\n\nThe game restarts: save first if you have progress to keep."),
-                   {es ? "Cambiar y reiniciar" : "Change and restart", es ? "Cancelar" : "Cancel"}) != 0) {
+                   (ui_pick(es, "La partida se guardará en ", "The save will be kept in ")) + U(to) + "." +
+                       (here.valid && !there.valid ? (ui_pick(es, " Tu partida se copia ahí.", " Your save is copied there.")) : "") +
+                       (there.valid ? (ui_pick(es, " Se usa la partida que tiene.", " Its save is used.")) : "") +
+                       (ui_pick(es, "\n\nEl juego se reinicia: guarda antes lo que no quieras perder.", "\n\nThe game restarts: save first if you have progress to keep.")),
+                   {ui_pick(es, "Cambiar y reiniciar", "Change and restart"), ui_pick(es, "Cancelar", "Cancel")}) != 0) {
         return;
     }
     WriteText(Home() / "save_folder_pending.txt", "folder=" + U(to) + "\nkeep=" + (keep_folder ? "folder" : "device") + "\n");
@@ -1029,15 +1023,14 @@ void SaveFolderAction() {
     const bool es = Spanish();
     const std::string now = pc_paths().save_folder, own = pc_paths().own_saves;
     const bool chosen = Lower(now) != Lower(own);
-    std::vector<std::string> buttons = {es ? "Elegir carpeta" : "Choose a folder"};
-    if (chosen) buttons.push_back(es ? "Volver a la carpeta propia" : "Back to the game's own folder");
-    buttons.push_back(es ? "Cancelar" : "Cancel");
-    const int a = Ask(es ? "CARPETA DE PARTIDAS" : "SAVE FOLDER",
-                      (es ? "La partida está en " : "The save is kept in ") + now + " (" + SaveLine(DescribeSave(SaveRoot()), es) + ").\n\n" +
-                          (es ? "Puedes elegir otra carpeta, por ejemplo una que una app de sincronización comparte con tus otros "
-                                "equipos. Nada se pisa sin preguntar: la partida que no sigue queda en save_backups."
-                              : "You can choose another folder, for example one a sync app shares with your other devices. Nothing is "
-                                "overwritten without asking: the save that doesn't go on is kept in save_backups."),
+    std::vector<std::string> buttons = {ui_pick(es, "Elegir carpeta", "Choose a folder")};
+    if (chosen) buttons.push_back(ui_pick(es, "Volver a la carpeta propia", "Back to the game's own folder"));
+    buttons.push_back(ui_pick(es, "Cancelar", "Cancel"));
+    const int a = Ask(ui_pick(es, "CARPETA DE PARTIDAS", "SAVE FOLDER"),
+                      (ui_pick(es, "La partida está en ", "The save is kept in ")) + now + " (" + SaveLine(DescribeSave(SaveRoot()), es) + ").\n\n" +
+                          (ui_pick(es, "Puedes elegir otra carpeta, por ejemplo una que una app de sincronización comparte con tus otros "
+                                "equipos. Nada se pisa sin preguntar: la partida que no sigue queda en save_backups.", "You can choose another folder, for example one a sync app shares with your other devices. Nothing is "
+                                "overwritten without asking: the save that doesn't go on is kept in save_backups.")),
                       buttons);
     if (a == 0) {
         SDL_RunOnMainThread([](void*) { PickFolder(SaveFolderChosen); }, nullptr, false);
@@ -1045,11 +1038,11 @@ void SaveFolderAction() {
         const SaveInfo there = DescribeSave(SaveRoot()), here = DescribeSave(P(own));
         bool keep_folder = there.valid;
         if (there.valid && here.valid) {
-            const int b = Ask(es ? "DOS PARTIDAS" : "TWO SAVES",
-                              (es ? "La carpeta propia tiene otra partida (" : "The game's own folder has another save (") + SaveLine(here, es) + ").\n\n" +
-                                  (es ? "¿Cuál sigue? La otra queda en save_backups." : "Which one goes on? The other one is kept in save_backups."),
-                              {es ? "La de la carpeta elegida" : "The chosen folder's", es ? "La de la carpeta propia" : "The own folder's",
-                               es ? "Cancelar" : "Cancel"});
+            const int b = Ask(ui_pick(es, "DOS PARTIDAS", "TWO SAVES"),
+                              (ui_pick(es, "La carpeta propia tiene otra partida (", "The game's own folder has another save (")) + SaveLine(here, es) + ").\n\n" +
+                                  (ui_pick(es, "¿Cuál sigue? La otra queda en save_backups.", "Which one goes on? The other one is kept in save_backups.")),
+                              {ui_pick(es, "La de la carpeta elegida", "The chosen folder's"), ui_pick(es, "La de la carpeta propia", "The own folder's"),
+                               ui_pick(es, "Cancelar", "Cancel")});
             if (b != 0 && b != 1) return;
             keep_folder = b == 0;
         }
@@ -1274,17 +1267,14 @@ std::vector<Title> FindDlc(const fs::path& dir) {
 }
 std::string Why(const std::string& state, bool es) {
     if (state == "encrypted")
-        return es ? "está cifrado. El juego solo puede leer una copia descifrada, la tuya (un .cia descifrado, o el DLC como Azahar instala un .cia descifrado). La app no descifra nada."
-                  : "is encrypted. The game can only read a decrypted copy of your own (a decrypted .cia, or the DLC as Azahar installs a decrypted .cia). The app decrypts nothing.";
+        return ui_pick(es, "está cifrado. El juego solo puede leer una copia descifrada, la tuya (un .cia descifrado, o el DLC como Azahar instala un .cia descifrado). La app no descifra nada.", "is encrypted. The game can only read a decrypted copy of your own (a decrypted .cia, or the DLC as Azahar installs a decrypted .cia). The app decrypts nothing.");
     if (state == "compressed")
-        return es ? "está comprimido por Azahar (la opción de comprimir los CIA instalados). Apaga esa opción en Azahar e instala el DLC de nuevo, o elige el .cia descifrado."
-                  : "was compressed by Azahar (its option to compress installed CIA content). Turn that option off in Azahar and install the DLC again, or choose the decrypted .cia.";
+        return ui_pick(es, "está comprimido por Azahar (la opción de comprimir los CIA instalados). Apaga esa opción en Azahar e instala el DLC de nuevo, o elige el .cia descifrado.", "was compressed by Azahar (its option to compress installed CIA content). Turn that option off in Azahar and install the DLC again, or choose the decrypted .cia.");
     if (state == "notncch")
-        return es ? "no se puede leer: Azahar lo guardó cifrado para su propia consola, o la copia está dañada. Usa el .cia descifrado, el tuyo."
-                  : "can't be read: Azahar stored it encrypted for its own console, or the copy is damaged. Use your own decrypted .cia.";
-    if (state == "noromfs") return es ? "no tiene datos (RomFS)." : "has no data (RomFS).";
-    if (state == "short") return es ? "termina antes de tiempo (¿una copia cortada?)." : "ends too early (a copy cut short?).";
-    return es ? "no está." : "is not there.";
+        return ui_pick(es, "no se puede leer: Azahar lo guardó cifrado para su propia consola, o la copia está dañada. Usa el .cia descifrado, el tuyo.", "can't be read: Azahar stored it encrypted for its own console, or the copy is damaged. Use your own decrypted .cia.");
+    if (state == "noromfs") return ui_pick(es, "no tiene datos (RomFS).", "has no data (RomFS).");
+    if (state == "short") return ui_pick(es, "termina antes de tiempo (¿una copia cortada?).", "ends too early (a copy cut short?).");
+    return ui_pick(es, "no está.", "is not there.");
 }
 void CheckDlc(Title& t, const std::string& game, bool es) {
     t.readable = 0;
@@ -1298,9 +1288,9 @@ void CheckDlc(Title& t, const std::string& game, bool es) {
         t.problem = es ? "El DLC " + t.Id() + " no es de Monster Hunter 4G (japonés): solo sirve el DLC del juego japonés."
                        : "The DLC " + t.Id() + " is not Monster Hunter 4G's (Japanese): only the Japanese game's DLC works.";
     else if (low != game)
-        t.problem = es ? "Ese DLC es del juego japonés y tu juego es otro." : "That DLC is for the Japanese game and yours is another one.";
+        t.problem = ui_pick(es, "Ese DLC es del juego japonés y tu juego es otro.", "That DLC is for the Japanese game and yours is another one.");
     else if (t.readable == 0)
-        t.problem = (es ? "El DLC " : "The DLC ") + t.Id() + " " + Why(first.empty() ? "missing" : first, es);
+        t.problem = (ui_pick(es, "El DLC ", "The DLC ")) + t.Id() + " " + Why(first.empty() ? "missing" : first, es);
     else if (!first.empty())
         t.problem = (es ? "En el DLC " + t.Id() + " hay contenido que " : "Part of the DLC " + t.Id() + " ") + Why(first, es);
     else
@@ -1433,23 +1423,22 @@ bool FindQuests(const fs::path& dir, int depth, Quests* out) {
 
 void ImportExtra(const std::string& picked) {
     const bool es = Spanish();
-    const std::string game = GameTitle(), title = es ? "IMPORTAR DLC Y MISIONES DE EVENTO" : "IMPORT DLC AND EVENT QUESTS",
-                      ok = es ? "Entendido" : "OK";
+    const std::string game = GameTitle(), title = ui_pick(es, "IMPORTAR DLC Y MISIONES DE EVENTO", "IMPORT DLC AND EVENT QUESTS"),
+                      ok = ui_pick(es, "Entendido", "OK");
     const fs::path dir = P(picked);
     Quests q;
     const bool quests = FindQuests(dir, 0, &q);
     std::vector<Title> dlc = FindDlc(dir);
     std::string wrong;
     if (!quests && dlc.empty())
-        wrong = es ? "En esa carpeta no hay misiones de evento ni DLC de MH4G. Elige la que tiene quest1, quest2... o el .cia del DLC, o la de tu emulador (la que tiene sdmc)."
-                   : "There are no MH4G event quests or DLC in that folder. Choose the one with quest1, quest2... or the DLC's .cia, or your emulator's (the one with sdmc).";
+        wrong = ui_pick(es, "En esa carpeta no hay misiones de evento ni DLC de MH4G. Elige la que tiene quest1, quest2... o el .cia del DLC, o la de tu emulador (la que tiene sdmc).", "There are no MH4G event quests or DLC in that folder. Choose the one with quest1, quest2... or the DLC's .cia, or your emulator's (the one with sdmc).");
     uint64_t need = 0;
     for (Title& t : dlc) {
         if (!wrong.empty()) break;
         CheckDlc(t, game, es);
-        if (!t.problem.empty()) wrong = t.problem + (es ? " No se copió nada." : " Nothing was copied.");
+        if (!t.problem.empty()) wrong = t.problem + (ui_pick(es, " No se copió nada.", " Nothing was copied."));
         else if (!t.folder.empty() && Lower(U(t.folder)) == Lower(U(DlcTarget(t))))
-            wrong = es ? "Ese es el DLC que el juego ya usa." : "That is the DLC the game already uses.";
+            wrong = ui_pick(es, "Ese es el DLC que el juego ya usa.", "That is the DLC the game already uses.");
         need += t.bytes;
     }
     if (wrong.empty() && need > 0) {
@@ -1467,14 +1456,13 @@ void ImportExtra(const std::string& picked) {
             if (!wrong.empty()) break;
             const uint64_t n = SizeOf(f);
             if (n == 0 || n > kQuestMax)
-                wrong = Name(f) + (es ? " no parece un archivo de misiones (" : " doesn't look like a quest file (") + std::to_string(n) +
-                        (es ? " bytes). No se copió nada." : " bytes). Nothing was copied.");
+                wrong = Name(f) + (ui_pick(es, " no parece un archivo de misiones (", " doesn't look like a quest file (")) + std::to_string(n) +
+                        (ui_pick(es, " bytes). No se copió nada.", " bytes). Nothing was copied."));
             else if (InUse(f.parent_path()))
-                wrong = es ? "Esas son las misiones que el juego ya usa." : "Those are the quests the game already uses.";
+                wrong = ui_pick(es, "Esas son las misiones que el juego ya usa.", "Those are the quests the game already uses.");
         }
         if (wrong.empty() && !IsDir(ExtDir(SaveRoot(), game) / "user"))
-            wrong = es ? "Todavía no hay datos extra del juego: empieza a jugar y guarda una vez, y vuelve a importarlas."
-                       : "The game has no extra data yet: start playing and save once, then import them again.";
+            wrong = ui_pick(es, "Todavía no hay datos extra del juego: empieza a jugar y guarda una vez, y vuelve a importarlas.", "The game has no extra data yet: start playing and save once, then import them again.");
     }
     if (!wrong.empty()) {
         Ask(title, wrong, {ok});
@@ -1489,17 +1477,16 @@ void ImportExtra(const std::string& picked) {
                 " (" + names + "). ";
     }
     for (const Title& t : dlc)
-        what += "DLC " + t.Id() + " (" + std::to_string(t.readable) + (es ? " contenidos, " : " contents, ") +
+        what += "DLC " + t.Id() + " (" + std::to_string(t.readable) + (ui_pick(es, " contenidos, ", " contents, ")) +
                 std::to_string(std::max<uint64_t>(1, t.bytes >> 20)) + " MB). ";
     const int sure = Ask(title, what + "\n\n" +
-                                    (es ? "Solo se copian los archivos de misiones: tus cazadores, tarjetas de gremio y Felyne quedan como "
+                                    (ui_pick(es, "Solo se copian los archivos de misiones: tus cazadores, tarjetas de gremio y Felyne quedan como "
                                           "están; los archivos de misiones que se reemplazan quedan en save_backups. El DLC se copia a la "
                                           "carpeta de MH4U y reemplaza el que estaba. El juego se reinicia: guarda antes lo que no "
-                                          "quieras perder."
-                                        : "Only the quest files are copied: your hunters, guild cards and Palico stay as they are; the quest "
+                                          "quieras perder.", "Only the quest files are copied: your hunters, guild cards and Palico stay as they are; the quest "
                                           "files they replace are kept in save_backups. The DLC is copied into MH4U's own folder and "
-                                          "replaces the one there. The game restarts: save first if you have progress to keep."),
-                         {es ? "Importar y reiniciar" : "Import and restart", es ? "Cancelar" : "Cancel"});
+                                          "replaces the one there. The game restarts: save first if you have progress to keep.")),
+                         {ui_pick(es, "Importar y reiniciar", "Import and restart"), ui_pick(es, "Cancelar", "Cancel")});
     if (sure != 0) return;
     try {
         for (const Title& t : dlc) InstallDlc(t);
@@ -1765,10 +1752,10 @@ std::string PictureToPng(const fs::path& from, const fs::path& to, bool es) {
         Com<IPropertyBag2> props;
         UINT w = 0, h = 0;
         if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f.p)))) {
-            error = es ? "Windows no puede leer imágenes (WIC)" : "Windows can't read pictures (WIC)";
+            error = ui_pick(es, "Windows no puede leer imágenes (WIC)", "Windows can't read pictures (WIC)");
         } else if (FAILED(f->CreateDecoderFromFilename(from.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) ||
                    FAILED(dec->GetFrame(0, &frame)) || FAILED(frame->GetSize(&w, &h)) || w == 0 || h == 0) {
-            error = es ? "no es una imagen que Windows lea" : "it isn't a picture Windows can read";
+            error = ui_pick(es, "no es una imagen que Windows lea", "it isn't a picture Windows can read");
         } else {
             const double k = std::min(1.0, 256.0 / std::max(w, h));
             const UINT nw = k < 1 ? std::max(1u, static_cast<UINT>(w * k + .5)) : w, nh = k < 1 ? std::max(1u, static_cast<UINT>(h * k + .5)) : h;
@@ -1778,7 +1765,7 @@ std::string PictureToPng(const fs::path& from, const fs::path& to, bool es) {
                     SUCCEEDED(scaler->Initialize(frame.p, nw, nh, WICBitmapInterpolationModeFant)))
                     src = scaler.p;
                 else
-                    error = es ? "no se pudo achicar" : "it couldn't be made smaller";
+                    error = ui_pick(es, "no se pudo achicar", "it couldn't be made smaller");
             }
             WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
             if (error.empty() &&
@@ -1789,14 +1776,14 @@ std::string PictureToPng(const fs::path& from, const fs::path& to, bool es) {
                  FAILED(enc->Initialize(stream.p, WICBitmapEncoderNoCache)) || FAILED(enc->CreateNewFrame(&out, &props)) ||
                  FAILED(out->Initialize(props.p)) || FAILED(out->SetSize(nw, nh)) || FAILED(out->SetPixelFormat(&format)) ||
                  FAILED(out->WriteSource(conv.p, nullptr)) || FAILED(out->Commit()) || FAILED(enc->Commit())))
-                error = (es ? "no se pudo escribir " : "can't write ") + U(to.filename());
+                error = (ui_pick(es, "no se pudo escribir ", "can't write ")) + U(to.filename());
         }
     }
     std::error_code ec;
     if (error.empty()) {
         fs::remove(to, ec);
         fs::rename(tmp, to, ec);
-        if (ec) error = (es ? "no se pudo escribir " : "can't write ") + U(to.filename());
+        if (ec) error = (ui_pick(es, "no se pudo escribir ", "can't write ")) + U(to.filename());
     }
     if (!error.empty()) fs::remove(tmp, ec);
     if (SUCCEEDED(init)) CoUninitialize();
@@ -1824,7 +1811,7 @@ void ExportProfile(const std::string& picked) {
     for (const auto& e : fs::directory_iterator(Home() / "profile_export", ec))
         if (e.is_regular_file(ec) && Lower(U(e.path().extension())) == ".zip") zip = e.path();
     try {
-        if (zip.empty()) throw Fail{"", Spanish() ? "no se encontró el .zip del perfil" : "the profile's .zip wasn't found"};
+        if (zip.empty()) throw Fail{"", ui_pick(Spanish(), "no se encontró el .zip del perfil", "the profile's .zip wasn't found")};
         CopyChecked(zip, P(picked) / zip.filename());
     } catch (const Fail& f) {
         Notice("It couldn't be done: " + f.detail, "No se pudo: " + f.detail);
@@ -1853,8 +1840,8 @@ std::vector<std::pair<std::string, std::string>> pc_files_before_game(const std:
     std::vector<std::pair<std::string, std::string>> notices;
     if (IsFile(Home() / "save_folder_pending.txt")) {
         if (const std::string error = ApplySaveFolder(); !error.empty())
-            notices.push_back({es ? "CARPETA DE PARTIDAS" : "SAVE FOLDER",
-                               (es ? "No se pudo cambiar la carpeta de partidas: " : "The save folder couldn't be changed: ") + error});
+            notices.push_back({ui_pick(es, "CARPETA DE PARTIDAS", "SAVE FOLDER"),
+                               (ui_pick(es, "No se pudo cambiar la carpeta de partidas: ", "The save folder couldn't be changed: ")) + error});
         pc_paths_reload_saves();
         Log("saves in " + pc_paths().save_folder);
     }
@@ -1868,10 +1855,9 @@ bool pc_files_action(const std::string& m) {
     if (m == "showBuilder") {  // (the game closes into the builder's page: asked first, as MHGU for PC does)
         std::thread([] {
             const bool es = Spanish();
-            if (Ask(es ? "CREAR EL CÓDIGO DEL JUEGO" : "BUILD THE GAME CODE",
-                    es ? "¿Cerrar el juego y crear el código del juego? Guarda la partida antes."
-                       : "Close the game and build the game code? Save in the game first.",
-                    {es ? "Cerrar y crear" : "Close and build", es ? "Cancelar" : "Cancel"}) == 0)
+            if (Ask(ui_pick(es, "CREAR EL CÓDIGO DEL JUEGO", "BUILD THE GAME CODE"),
+                    ui_pick(es, "¿Cerrar el juego y crear el código del juego? Guarda la partida antes.", "Close the game and build the game code? Save in the game first."),
+                    {ui_pick(es, "Cerrar y crear", "Close and build"), ui_pick(es, "Cancelar", "Cancel")}) == 0)
                 SDL_RunOnMainThread([](void*) { pc_action("showBuilderNow"); }, nullptr, false);
         }).detach();
         return true;

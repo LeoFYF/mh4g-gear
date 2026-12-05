@@ -30,6 +30,7 @@
 #include "mh4n/registry.h"
 #include "mh4n/runtime.h"
 #include "pc_app.h"
+#include "../ui_zh.h"
 
 #include <windows.h>  // (last: its macros)
 #include <io.h>
@@ -324,66 +325,58 @@ int pc_crash_screen(const std::string& why, bool es) {
                  code_mod ? ", a code mod can't load" : "", recomp_h ? ", another tool's library" : "",
                  two_builds ? ", a library and an .id of two builds" : "", mod_build ? ", another build of the code mod" : "");
 
-    std::string text = es ? "El registro explica qué pasó, en qué PC y con qué ajustes y mods: es log.txt, en la carpeta del "
+    std::string text = ui_pick(es, "El registro explica qué pasó, en qué PC y con qué ajustes y mods: es log.txt, en la carpeta del "
                             "programa (Abrir la carpeta del registro). Puedes enviarlo a quien te esté ayudando. No lleva tu "
                             "partida, cuentas, correo ni ubicación, pero puede incluir la dirección de tu red local si jugaste "
-                            "en LAN."
-                          : "The log says what happened, on which PC and with which settings and mods: it is log.txt, in the "
+                            "en LAN.", "The log says what happened, on which PC and with which settings and mods: it is log.txt, in the "
                             "program's folder (Open the log folder). You can send it to whoever is helping you. Your save, "
                             "accounts, e-mail and location are not in it, but it can hold your local network address if you "
-                            "played over LAN.";
+                            "played over LAN.");
     std::string more;
     if (recomp_h)
-        more = es ? "La librería de código se hizo con otra versión de la herramienta (o la hizo otra persona). Vuelve a crearla con "
-                    "esta versión (Crear el código del juego, en esta PC), y no uses una librería ajena."
-                  : "The code library was made with another version of the tool (or by someone else). Build it again with this "
-                    "version (Build the game code, on this PC), and don't use a library someone else made.";
+        more = ui_pick(es, "La librería de código se hizo con otra versión de la herramienta (o la hizo otra persona). Vuelve a crearla con "
+                    "esta versión (Crear el código del juego, en esta PC), y no uses una librería ajena.", "The code library was made with another version of the tool (or by someone else). Build it again with this "
+                    "version (Build the game code, on this PC), and don't use a library someone else made.");
     else if (two_builds)
-        more = es ? "La librería de código y el .id que tiene al lado son de armados distintos. Copia juntos los dos archivos de un "
-                    "mismo armado, o vuelve a crearlos en esta PC (Crear el código del juego)."
-                  : "The code library and the .id beside it come from different builds. Copy both files of the same build "
-                    "together, or build them again on this PC (Build the game code).";
+        more = ui_pick(es, "La librería de código y el .id que tiene al lado son de armados distintos. Copia juntos los dos archivos de un "
+                    "mismo armado, o vuelve a crearlos en esta PC (Crear el código del juego).", "The code library and the .id beside it come from different builds. Copy both files of the same build "
+                    "together, or build them again on this PC (Build the game code).");
     else if (mod_build)
-        more = es ? "La librería de código se hizo con otro armado del mod de código que agranda el programa (como Heavenfall): "
+        more = ui_pick(es, "La librería de código se hizo con otro armado del mod de código que agranda el programa (como Heavenfall): "
                     "cambiaste el mod o sus opciones. Vuelve a hacer la librería con los mods que están activados, o vuelve a los "
-                    "mods del último inicio que funcionó."
-                  : "The code library was made with another build of the code mod that makes the program bigger (as Heavenfall "
+                    "mods del último inicio que funcionó.", "The code library was made with another build of the code mod that makes the program bigger (as Heavenfall "
                     "does): the mod or its options changed. Make the library again with the mods that are on, or go back to "
-                    "the mods of the last start that worked.";
+                    "the mods of the last start that worked.");
     else if (library)
-        more = es ? "La librería de código no coincide con el código del juego y los mods de código que están activados (los que "
+        more = ui_pick(es, "La librería de código no coincide con el código del juego y los mods de código que están activados (los que "
                     "traen una carpeta exefs). Vuelve a crear la librería con esos mods (Crear el código del juego: se hace en "
-                    "esta PC y tarda un rato), o vuelve a los mods del último inicio que funcionó."
-                  : "The code library doesn't match the game's code with the code mods that are on (the ones with an exefs "
+                    "esta PC y tarda un rato), o vuelve a los mods del último inicio que funcionó.", "The code library doesn't match the game's code with the code mods that are on (the ones with an exefs "
                     "folder). Build the library again with those mods (Build the game code: it is made on this PC and takes a "
-                    "while), or go back to the mods of the last start that worked.";
+                    "while), or go back to the mods of the last start that worked.");
     else if (code_mod && LogSays(log, "exheader.bin:"))
-        more = es ? "Un mod de código trae un exheader.bin que no va con el juego o con su propio code.bin (otro juego o región, o "
+        more = ui_pick(es, "Un mod de código trae un exheader.bin que no va con el juego o con su propio code.bin (otro juego o región, o "
                     "archivos de dos armados del mod). Vuelve a armar el mod con tu juego, vuelve a los mods del último inicio "
-                    "que funcionó, o apaga los mods de código."
-                  : "A code mod brings an exheader.bin that doesn't go with the game or with its own code.bin (another game or "
+                    "que funcionó, o apaga los mods de código.", "A code mod brings an exheader.bin that doesn't go with the game or with its own code.bin (another game or "
                     "region, or files of two builds of the mod). Build the mod again from your game, go back to the mods of the "
-                    "last start that worked, or turn the code mods off.";
+                    "last start that worked, or turn the code mods off.");
     else if (code_mod)
-        more = es ? "Un mod de código cambió el programa del juego de una forma que este port no puede cargar: está hecho para los "
-                    "emuladores. Vuelve a los mods del último inicio que funcionó, o apaga los mods de código."
-                  : "A code mod changed the game's program in a way this port can't load: it is made for the emulators. Go back "
-                    "to the mods of the last start that worked, or turn the code mods off.";
+        more = ui_pick(es, "Un mod de código cambió el programa del juego de una forma que este port no puede cargar: está hecho para los "
+                    "emuladores. Vuelve a los mods del último inicio que funcionó, o apaga los mods de código.", "A code mod changed the game's program in a way this port can't load: it is made for the emulators. Go back "
+                    "to the mods of the last start that worked, or turn the code mods off.");
     else if (why == "gpu")
-        more = es ? "La tarjeta gráfica dejó de responder (su controlador se reinició o falló). Actualizar el controlador de la "
-                    "tarjeta gráfica suele ayudar."
-                  : "The graphics card stopped answering (its driver was reset or failed). Updating the graphics card's driver "
-                    "often helps.";
+        more = ui_pick(es, "La tarjeta gráfica dejó de responder (su controlador se reinició o falló). Actualizar el controlador de la "
+                    "tarjeta gráfica suele ayudar.", "The graphics card stopped answering (its driver was reset or failed). Updating the graphics card's driver "
+                    "often helps.");
 
     enum { BACK, OFF, BUILD, LOG, CLOSE };
     std::vector<std::pair<int, std::string>> buttons;
-    if ((library || code_mod) && last_ok) buttons.push_back({BACK, es ? "Volver a los mods del último inicio" : "Back to the mods of the last start"});
-    else if (code_mod) buttons.push_back({OFF, es ? "Apagar los mods de código" : "Turn the code mods off"});
-    if (recomp_h || two_builds || library) buttons.push_back({BUILD, es ? "Crear el código del juego" : "Build the game code"});
-    buttons.push_back({LOG, es ? "Abrir la carpeta del registro" : "Open the log folder"});
-    buttons.push_back({CLOSE, es ? "Cerrar" : "Close"});
+    if ((library || code_mod) && last_ok) buttons.push_back({BACK, ui_pick(es, "Volver a los mods del último inicio", "Back to the mods of the last start")});
+    else if (code_mod) buttons.push_back({OFF, ui_pick(es, "Apagar los mods de código", "Turn the code mods off")});
+    if (recomp_h || two_builds || library) buttons.push_back({BUILD, ui_pick(es, "Crear el código del juego", "Build the game code")});
+    buttons.push_back({LOG, ui_pick(es, "Abrir la carpeta del registro", "Open the log folder")});
+    buttons.push_back({CLOSE, ui_pick(es, "Cerrar", "Close")});
 
-    const std::string title = es ? "MH4U: EL JUEGO SE CERRÓ POR UN ERROR" : "MH4U: THE GAME STOPPED BECAUSE OF AN ERROR";
+    const std::string title = ui_pick(es, "MH4U: EL JUEGO SE CERRÓ POR UN ERROR", "MH4U: THE GAME STOPPED BECAUSE OF AN ERROR");
     const std::string message = (more.empty() ? "" : more + "\n\n") + text;
     // the screen in the game folder screen's look (pc_launcher.cpp): the ways back each on a row, then the log and Close
     std::vector<std::string> wide, pair;

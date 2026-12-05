@@ -21,6 +21,7 @@
 #include "settings_panel.h"
 #include "town.h"
 #include "ui.h"
+#include "../ui_zh.h"
 
 namespace {
 
@@ -29,7 +30,7 @@ Uint64 g_tap_until = 0;  // a key's tap on the touch screen: held until then (SD
 int g_tap_x = 0, g_tap_y = 0;
 constexpr Uint64 kTapMs = 150;  // (some of the game's frames, at any frame rate it holds)
 
-const char* L(const char* en, const char* es) { return settings_spanish() ? es : en; }
+const char* L(const char* en, const char* es) { return ui_pick(settings_spanish(), es, en); }
 
 void help_set(bool on, const char* why) {
     if (on == g_help) return;

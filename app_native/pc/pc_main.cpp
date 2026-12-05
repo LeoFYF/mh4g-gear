@@ -77,6 +77,7 @@
 #include "mh4n/registry.h"
 #include "mh4n/rooms.h"
 #include "mh4n/runtime.h"
+#include "../ui_zh.h"
 
 // windows.h last: it defines macros (Yield() is an empty one) that would break the project's declarations above it
 #include <windows.h>
@@ -855,7 +856,7 @@ void OpenTouchWindow(SDL_Window* main) {
     }
     pc_screens_make_current();
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-    t.window = SDL_CreateWindow(settings_spanish() ? "MH4G: pantalla táctil" : "MH4G: touch screen", w, h,
+    t.window = SDL_CreateWindow(ui_pick(settings_spanish(), "MH4G: pantalla táctil", "MH4G: touch screen"), w, h,
                                 SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL);
     if (t.window != nullptr) t.renderer = SDL_CreateRenderer(t.window, "opengl");
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
@@ -1845,7 +1846,7 @@ int main(int argc, char* argv[]) {
             SDL_SetRenderDrawColor(renderer, 0x2A, 0x0A, 0x10, 255);
             SDL_RenderFillRect(renderer, nullptr);
             const char* title = "MH4G Gear";
-            const char* line = settings_spanish() ? "Iniciando el juego..." : "Starting the game...";
+            const char* line = ui_pick(settings_spanish(), "Iniciando el juego...", "Starting the game...");
             const float big = std::max(2.0f, std::floor(win_h / 120.0f)), small = std::max(1.0f, std::floor(win_h / 360.0f));
             SDL_SetRenderDrawColor(renderer, 0xD4, 0xAF, 0x37, 255);
             SDL_SetRenderScale(renderer, big, big);

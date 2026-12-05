@@ -26,6 +26,7 @@
 #include "pc_builder.h"
 #include "services/fs/dump_source.h"
 #include "services/fs/positioned_file.h"
+#include "../ui_zh.h"
 
 namespace fs = std::filesystem;
 
@@ -129,7 +130,7 @@ std::string pc_library_id_inside(const std::string& dll) {
 PcGameFolder pc_look_at_folder(const std::string& folder, bool es) {
     PcGameFolder f;
     f.folder = folder;
-    auto say = [&](const char* en, const char* spanish) { return std::string(es ? spanish : en); };
+    auto say = [&](const char* en, const char* spanish) { return std::string(ui_pick(es, spanish, en)); };
     std::error_code ec;
     const fs::path dir = mh4n::utf8::PathFromUtf8(folder);
     if (folder.empty() || !fs::is_directory(dir, ec)) {
@@ -220,7 +221,7 @@ const ImU32 PANEL = IM_COL32(50, 25, 24, 255), GOLD = IM_COL32(236, 212, 44, 255
             OK = IM_COL32(150, 214, 110, 255), HEADER = IM_COL32(108, 46, 46, 255), RED_RULE = IM_COL32(176, 34, 30, 255),
             GREEN_RULE = IM_COL32(80, 142, 54, 255);
 bool g_es;
-const char* T(const char* en, const char* es) { return g_es ? es : en; }
+const char* T(const char* en, const char* es) { return ui_pick(g_es, es, en); }
 
 struct Pick {
     std::mutex mutex;
@@ -296,17 +297,30 @@ std::string FileName(const std::string& path) {
 // A font of the system's for the screen (Segoe UI's semibold, as Windows' own dialogs), else ImGui's
 void LoadFont(float size) {
     ImGuiIO& io = ImGui::GetIO();
+    // (the Chinese glyphs: a system font merged into whichever Latin font was added last, ui_zh.h)
+    auto merge_chinese = [&]() {
+        int face = 0;
+        const char* path = ui_zh_font(&face);
+        if (path == nullptr) return;
+        ImFontConfig merge;
+        merge.MergeMode = true;
+        merge.FontNo = face;
+        io.Fonts->AddFontFromFileTTF(path, size, &merge);
+    };
     const char* windir = SDL_getenv("WINDIR");
     const std::string fonts = std::string(windir != nullptr ? windir : "C:\\Windows") + "\\Fonts\\";
     for (const char* name : {"seguisb.ttf", "segoeuib.ttf", "segoeui.ttf", "arialbd.ttf"}) {
         const std::string path = fonts + name;
         std::error_code ec;
-        if (fs::exists(mh4n::utf8::PathFromUtf8(path), ec) && io.Fonts->AddFontFromFileTTF(path.c_str(), size) != nullptr)
+        if (fs::exists(mh4n::utf8::PathFromUtf8(path), ec) && io.Fonts->AddFontFromFileTTF(path.c_str(), size) != nullptr) {
+            merge_chinese();
             return;
+        }
     }
     ImFontConfig cfg;
     cfg.SizePixels = size;
     io.Fonts->AddFontDefaultVector(&cfg);
+    merge_chinese();
 }
 
 // ---- the builder's page (Android's BuilderActivity and BuilderText, MHGU for PC's page)
@@ -315,7 +329,7 @@ const char* StageText(int s) {
                                                "Compile", "Install the game code"};
     static const char* const es[PCB_STAGES] = {"Descargar las herramientas", "Leer tus archivos del juego",
                                                "Traducir el código del juego", "Compilar", "Instalar el código del juego"};
-    return s >= 0 && s < PCB_STAGES ? (g_es ? es[s] : en[s]) : "";
+    return s >= 0 && s < PCB_STAGES ? ui_pick(g_es, es[s], en[s]) : "";
 }
 // The overall percentage: the stages weigh what they take on a PC (compiling is most of it); -1 when unknown
 int Percent(const PcbJob& j) {
@@ -904,8 +918,7 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
             }
             ImGui::SameLine(pad * (slot + 1) + bw * slot);
             if (Button(T("Open the guide", "Abrir la guía"), ImVec2(bw, bh), false)) {
-                const char* url = g_es ? "https://github.com/khorne-hub/4u-native/blob/main/README.es.md"
-                                       : "https://github.com/khorne-hub/4u-native#readme";
+                const char* url = ui_pick(g_es, "https://github.com/khorne-hub/4u-native/blob/main/README.es.md", "https://github.com/khorne-hub/4u-native#readme");
                 if (!SDL_OpenURL(url)) std::fprintf(stderr, "[app] the browser didn't open: %s\n", url);
             }
             slot++;

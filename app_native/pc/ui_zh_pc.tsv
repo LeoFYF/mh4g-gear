@@ -1,0 +1,215 @@
+# PC app's own Chinese texts: English<TAB>中文. A key ending in … is a prefix of one English text in the sources. See scripts/gen_ui_zh.py
+Choose the folder with your game.	请选择存放游戏的文件夹。
+The folder isn't there any more: choose it again.	该文件夹已不存在,请重新选择。
+Choose the folder with your own copy of the game. It needs:	请选择存放你自己游戏副本的文件夹。其中需要:
+- the game (.3ds or .cci) and its 1.2 Chinese-patch update (MH4G) (.cia), both decrypted;	- 游戏本体(.3ds 或 .cci)及其 1.2 汉化补丁更新(MH4G)(.cia),均需已解密;
+- the game's code library, mh4g_code_native.dll with its .id, made once on this PC from your game (Build the game code on this PC);	- 游戏代码库 mh4g_code_native.dll 及其 .id,由本机根据你的游戏生成一次(点击"在本机生成游戏代码");
+- and, if you want, mods/ and textures/.	- 另外,如有需要,还可放入 mods/ 和 textures/。
+No game here: the folder needs your game (.3ds or .cci) and its 1.2 Chinese-patch update (MH4G) (.cia), both decrypted.	此处没有游戏:该文件夹需要你的游戏(.3ds 或 .cci)及其 1.2 汉化补丁更新(MH4G)(.cia),均需已解密。
+The game (.3ds or .cci, decrypted) is missing, beside the update.	更新文件旁缺少游戏本体(.3ds 或 .cci,已解密)。
+The 1.2 Chinese-patch update (MH4G) (.cia, decrypted) is missing, beside the game.	游戏本体旁缺少 1.2 汉化补丁更新(MH4G)(.cia,已解密)。
+Build the game code on this PC makes it from your own copy.	点击"在本机生成游戏代码",即可根据你自己的副本生成。
+The game's code library (mh4g_code_native.dll) isn't in the folder.	文件夹中没有游戏代码库(mh4g_code_native.dll)。
+The mh4g_code_native.dll and the mh4g_code_native.id…	mh4g_code_native.dll 与旁边的 mh4g_code_native.id 来自不同的版本(从两处复制而来)。请将同一版本的两个文件一起复制。
+This mh4g_code_native.dll has no id: it was made with an older version of the tool.	这个 mh4g_code_native.dll 没有 id:它是用旧版本工具生成的。
+This mh4g_code_native.dll is for another version of MH4G for PC (or for Android).	这个 mh4g_code_native.dll 属于另一个版本的 PC 版 MH4G(或安卓版)。
+Game folder	游戏文件夹
+MH4G - Game folder	MH4G - 游戏文件夹
+MH4G: YOUR GAME FOLDER	MH4G:你的游戏文件夹
+MH4G: BUILD THE GAME CODE	MH4G:生成游戏代码
+BUILD THE GAME CODE	生成游戏代码
+Choose a folder	选择文件夹
+Choose folder	选择文件夹
+Folder:	文件夹:
+Game:	游戏:
+Update:	更新:
+Code library:	代码库:
+Code mods:	代码模组:
+Found: 	已找到:
+Play	开始游戏
+Exit	退出
+Close	关闭
+Back	返回
+Cancel	取消
+Build	生成
+Build again	重新生成
+Build the game code	生成游戏代码
+Build the game code on this PC	在本机生成游戏代码
+Go on	继续
+Later	稍后
+Delete	删除
+Delete the tools	删除工具
+Start over	重新开始
+Start over and delete the tools	重新开始并删除工具
+Keep building	继续生成
+Stop and close	停止并关闭
+Close and build	关闭并生成
+Cancel the build	取消生成
+Change and restart	更改并重启
+Import and restart	导入并重启
+Open the guide	打开说明
+Open the log folder	打开日志文件夹
+Back to the game's own folder	返回游戏自己的文件夹
+Back to the mods of the last start	返回上次启动时的模组
+Change the code mods	更改代码模组
+Turn the code mods off	关闭代码模组
+CANCEL?	要取消吗?
+CLOSE?	要关闭吗?
+START OVER?	要重新开始吗?
+DELETE THE TOOLS	删除工具
+HOW IT GOES	进行情况
+WHAT IT NEEDS	所需条件
+WHAT IT USES	所用内容
+Makes:	生成:
+Now:	当前:
+Time:	时间:
+Details:	详情:
+Stopped at:	停止于:
+Done in	耗时
+Downloading	正在下载
+Setting up	正在准备
+linking	正在链接
+files	个文件
+functions	个函数
+Checking the files...	正在检查文件...
+Ready to play.	可以开始游戏了。
+Press Build to start.	点击"生成"开始。
+The game code is ready.	游戏代码已就绪。
+The game code is in your folder, beside the game.	游戏代码已放在你的文件夹中,与游戏本体在一起。
+The game code here is up to date. Build again makes it anew.	此处的游戏代码已是最新。点击"重新生成"可重做一遍。
+The game code is made once, on this PC, from your own copy. Nothing is sent anywhere.	游戏代码只在本机根据你自己的副本生成一次,不会向任何地方发送任何内容。
+no game code yet	尚无游戏代码
+up to date	已是最新
+none	无
+none yet	暂无
+missing	缺失
+Cancelled. You can go on whenever you like.	已取消。你可以随时继续。
+What is done is kept: the next time it goes on from where it stopped.	已完成的部分会保留:下次将从中断处继续。
+What it did is kept: Go on starts from there.	已完成的部分会保留:点击"继续"将从那里开始。
+The build stopped. Try again: it goes on from where it stopped.	生成已停止。请重试:将从中断处继续。
+The last build was interrupted: it goes on from where it stopped.	上次生成被中断:将从中断处继续。
+- If it is cut (Cancel, the window closed, the PC restarted), it goes on from where it stopped.	- 如果被中断(取消、关闭窗口、重启电脑),将从中断处继续。
+- Time: about 10 to 40 minutes, depending on the PC (about 13 with 12 cores). It uses all the processor's cores but one, at low priority: you can use the PC meanwhile.	- 耗时:约 10 至 40 分钟,取决于电脑性能(12 核约 13 分钟)。它会占用除一个以外的所有处理器核心,但优先级较低:期间你仍可使用电脑。
+- The tools are already on this PC.	- 工具已在本机上。
+The tools couldn't be downloaded. Check the internet connection and try again…	无法下载工具。请检查网络连接后重试:下载会从中断处继续。如果无法访问 PyPI(files.pythonhosted.org),Zig 将改从 ziglang.org 下载;如果仍然失败,请把 builder_log.txt 发给帮助你的人。
+There isn't enough free space on the disk where MH4U is. Free some (it needs about 1.5 GB while it builds) and try again: it goes on from where it stopped.	MH4U 所在磁盘的可用空间不足。请腾出一些空间(生成期间约需 1.5 GB)后重试:将从中断处继续。
+The game folder can't be written. Choose a folder you can write in (not in Program Files).	无法写入游戏文件夹。请选择一个你有写入权限的文件夹(不要选 Program Files 下的)。
+The game can't write in that folder. Choose another one.	游戏无法写入该文件夹,请换一个。
+The PC ran out of memory. Close other programs and try again: it goes on from where it stopped, with fewer compilers.	电脑内存不足。请关闭其他程序后重试:将从中断处继续,并减少同时运行的编译器数量。
+The builder's Python couldn't start…	生成器的 Python 无法启动。可能是杀毒软件将其拦截或删除了:请允许 MH4U 的 builder 文件夹,或选择"重新开始并删除工具"后重试。
+The game code couldn't be put in the game folder…	无法将游戏代码放入游戏文件夹。如果游戏在其他窗口中打开,请先关闭;并检查文件夹的剩余空间和访问权限,然后重试。
+Your game files aren't the ones needed…	你的游戏文件不符合要求:需要你自己副本中已解密的游戏本体(.3ds 或 .cci)及其 1.2 汉化补丁更新(MH4G)(.cia)。文件夹 mods 中的代码模组也可能与此版本不匹配。
+the builder's scripts	生成器脚本
+Cancelled	已取消
+MH4U: THE GAME STOPPED BECAUSE OF AN ERROR	MH4U:游戏因错误而停止
+The graphics card stopped answering (its driver was reset or failed). Updating the graphics card's driver often helps.	显卡停止了响应(其驱动被重置或出错)。更新显卡驱动通常会有帮助。
+A NEW VERSION IS OUT	有新版本发布
+Update:	更新:
+IMPORT SAVE	导入存档
+EXPORT SAVE	导出存档
+SAVE FOLDER	存档文件夹
+SAVE IMPORTED	存档已导入
+THE SAVE WASN'T IMPORTED	存档未能导入
+IT CAN'T BE IMPORTED	无法导入
+TWO SAVES	两份存档
+IMPORT DLC AND EVENT QUESTS	导入 DLC 与活动任务
+Pick your hunter on the game's Character Select.	请在游戏的角色选择界面选择你的猎人。
+If your save is in a .zip, unzip it first.	如果你的存档在 .zip 中,请先解压。
+Which one goes on? The other one is kept in save_backups.	使用哪一份?另一份会保存在 save_backups 中。
+Which one goes on? The other one is kept in save_backups. The game restarts.	使用哪一份?另一份会保存在 save_backups 中。游戏将重新启动。
+The current save is kept in save_backups before it is replaced. The game restarts: save first if you have progress to keep.	替换前,当前存档会保存在 save_backups 中。游戏将重新启动:如有进度需要保留,请先存档。
+\n\nThe game restarts: save first if you have progress to keep.	\n\n游戏将重新启动:如有进度需要保留,请先存档。
+Your save is as it was. You can try again in the settings (F1), System, Your game, Import save.	你的存档保持原样。你可以在设置(F1)的"系统"、"你的游戏"、"导入存档"中重试。
+There is no MH4G save in that folder. Choose the one with system and user1, or your emulator's sdmc folder.	该文件夹中没有 MH4G 存档。请选择包含 system 和 user1 的文件夹,或模拟器的 sdmc 文件夹。
+There are no MH4G event quests or DLC in that folder…	该文件夹中没有 MH4G 活动任务或 DLC。请选择含有 quest1、quest2... 的文件夹、DLC 的 .cia,或模拟器的 sdmc 文件夹。
+The game has no extra data yet: start playing and save once, then import them again.	游戏还没有额外数据:请先进入游戏并存档一次,然后再导入。
+That DLC is for the Japanese game and yours is another one.	该 DLC 属于日版游戏,而你的是另一个版本。
+That is the save the game uses now.	这就是游戏当前使用的存档。
+Those are the quests the game already uses.	这些就是游戏当前使用的任务。
+That is the DLC the game already uses.	这就是游戏当前使用的 DLC。
+That is the program's own folder (or holds it). Choose another one.	这是程序自己的文件夹(或包含它),请换一个。
+Only the quest files are copied…	只会复制任务文件:你的猎人、公会卡和艾露猫保持不变;被替换的任务文件会保存在 save_backups 中。DLC 会复制到 MH4U 自己的文件夹,并替换其中同名的文件。
+That folder has the hunter's file but not the system file that goes with it…	该文件夹有猎人文件,但缺少与之配套的 system 文件。请把它也一起复制(它与 user1 在存档文件夹的同一位置)后重新导入。
+There's a raw save image there (.sav, from a console's SD card or a cartridge dump)…	那里有一个原始存档镜像(.sav,来自主机的 SD 卡或卡带转储):游戏无法直接读取。请在主机上用 Checkpoint 或 JKSM 备份存档,再导入备份的文件夹。
+You can choose another folder, for example one a sync app shares with your other devices…	你可以选择另一个文件夹,例如由同步应用与你其他设备共享的文件夹。不会在未询问的情况下覆盖任何内容:不继续使用的那份存档会保存在 save_backups 中。
+The save folder couldn't be changed: 	无法更改存档文件夹:
+The save couldn't be brought in: 	无法导入存档:
+Could not copy it: 	无法复制:
+no save	无存档
+there is no save yet	还没有存档
+European game	欧版游戏
+Japanese game	日版游戏
+USA game	美版游戏
+the European one (Monster Hunter 4 Ultimate)	欧版(Monster Hunter 4 Ultimate)
+the Japanese one (Monster Hunter 4G)	日版(Monster Hunter 4G)
+the USA one (Monster Hunter 4 Ultimate)	美版(Monster Hunter 4 Ultimate)
+Your own	你自己的
+The one I use now	我现在用的这份
+Button A	A 键
+Keyboard and mouse	键盘与鼠标
+Controller	手柄
+Controls	操作
+Camera	视角
+Move	移动
+Walk	步行
+Chat	聊天
+Mouse	鼠标
+Settings	设置
+Friends	好友
+Gestures	动作
+Guild Cards	公会卡
+Hunters for Hire	雇佣猎人
+Item bar	道具栏
+Lock-on	锁定
+Town actions	集会所操作
+Wheel	滚轮
+Wheel up	滚轮向上
+Wheel down	滚轮向下
+Left click	左键
+Right click	右键
+Middle click	中键
+Mouse button 4	鼠标按键 4
+Mouse button 5	鼠标按键 5
+Left stick click	按下左摇杆
+Right stick click	按下右摇杆
+Right stick	右摇杆
+D-pad	方向键
+Space	空格
+Esc	Esc
+Backspace	退格
+Full screen	全屏
+A: talk, gather, attack	A:交谈、采集、攻击
+B: evade	B:闪避
+X: draw, attack	X:拔刀、攻击
+Y: sheathe, use an item	Y:收刀、使用道具
+L: camera behind the hunter	L:视角回到猎人身后
+R: run, guard	R:奔跑、防御
+ZL: target camera	ZL:锁定视角
+ZR: kick	ZR:踢
+START: the game's menu	START:游戏菜单
+SELECT: town actions	SELECT:集会所操作
+Touch screen: show, hide	下屏:显示、隐藏
+This list	此列表
+F2, Esc or a click closes this list. The game waits meanwhile.	按 F2、Esc 或点击即可关闭此列表。期间游戏会暂停。
+Any key: Settings, Controls, Keyboard and mouse, Keybinds.	任意按键:设置、操作、键盘与鼠标、按键绑定。
+A controller the game reads wrong: Settings, Controls, Controller, Map a controller.	如果游戏读取手柄有误:设置、操作、手柄、映射手柄。
+The HUD: Settings, Controls, Customize controls and HUD: drag a part, the wheel sizes it.	HUD:设置、操作、调整按键位置和 HUD:拖动某个部件,用滚轮调整大小。
+Touch screen	下屏
+The right button, as on the 3DS	右键,与 3DS 上一样
+the mouse turns the camera	鼠标转动视角
+lets the mouse go	释放鼠标
+uses that item	使用该道具
+(weapon out)	(已拔刀)
+(already here)	(已在此处)
+Item shortcuts (touch screen)	道具快捷键(下屏)
+Weapon tree (in the Smithy)	武器树(在铁匠铺)
+The log says what happened…	日志记录了发生的情况、在哪台电脑上以及使用了哪些设置和模组:它是程序文件夹中的 log.txt(点击"打开日志文件夹")。你可以把它发给帮助你的人。你的存档、账号和密码不会包含在内。
+Windows can't read pictures (WIC)	Windows 无法读取图片(WIC)
+it isn't a picture Windows can read	这不是 Windows 能读取的图片
+it couldn't be made smaller	无法缩小
+Starting the game...	正在启动游戏...
+MH4G: touch screen	MH4G:下屏
+The game folder	游戏文件夹
+%d compilers at once, at low priority: you can use the PC meanwhile.	同时运行 %d 个编译器,优先级较低:期间你仍可使用电脑。
+OK	好的
+None	无

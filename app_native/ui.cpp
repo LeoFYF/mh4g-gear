@@ -21,6 +21,7 @@
 #include "settings_panel.h"
 #include "touch.h"
 #include "town.h"
+#include "ui_zh.h"
 #ifndef __ANDROID__
 #include "pc_input.h"  // (the PC's list of the controls: pc/pc_input.cpp)
 #endif
@@ -78,6 +79,24 @@ bool ui_drawable() {
 
 }  // namespace
 
+#ifndef __ANDROID__
+// Chinese glyphs for the PC's menus (ui_zh.h): a system font merged into the Latin one. ImGui 1.92 bakes each glyph when it
+// is first drawn, so no glyph ranges are needed. No such font: the Chinese shows as boxes and the English is untouched.
+static void ui_merge_chinese_font(ImGuiIO& io, float size) {
+    int face = 0;
+    const char* path = ui_zh_font(&face);
+    if (!path || io.Fonts->Fonts.Size == 0) return;
+    ImFontConfig merge;
+    merge.MergeMode = true;
+    merge.FontNo = face;
+    merge.SizePixels = size;
+    if (!io.Fonts->AddFontFromFileTTF(path, size, &merge)) std::fprintf(stderr, "[Warn] App: the Chinese font %s didn't load\n", path);
+    else std::fprintf(stderr, "[Info] App: Chinese glyphs from %s\n", path);
+}
+#else
+static void ui_merge_chinese_font(ImGuiIO&, float) {}
+#endif
+
 void ui_init(SDL_Window* window, SDL_Renderer* renderer, const std::string& data_dir) {
     g_renderer = renderer;
     g_window = window;
@@ -100,7 +119,11 @@ void ui_init(SDL_Window* window, SDL_Renderer* renderer, const std::string& data
 #endif
     ImFont* font = sans ? io.Fonts->AddFontFromFileTTF(sans, cfg.SizePixels, &cfg) : nullptr;
     if (!font) io.Fonts->AddFontDefaultVector(&cfg);
-    if (serif) io.Fonts->AddFontFromFileTTF(serif, cfg.SizePixels, &cfg);  // (Fonts[1]: touch.cpp's titles)
+    ui_merge_chinese_font(io, cfg.SizePixels);  // (into the font just added: the PC's Chinese glyphs, none on Android)
+    if (serif) {
+        io.Fonts->AddFontFromFileTTF(serif, cfg.SizePixels, &cfg);  // (Fonts[1]: touch.cpp's titles)
+        ui_merge_chinese_font(io, cfg.SizePixels);
+    }
     std::fprintf(stderr, "[Info] App: ImGui %s, font %s, titles %s\n", IMGUI_VERSION, sans ? sans : "ImGui's",
                  serif ? serif : "the same");
     ImGui::StyleColorsDark();

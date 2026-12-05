@@ -26,6 +26,7 @@
 #include "app_version.h"
 #include "common/utf8.h"
 #include "pc_app.h"
+#include "../ui_zh.h"
 
 #include <windows.h>  // (last: its macros)
 #include <shellapi.h>
@@ -187,7 +188,7 @@ void pc_update_notice(bool es) {
         Write(kv);
     }
     const std::string v = Shown(latest), mine = MH4U_APP_VERSION;
-    const std::string title = es ? "HAY UNA VERSIÓN NUEVA" : "A NEW VERSION IS OUT";
+    const std::string title = ui_pick(es, "HAY UNA VERSIÓN NUEVA", "A NEW VERSION IS OUT");
     const std::string text =
         es ? "La versión " + v + " ya está disponible (tienes la " + mine + "). Para actualizar, cierra el juego, descomprime "
                  "el zip nuevo y copia sus archivos sobre los de esta carpeta: tu partida y tus ajustes se quedan como están."
@@ -197,12 +198,12 @@ void pc_update_notice(bool es) {
     int answer = -1;
     if (const std::string dir = TestEnv("MH4U_TEST_SHOT_DIR"); !dir.empty()) {
         const std::string shot = dir + "/update_notice.png";
-        pc_message_screen(title, text, {}, {es ? "Ver" : "View", es ? "Más tarde" : "Later"}, es, shot.c_str());
+        pc_message_screen(title, text, {}, {ui_pick(es, "Ver", "View"), ui_pick(es, "Más tarde", "Later")}, es, shot.c_str());
     } else if (const std::string forced = TestEnv("MH4U_TEST_ANSWER"); !forced.empty()) {
         answer = std::atoi(forced.c_str());
         Log("answered by MH4U_TEST_ANSWER: " + forced);
     } else {
-        answer = pc_message_screen(title, text, {}, {es ? "Ver" : "View", es ? "Más tarde" : "Later"}, es);
+        answer = pc_message_screen(title, text, {}, {ui_pick(es, "Ver", "View"), ui_pick(es, "Más tarde", "Later")}, es);
     }
     if (answer != 0) return;  // (Later, or the window closed: on to the game)
     Log(std::string("View: ") + kPage);

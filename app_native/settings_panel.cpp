@@ -80,6 +80,7 @@
 #include "pc_input.h"  // (the PC's list of the controls: pc/pc_input.cpp)
 #endif
 #include "settings_locale.h"
+#include "ui_zh.h"
 #include "shared_screens.h"
 #include "touch.h"
 #include "ui.h"
@@ -138,7 +139,12 @@ std::function<void()> g_online_then;  // (what waits for it)
 const char* const THANKS_BODY = "To everyone who created this game, and to everyone who kept it alive over the years: thank you. This work is a love letter to the Monster Hunter series, with my deepest respect to the people who develop it.";
 enum { THEME_HUNTER, THEME_GOLD, THEME_BLUE };
 const char* const THEME_KEYS[] = {"hunter", "gold", "blue"};
-const char* const LANGUAGE_KEYS[] = {"auto", "en", "es"};
+const char* const LANGUAGE_KEYS[] = {"auto", "en", "es", "zh"};
+#ifdef __ANDROID__
+const char* const LANGUAGE_DEFAULT = "auto";  // (Android: its own menu has Chinese, gear_*_zh)
+#else
+const char* const LANGUAGE_DEFAULT = "zh";  // (the PC: 简体中文 for a new config; ui_zh.h)
+#endif
 #ifdef __ANDROID__
 // (1.0.2: "second", the touch screen on a second display of the device, second_screen.h; offered only while there is one)
 const char* const LAYOUT_KEYS[] = {"overlay", "stacked", "side", "second"};
@@ -237,7 +243,12 @@ struct Draft {
     bool lock_on = true;  // [Controls] LockOn: the Lock-on button, a pad's right stick click (touch.cpp)
     bool gyro_aim = false;  // [Controls] GyroAim, GyroSensitivity (tenths: 2..30): the gyro's aim (controls.cpp)
     int gyro_sens = 10;
-    int language = 0, theme = THEME_HUNTER, menu_scale = 100;
+#ifdef __ANDROID__
+    int language = 0;  // (Auto)
+#else
+    int language = 3;  // (the PC: 简体中文, ui_zh.h)
+#endif
+    int theme = THEME_HUNTER, menu_scale = 100;
     bool pause_background = true;
     bool updates = true;  // [Interface] Updates: the start looks for a newer release once a day (Notices.java)
     bool pause_menu = true;  // [Interface] PauseInMenu: the game waits while this menu is open, playing alone (android_main)
@@ -557,21 +568,53 @@ bool phone_spanish() {
     }
     return known == 1;
 }
-bool spanish_for(int language) { return language == 2 || (language == 0 && phone_spanish()); }
+// (the PC's Auto: the PC's language - Chinese, Spanish, else English; Android's Auto knows only Spanish)
+bool phone_chinese() {
+#ifdef __ANDROID__
+    return false;
+#else
+    static int known = -1;
+    if (known < 0) {
+        int n = 0;
+        SDL_Locale** loc = SDL_GetPreferredLocales(&n);
+        known = loc && n > 0 && loc[0]->language && !SDL_strncasecmp(loc[0]->language, "zh", 2);
+        SDL_free(loc);
+    }
+    return known == 1;
+#endif
+}
+bool chinese_for(int language) {
+#ifdef __ANDROID__
+    (void)language;
+    return false;
+#else
+    return language == 3 || (language == 0 && phone_chinese());
+#endif
+}
+bool spanish_for(int language) { return language == 2 || (language == 0 && !phone_chinese() && phone_spanish()); }
 bool spanish() { return spanish_for(s.draft.language); }
+bool chinese() { return chinese_for(s.draft.language); }
+// (the Chinese of an English text of the menu's, while the menu's language is Chinese: ui_zh.h)
+const char* zh_of(const char* english) { return chinese() ? ui_zh_find(english) : nullptr; }
 std::string help_of(const char* key);  // (an explanation by its key: HELP, below)
 struct Row;
 std::string help_text(const Row& r);  // (a row's: its own, or HELP's by its key)
 #ifndef __ANDROID__
 // (the PC: the words of a PC - a click, the PC, its network: pc_words, pc/pc_input.cpp)
-const char* tr(const char* text) { return pc_words(settings_text(spanish() ? 1 : 0, text)); }
+const char* tr(const char* text) {
+    if (const char* zh = zh_of(text)) return zh;
+    return pc_words(settings_text(spanish() ? 1 : 0, text));
+}
 #else
 const char* tr(const char* text) { return settings_text(spanish() ? 1 : 0, text); }
 #endif
 // (a row's own words in English and Spanish, kept beside the row: the 1.0 options' texts live with their rows, so each one
 // moves as a whole when the menu is arranged again)
 #ifndef __ANDROID__
-const char* en_es(const char* en, const char* es) { return pc_words(spanish() ? es : en); }
+const char* en_es(const char* en, const char* es) {
+    if (const char* zh = zh_of(en)) return zh;
+    return pc_words(spanish() ? es : en);
+}
 #else
 const char* en_es(const char* en, const char* es) { return spanish() ? es : en; }
 #endif
@@ -961,7 +1004,7 @@ Draft load() {
     d.mouse_inv_x = app_setting_bool("Mouse", "InvertX", false), d.mouse_inv_y = app_setting_bool("Mouse", "InvertY", false);
     d.button_icons = std::max(0, index_of(ICON_KEYS, app_setting("Controls", "ButtonIcons", "auto")));
 #endif
-    d.language = std::max(0, index_of(LANGUAGE_KEYS, app_setting("Interface", "Language", "auto")));
+    d.language = std::max(0, index_of(LANGUAGE_KEYS, app_setting("Interface", "Language", LANGUAGE_DEFAULT)));
     d.theme = std::max(0, index_of(THEME_KEYS, app_setting("Interface", "Theme", "hunter")));
     d.menu_scale = std::clamp(app_setting_int("Interface", "Scale", 100), 50, 200);
     d.pause_background = app_setting_bool("Interface", "PauseInBackground", true);
@@ -1698,7 +1741,10 @@ void restart_app() {
 // ---------------------------------------------------------------- the Multiplayer tab
 const ImU32 NET_GREEN = IM_COL32(132, 206, 98, 255);
 #ifndef __ANDROID__
-const char* say(const char* en, const char* es) { return pc_words(spanish() ? es : en); }
+const char* say(const char* en, const char* es) {
+    if (const char* zh = zh_of(en)) return zh;
+    return pc_words(spanish() ? es : en);
+}
 #else
 const char* say(const char* en, const char* es) { return spanish() ? es : en; }
 #endif
@@ -4144,7 +4190,7 @@ MENU_ENTRY("mods/cheats", 10, cheat_rows, reset_mods_cheats_10);
 
 // ---- System
 void rows_system_10(std::vector<Row>& r) {
-    add_choice(r, "language", "Language", s.draft.language, {tr("Phone's"), "English", "Español"}, [](int v) { s.draft.language = v; },
+    add_choice(r, "language", "Language", s.draft.language, {tr("Phone's"), "English", "Español", "简体中文"}, [](int v) { s.draft.language = v; },
                "Language");
 }
 void reset_system_10() { s.draft.language = defaults().language; }
@@ -5376,14 +5422,14 @@ const Help HELP[] = {
 };
 std::string help_of(const char* key) {
     for (const Help& h : HELP)
-        if (!strcmp(key, h.key)) return spanish() ? h.es : h.en;
+        if (!strcmp(key, h.key)) return zh_of(h.en) ? zh_of(h.en) : spanish() ? h.es : h.en;
     return "";
 }
 std::string help_text(const Row& r) {
 #ifndef __ANDROID__
     if (!r.help.empty() || r.key.empty()) return pc_words(r.help);
     for (const Help& h : HELP)
-        if (r.key == h.key) return pc_words(std::string(spanish() ? h.es : h.en));
+        if (r.key == h.key) return zh_of(h.en) ? std::string(zh_of(h.en)) : pc_words(std::string(spanish() ? h.es : h.en));
 #endif
     if (!r.help.empty() || r.key.empty()) return r.help;
     for (const Help& h : HELP)
@@ -7241,7 +7287,7 @@ float shader_plate(float y) {
         return y;
     }
     return notice_plate(y, (float)std::clamp((kDone - (now - done_at)) / .5, 0.0, 1.0), "",
-                        spanish() ? "Shaders armados." : "Shaders built.", 0, 0);
+                        ui_pick(spanish(), "Shaders armados.", "Shaders built."), 0, 0);
 }
 // PowerVR's last resort (perf_hint.c mem_watch, shared_screens.cpp: the process's map entries near the system's most, as
 // a BXM-8-256's driver made them until it closed, 4u-native #31): once the screens go to the app as pixels, the player is
@@ -7295,7 +7341,13 @@ void settings_panel_type_chat() {
 #endif
 
 bool settings_spanish() {
-    return spanish_for(std::max(0, index_of(LANGUAGE_KEYS, app_setting("Interface", "Language", "auto"))));
+    const int language = std::max(0, index_of(LANGUAGE_KEYS, app_setting("Interface", "Language", LANGUAGE_DEFAULT)));
+    ui_zh_set(chinese_for(language));  // (the PC's other pages ask this first: the Chinese table follows the saved language)
+    return spanish_for(language);
+}
+bool settings_chinese() {
+    settings_spanish();
+    return ui_zh_on();
 }
 
 void settings_panel(bool* open) {

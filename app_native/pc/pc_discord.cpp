@@ -35,6 +35,7 @@
 #include "platform/monster_names.h"
 #include "presence.h"
 #include "settings_panel.h"
+#include "../ui_zh.h"
 
 #include <windows.h>  // (last: its macros)
 
@@ -323,14 +324,14 @@ void make_activity() {
     a.start = since;
     a.large_text = "Monster Hunter 4 Ultimate";
     if (place == -1) {
-        a.details = es ? "En los menús" : "In the menus";
+        a.details = ui_pick(es, "En los menús", "In the menus");
         set_activity(&a);
         return;
     }
     const int w = info.weapon;
     const char* weapon = w >= 0 && w < 15 ? (es ? kWeaponEs[w] : kWeaponEn[w]) : nullptr;
     if (w >= 0 && w < 15 && kWeaponIcon[w]) a.small_image = kWeaponIcon[w];
-    std::string who = show_hunter ? info.name + ", " + (es ? "RC " : "HR ") + std::to_string(info.hr) : std::string();
+    std::string who = show_hunter ? info.name + ", " + (ui_pick(es, "RC ", "HR ")) + std::to_string(info.hr) : std::string();
     if (weapon) who += (who.empty() ? "" : " - ") + std::string(weapon);
     a.small_text = who;
     const std::string party_id = online ? room_party(room) : std::string();
@@ -341,12 +342,12 @@ void make_activity() {
             if (name.empty() || monsters.find(name) != std::string::npos) continue;
             monsters += (monsters.empty() ? "" : ", ") + name;
         }
-        a.details = !monsters.empty() ? (es ? "Cazando: " : "Hunting ") + monsters : (es ? "En una misión" : "On a quest");
+        a.details = !monsters.empty() ? (ui_pick(es, "Cazando: ", "Hunting ")) + monsters : (ui_pick(es, "En una misión", "On a quest"));
         const std::string map = language >= 1 && info.stage > 0 ? mh4n::platform::monster_names::MapName(language, info.stage)
                                                                : std::string();
         std::string area;
-        if (info.area == 0) area = es ? "Campamento" : "Camp";
-        else if (info.area > 0) area = (es ? "Zona " : "Area ") + std::to_string(info.area);
+        if (info.area == 0) area = ui_pick(es, "Campamento", "Camp");
+        else if (info.area > 0) area = (ui_pick(es, "Zona ", "Area ")) + std::to_string(info.area);
         a.state = map.empty() ? area : area.empty() ? map : map + ", " + area;
         a.large_text = map.empty() ? a.large_text : map;
         if (online || info.hunters > 1) {  // (the quest's hunters, not the room's)
@@ -354,8 +355,8 @@ void make_activity() {
             a.party_id = (online ? party_id : std::string("solo")) + "-q" + std::to_string(info.quest_id);
         }
     } else {
-        a.details = es ? "En el pueblo" : "In town";
-        if (online) a.details += es ? " (en línea)" : " (online)";
+        a.details = ui_pick(es, "En el pueblo", "In town");
+        if (online) a.details += ui_pick(es, " (en línea)", " (online)");
         a.state = who;
         if (online && room.room.member_slots > 0) {
             a.party = std::max<int>(1, static_cast<int>(room.members.size()));
@@ -400,8 +401,8 @@ void pc_discord_frame() {
 
 std::string pc_discord_status(bool es) {
     switch (g_state.load()) {
-    case 2: return es ? "Conectado a Discord" : "Connected to Discord";
-    case 1: return es ? "Discord no está abierto en esta PC" : "Discord isn't open on this PC";
+    case 2: return ui_pick(es, "Conectado a Discord", "Connected to Discord");
+    case 1: return ui_pick(es, "Discord no está abierto en esta PC", "Discord isn't open on this PC");
     default: return "";
     }
 }

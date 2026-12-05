@@ -35,6 +35,7 @@
 #include "app_version.h"
 #include "pc_app.h"
 #include "unzip.h"
+#include "../ui_zh.h"
 
 const char* const pcb_stage_names[PCB_STAGES] = {"tools", "extract", "recompile", "compile", "install"};
 
