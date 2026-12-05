@@ -43,11 +43,10 @@ void pc_mouse_rows(std::vector<Row>& r) {
         r.push_back(std::move(row));
     }
     add("mouse.menu", "Menu mouse", "Ratón en los menús", &s.draft.menu_mouse, "MenuMouse",
-        "In the game's menus the pointer stays free: over an entry it selects it, a left click chooses it (a tap there) and "
-        "a right click goes back (B). A click on no entry does nothing. As MHGU for PC's MenuMouse.",
-        "En los menús del juego el puntero queda libre: sobre una opción la selecciona, un clic izquierdo la elige (un "
-        "toque ahí) y un clic derecho vuelve atrás (B). Un clic fuera de las opciones no hace nada. Como MenuMouse de MHGU "
-        "para PC.");
+        "In the game's menus the pointer stays free: the wheel moves up and down, a left click confirms (A) and a right "
+        "click goes back (B). A left click on the touch screen is still a tap there.",
+        "En los menús del juego el puntero queda libre: la rueda sube y baja, un clic izquierdo confirma (A) y un clic "
+        "derecho vuelve atrás (B). Un clic izquierdo en la pantalla táctil sigue siendo un toque ahí.");
     action(r, "pc.controls", en_es("List of the controls", "Lista de los controles"), []() {
         close_menu(g_open);
         pc_help_show();
@@ -57,10 +56,10 @@ void pc_mouse_rows(std::vector<Row>& r) {
                           "Cada tecla, botón del ratón y botón del mando y lo que hace, sobre el juego. F2 también la muestra, "
                           "y F2, Esc o un clic la ocultan.");
     note(r, "pc.mouse.note",
-         en_es("Left click attacks (X). The right click is A only with the weapon out, in a menu or a talk: it never talks, "
+         en_es("Left click attacks (X). The right click is A only with the weapon out or in a talk (in the game's menus it is B): it never talks, "
                "gathers or carves by mistake (F does). Modifier keys (Ctrl, Alt) press their button when tapped alone, so "
                "Alt+Tab and Alt+Enter don't lock on.",
-               "El clic izquierdo ataca (X). El clic derecho es A solo con el arma afuera, en un menú o en una charla: nunca "
+               "El clic izquierdo ataca (X). El clic derecho es A solo con el arma afuera o en una charla (en los menús del juego es B): nunca "
                "habla, recolecta ni talla sin querer (F sí). Las teclas modificadoras (Ctrl, Alt) presionan su botón al "
                "tocarlas solas, así Alt+Tab y Alt+Enter no fijan el objetivo."),
          touch_look().dim);

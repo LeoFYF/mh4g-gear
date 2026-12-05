@@ -5098,6 +5098,8 @@ void touch_menu_mouse_forget(const char *why) {
 }
 
 void touch_menu_mouse_motion(float x, float y) {
+    constexpr bool kHoverTaps = false;  // (off: the cursor is moved by the wheel's D-pad presses, not by the hover)
+    if (!kHoverTaps) return;
     if (!controls_menu_mouse_engaged() || g_s.edit || ui_settings_open() || SDL_GetMouseState(nullptr, nullptr) != 0) return;  // (not while dragging)
     Port::Hooks::MenuHit h;
     if (!menu_mouse_hit(x, y, &h) || h.button || h.cell < 0) return;
@@ -5136,7 +5138,8 @@ bool touch_event(const SDL_Event &e, const UiScreens &screens) {
         g_mouse_tap_picture = false;
         const float x = e.tfinger.x * g_s.w, y = e.tfinger.y * g_s.h;
         const bool taken = finger_event(e);
-        if (g_mouse_tap_picture || menu_mouse_on_bottom(x, y)) menu_mouse_click(x, y);
+        // (the top screen's left click is A, controls.cpp: no entry-tap there; the touch screen's click is the stylus, as before)
+        if (menu_mouse_on_bottom(x, y)) menu_mouse_click(x, y);
         return taken;
     }
     if (!menu_mouse && e.type == SDL_EVENT_FINGER_UP && g_one_screen && Port::Hooks::Mh4gMenus()) {

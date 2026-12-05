@@ -500,6 +500,10 @@ void mods_spend() {  // (another key or button went down: the modifiers held are
 // Circle Pad: the game's cursor moves with the D-pad in its menus (the pause menu, the pouch, the item box, a shop, the
 // quest board), not with the Circle Pad, as MHGU for PC's WASD (g_keys_menu: each controls_input)
 bool g_keys_menu = false;
+bool g_menu_a_click = false;      // (the menu mouse) a left click on the top screen holds A, until it is let go
+int g_menu_wheel[8] = {};         // (the menu mouse) the wheel's notches waiting: D-pad Up (+1) or Down (-1), one press each
+int g_menu_wheel_n = 0;
+u32 g_menu_wheel_hold = 0;        // the D-pad press held this frame (let go on the next)
 const int kMoveBinds[4] = {BIND_MOVE_UP, BIND_MOVE_DOWN, BIND_MOVE_LEFT, BIND_MOVE_RIGHT};
 const u32 kMoveDpad[4] = {mh4n::kPadUp, mh4n::kPadDown, mh4n::kPadLeft, mh4n::kPadRight};
 #endif
@@ -570,6 +574,8 @@ u32 keys_held() {
 #ifndef __ANDROID__
     for (int k = 0; k < 4; k++)  // (a menu's: the movement keys are the D-pad)
         if (g_keys_menu && bind_held(kMoveBinds[k])) b |= kMoveDpad[k];
+    if (g_menu_a_click) b |= mh4n::kPadA;      // (the menu mouse's left click)
+    b |= g_menu_wheel_hold;                    // (and its wheel's press)
 #endif
     return b;
 }
@@ -880,7 +886,14 @@ bool mouse_event(const SDL_Event& e) {
         // (the hunt's capture: a click on the picture takes the mouse only in a hunt; a town's and a menu's clicks are taps)
         // (the menu mouse: in a menu of the game's no click captures it; the right click is B, its hunt keybind nothing)
         if (!take && controls_menu_mouse_engaged()) {
-            if (b != SDL_BUTTON_RIGHT || ui_settings_open() || typing()) return false;
+            if (ui_settings_open() || typing()) return false;
+            if (b == SDL_BUTTON_LEFT && picture && !g_pointer_on_touch) {  // (the top screen: A, anywhere on it)
+                g_menu_a_click = true;
+                pressed(mh4n::kPadA);
+                touch_menu_mouse_forget("A");
+                return true;
+            }
+            if (b != SDL_BUTTON_RIGHT) return false;  // (the touch screen's left click is the stylus's, touch.cpp)
             pressed(mh4n::kPadB);
             touch_menu_mouse_forget("B");
             return true;
@@ -910,6 +923,9 @@ bool mouse_event(const SDL_Event& e) {
         return false;
     }
     case SDL_EVENT_MOUSE_BUTTON_UP:
+#ifndef __ANDROID__
+        if (e.button.button == SDL_BUTTON_LEFT) g_menu_a_click = false;
+#endif
         if (e.button.button >= 1 && e.button.button <= SDL_BUTTON_X2) g_mouse_held &= ~(1u << e.button.button);
         return g_mouse_captured;
     case SDL_EVENT_MOUSE_MOTION:
@@ -917,6 +933,14 @@ bool mouse_event(const SDL_Event& e) {
         g_mouse_dx += e.motion.xrel, g_mouse_dy += e.motion.yrel;
         return true;
     case SDL_EVENT_MOUSE_WHEEL: {
+#ifndef __ANDROID__
+        if (!g_mouse_captured && controls_menu_mouse_engaged() && !ui_settings_open() && !typing()) {
+            // (the menu mouse: a notch is one D-pad press, up or down; the queue is the frames' to let each be seen)
+            const int d = static_cast<int>(e.wheel.integer_y) * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1);
+            for (int k = 0; k < std::min(std::abs(d), 8) && g_menu_wheel_n < 8; k++) g_menu_wheel[g_menu_wheel_n++] = d > 0 ? 1 : -1;
+            return true;
+        }
+#endif
         if (!g_mouse_captured) return false;
         const int n = static_cast<int>(e.wheel.integer_y) * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1);
 #ifndef __ANDROID__
@@ -1377,6 +1401,18 @@ ControlsInput controls_input(std::uint32_t game_frame) {
         if (g_mouse_a && !was)
             for (int k = 0; k < kBindKeys; k++)
                 if (is_mouse_code(g_set.binds.keys[BIND_A][k]) && code_held(g_set.binds.keys[BIND_A][k])) pressed(mh4n::kPadA);
+    }
+#endif
+#ifndef __ANDROID__
+    {  // (the menu mouse: one wheel notch a press, let go on the next frame; nothing once the menu is not engaged)
+        if (!controls_menu_mouse_engaged()) g_menu_a_click = false, g_menu_wheel_n = 0, g_menu_wheel_hold = 0;
+        else if (g_menu_wheel_hold) g_menu_wheel_hold = 0;
+        else if (g_menu_wheel_n > 0) {
+            g_menu_wheel_hold = g_menu_wheel[0] > 0 ? mh4n::kPadUp : mh4n::kPadDown;
+            for (int k = 1; k < g_menu_wheel_n; k++) g_menu_wheel[k - 1] = g_menu_wheel[k];
+            g_menu_wheel_n--;
+            pressed(g_menu_wheel_hold);
+        }
     }
 #endif
     u32 held = (pad ? pad_held(pad) : 0) | keys_held();
