@@ -69,6 +69,12 @@ void touch_note_pointer(float x, float y);
 // Mh4gRequestMenuDump) with the window's screens and the pointer; touch_menu_dump_poll (each frame) writes the dump to
 // menu_dump_<n>.txt in `home` once the game has made it, and says so in the log
 void touch_menu_dump_request();
+// (the menu wheel) The D-pad / L / R bit one notch (up or down) presses in the list the pointer is on, else the last one
+// it was on: L/R for a list of one column, Left/Right for a grid, Up/Down if the list was set so; menu_wheel.txt in the
+// home keeps each list group's choice (lr | dpad_lr | dpad_ud). The hover sleeps till the pointer moves away.
+std::uint32_t touch_menu_wheel_bit(bool up);
+// (the WheelMode key, F6) The wheel mode of that list: L/R, Left/Right, Up/Down in turn, kept and noticed
+void touch_menu_wheel_cycle();
 void touch_menu_dump_poll(const std::string& home);
 #endif
 void touch_toggle_bottom();

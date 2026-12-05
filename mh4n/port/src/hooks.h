@@ -106,6 +106,10 @@ int TargetCamMonster();
 void ScrollItemBar(int steps);
 /// The app's finger held on the item bar: the bar open, its neighbours shown, as while L is held (without L). Any thread.
 void HoldItemBarOpen(bool open);
+/// (the PC's mouse wheel on the item bar) The bar open the same way (its neighbours shown) for `ms` from now, while it is
+/// on the screen: each step of the wheel calls it again, so the expanded bar stays up a moment after the last. 0 closes it
+/// at once (another button pressed). Any thread.
+void ShowItemBarNeighbours(int ms);
 
 /// A tap on the target camera (the app's tap on its icon, which the single-screen mod puts on the top screen): what the
 /// touch screen's panel does with a tap (one monster: on and off; two: the first, the second, off). In a hunt, at the
@@ -317,6 +321,7 @@ struct MenuClick {
     std::uint32_t group = 0;     // the list's group (name hash), 0: none
     int entry = -1, cursor = -1; // row by row
     int rows = 0, cols = 0;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // the entry's rect on the top screen (entry >= 0): the hover acts only inside it
 };
 MenuClick Mh4gMenuClick(float x, float y);
 

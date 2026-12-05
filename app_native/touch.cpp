@@ -63,6 +63,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <atomic>
@@ -5112,6 +5113,27 @@ struct MenuJump {
 bool g_hover_again = false;
 unsigned g_jump_after = 0;
 float g_hover_px = NAN, g_hover_py = NAN;  // the hover's last pointer (render pixels)
+// The entry the hover last acted on (its rect on the top screen): the pointer within 3 px of it stays on it (no flicker
+// at the borders); and the pointer where the wheel was last used: the hover sleeps until it moves away from there
+struct HoverLast {
+    bool valid = false;
+    std::uint32_t group = 0;
+    int entry = -1;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+} g_hover_last;
+struct WheelAnchor {
+    bool on = false;
+    float x = 0, y = 0;
+} g_wheel_anchor;
+// The list the wheel works on: the one under the pointer last (a cursor read in it)
+struct CurList {
+    std::uint32_t group = 0;
+    int rows = 0, cols = 0;
+} g_cur_list;
+// (per list group: 0 L/R, 1 Left/Right, 2 Up/Down; menu_wheel.txt in the home)
+std::unordered_map<std::uint32_t, int> g_wheel_modes;
+std::string g_wheel_home;
+bool g_wheel_loaded = false;
 bool top_point(float x, float y, float *tx, float *ty) {
     if (g_top.w <= 0 || g_top.h <= 0) return false;
     *tx = 400 * (x - g_top.x) / g_top.w, *ty = 240 * (y - g_top.y) / g_top.h;
@@ -5182,8 +5204,15 @@ void touch_menu_stylus_end() {
 void touch_menu_mouse_motion(float x, float y) {
     // (the hover: the game's cursor follows the pointer over a top-screen entry, by D-pad moves, never A. While moves are
     // in flight the cursor is tracked here, not read: the game draws it a frame or two late)
-    if (!controls_menu_mouse_engaged()) { g_hover_target = {}; g_hover_exp = {}; g_jump = {}; return; }
+    if (!controls_menu_mouse_engaged()) {
+        g_hover_target = {}, g_hover_exp = {}, g_jump = {}, g_hover_last = {}, g_wheel_anchor = {}, g_cur_list = {};
+        return;
+    }
     g_hover_px = x, g_hover_py = y;
+    if (g_wheel_anchor.on) {  // (the wheel just turned: the pointer's jitter is not a hover; moving away is)
+        if (std::fabs(x - g_wheel_anchor.x) < 8 && std::fabs(y - g_wheel_anchor.y) < 8) return;
+        g_wheel_anchor.on = false;
+    }
     if (g_jump.on) { g_hover_again = true; return; }  // (a jump going: read again once it is done, touch_menu_jump_frame)
     if (g_s.edit || ui_settings_open() || SDL_GetMouseState(nullptr, nullptr) != 0 || g_hover_frame == g_app_frame) return;
     float tx = 0, ty = 0;
@@ -5191,6 +5220,13 @@ void touch_menu_mouse_motion(float x, float y) {
     g_hover_frame = g_app_frame;
     const Port::Hooks::MenuClick c = Port::Hooks::Mh4gMenuClick(tx, ty);
     if (c.entry < 0 || c.kind == Port::Hooks::CLICK_A || c.cols <= 0) return;
+    g_cur_list = {c.group, c.rows, c.cols};
+    // (only inside an entry, 1 px in from its edges; the entry hovered last kept while within 3 px of it)
+    if (!(tx >= c.x0 + 1 && tx < c.x1 - 1 && ty >= c.y0 + 1 && ty < c.y1 - 1)) return;
+    if (g_hover_last.valid && g_hover_last.group == c.group && g_hover_last.entry != c.entry &&
+        tx >= g_hover_last.x0 - 3 && tx < g_hover_last.x1 + 3 && ty >= g_hover_last.y0 - 3 && ty < g_hover_last.y1 + 3)
+        return;
+    g_hover_last = {true, c.group, c.entry, c.x0, c.y0, c.x1, c.y1};
     const MenuTarget t{c.group, c.entry};
     const int tr = c.entry / c.cols, tc = c.entry % c.cols;
     const bool tracked = g_hover_exp.valid && g_hover_exp.group == c.group && g_hover_exp.cols == c.cols;
@@ -5245,7 +5281,7 @@ void touch_menu_mouse_motion(float x, float y) {
 // instead. The hover read again where the pointer rests once the cursor settles
 static void touch_menu_jump_frame() {
     if (!controls_menu_mouse_engaged()) {
-        g_jump = {}, g_hover_again = false;
+        g_jump = {}, g_hover_again = false, g_cur_list = {}, g_hover_last = {}, g_wheel_anchor = {};
         return;
     }
     if (g_jump.on) {
@@ -5262,6 +5298,77 @@ static void touch_menu_jump_frame() {
         g_hover_again = false, g_hover_frame = ~0u;
         touch_menu_mouse_motion(g_hover_px, g_hover_py);
     }
+}
+
+// ---- (the PC's menu wheel) What a notch does in the list the pointer is on (else the last one it was on): L/R (the
+// default of a list of one column), Left/Right (a grid: the default of a list of columns), or Up/Down; kept per list group
+// in menu_wheel.txt ("<group hash> lr|dpad_lr|dpad_ud"), the WheelMode key changing the list's
+namespace {
+const char *const kWheelFile = "/menu_wheel.txt";
+const char *const kWheelNames[3] = {"lr", "dpad_lr", "dpad_ud"};
+const char *const kWheelText[3] = {"L/R", "Left/Right", "Up/Down"};
+// (built-in: lists whose wheel is not L/R by default, group hash -> mode; none known for sure yet)
+void wheel_load() {
+    if (g_wheel_loaded || g_wheel_home.empty()) return;
+    g_wheel_loaded = true;
+    FILE *f = fopen((g_wheel_home + kWheelFile).c_str(), "rb");
+    if (!f) return;
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '#') continue;
+        char name[64] = {};
+        unsigned h = 0;
+        if (sscanf(line, "%x %63s", &h, name) != 2) continue;
+        for (int m = 0; m < 3; m++)
+            if (!strcmp(name, kWheelNames[m])) g_wheel_modes[h] = m;
+    }
+    fclose(f);
+}
+void wheel_save() {
+    if (g_wheel_home.empty()) return;
+    FILE *f = fopen((g_wheel_home + kWheelFile).c_str(), "wb");
+    if (!f) return;
+    fputs("# The menu wheel per list: <group hash> lr | dpad_lr | dpad_ud (L/R, Left/Right, Up/Down)\n", f);
+    for (const auto &kv : g_wheel_modes) fprintf(f, "%08X %s\n", kv.first, kWheelNames[kv.second]);
+    fclose(f);
+}
+int wheel_mode() {
+    wheel_load();
+    if (g_cur_list.group == 0) return 0;
+    const auto it = g_wheel_modes.find(g_cur_list.group);
+    return it != g_wheel_modes.end() ? it->second : (g_cur_list.cols > 1 ? 1 : 0);
+}
+}  // namespace
+
+std::uint32_t touch_menu_wheel_bit(bool up) {
+    if (std::isfinite(g_hover_px) && !g_s.edit) {  // (the list under the pointer now, if any)
+        float tx = 0, ty = 0;
+        if (Port::Hooks::Mh4gMenus() && top_point(g_hover_px, g_hover_py, &tx, &ty)) {
+            const Port::Hooks::MenuClick c = Port::Hooks::Mh4gMenuClick(tx, ty);
+            if (c.entry >= 0 && c.cols > 0) g_cur_list = {c.group, c.rows, c.cols};
+        }
+        g_wheel_anchor = {true, g_hover_px, g_hover_py};  // (the hover sleeps: the wheel moves the cursor)
+    }
+    switch (wheel_mode()) {
+    case 1: return up ? mh4n::kPadLeft : mh4n::kPadRight;
+    case 2: return up ? mh4n::kPadUp : mh4n::kPadDown;
+    default: return up ? mh4n::kPadL : mh4n::kPadR;
+    }
+}
+
+void touch_menu_wheel_cycle() {
+    if (!controls_menu_mouse_engaged() || g_cur_list.group == 0) {
+        fprintf(stderr, "[Info] Controls: wheel mode: no list known (point at a menu's list first)\n");
+        return;
+    }
+    const int m = (wheel_mode() + 1) % 3;
+    g_wheel_modes[g_cur_list.group] = m;
+    wheel_save();
+    fprintf(stderr, "[Info] Controls: wheel in group %08X: %s\n", g_cur_list.group, kWheelText[m]);
+    char en[96], es[96];
+    snprintf(en, sizeof en, "Menu wheel in this list: %s", kWheelText[m]);
+    snprintf(es, sizeof es, "Rueda en esta lista: %s", kWheelText[m]);
+    settings_panel_notice(en, es, 3);
 }
 
 // ---- (the PC's DumpMenu key, F8) The open game menu's layouts (Port::Hooks::Mh4gRequestMenuDump) to menu_dump_<n>.txt
@@ -5300,6 +5407,7 @@ void touch_menu_dump_request() {
 }
 
 void touch_menu_dump_poll(const std::string &home) {
+    if (g_wheel_home.empty()) g_wheel_home = home;
     if (!g_dump.asked) return;
     std::string text;
     if (!Port::Hooks::Mh4gTakeMenuDump(&text)) {

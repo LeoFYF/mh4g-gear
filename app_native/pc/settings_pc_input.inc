@@ -59,9 +59,9 @@ void pc_mouse_rows(std::vector<Row>& r) {
         r.push_back(std::move(row));
     }
     add("mouse.menu", "Menu mouse", "Ratón en los menús", &s.draft.menu_mouse, "MenuMouse",
-        "In the game's menus the pointer stays free (also on the title, the save choice and the character's creation): the wheel is L / R (pages and tabs), a left click confirms (A) and a right "
+        "In the game's menus the pointer stays free (also on the title, the save choice and the character's creation): the wheel is L / R (pages and tabs; Left / Right in a grid, F6 changes it for a list), a left click confirms (A) and a right "
         "click goes back (B). A left click on the touch screen is still a tap there.",
-        "En los menús del juego el puntero queda libre (también en el título, la elección de partida y la creación del personaje): la rueda es L / R (páginas y pestañas), un clic izquierdo confirma (A) y un clic "
+        "En los menús del juego el puntero queda libre (también en el título, la elección de partida y la creación del personaje): la rueda es L / R (páginas y pestañas; Izquierda / Derecha en una cuadrícula, F6 la cambia para una lista), un clic izquierdo confirma (A) y un clic "
         "derecho vuelve atrás (B). Un clic izquierdo en la pantalla táctil sigue siendo un toque ahí.");
     add("mouse.fastcursor", "Fast menu cursor", "Cursor rápido en los menús", &s.draft.fast_menu_cursor, "FastMenuCursor",
         "With the menu mouse, the game's cursor jumps to the entry under the pointer at once instead of stepping there. "
@@ -79,8 +79,8 @@ void pc_mouse_rows(std::vector<Row>& r) {
                           "Cada tecla, botón del ratón y botón del mando y lo que hace, sobre el juego. F2 también la muestra, "
                           "y F2, Esc o un clic la ocultan.");
     note(r, "pc.mouse.note",
-         en_es("In a hunt the left click is X and the right click is A. In the villages, the Gathering Hall and the game's menus the left click is A and the right click is B (a left click on the touch screen is still a tap there); in menus the wheel is L / R. Outside a hunt (villages, Gathering Hall, menus, title) Space is A instead of B (Escape stays B). Modifier keys (Ctrl, Alt) press their button when tapped alone, so Alt+Tab and Alt+Enter don't lock on. In a hunt Left Shift is R (run) only with the weapon sheathed, and a mouse side button (Mouse 4, 5) is R only with the weapon out; in menus Shift is R.",
-               "En una cacería el clic izquierdo es X y el derecho es A. En las aldeas, el Gremio y los menús del juego el clic izquierdo es A y el derecho es B (un clic izquierdo en la pantalla táctil sigue siendo un toque); en los menús la rueda es L / R. Fuera de una cacería (aldeas, Gremio, menús, título) Espacio es A en lugar de B (Esc sigue siendo B). Las teclas modificadoras (Ctrl, Alt) presionan su botón al tocarlas solas, así Alt+Tab y Alt+Enter no fijan el objetivo. En una cacería Shift izquierdo es R (correr) solo con el arma enfundada, y un botón lateral del ratón (Ratón 4, 5) es R solo con el arma desenfundada; en los menús Shift es R."),
+         en_es("In a hunt the left click is X and the right click is A. In the villages, the Gathering Hall and the game's menus the left click is A and the right click is B (a left click on the touch screen is still a tap there); in menus the wheel is Left / Right in a grid and L / R in a single column (F6 changes it for a list). Outside a hunt (villages, Gathering Hall, menus, title) Space is A instead of B (Escape stays B). Modifier keys (Ctrl, Alt) press their button when tapped alone, so Alt+Tab and Alt+Enter don't lock on. In a hunt Left Shift is R (run) only with the weapon sheathed, and a mouse side button (Mouse 4, 5) is R only with the weapon out; in menus Shift is R.",
+               "En una cacería el clic izquierdo es X y el derecho es A. En las aldeas, el Gremio y los menús del juego el clic izquierdo es A y el derecho es B (un clic izquierdo en la pantalla táctil sigue siendo un toque); en los menús la rueda es Izquierda / Derecha en una cuadrícula y L / R en una sola columna (F6 la cambia para una lista). Fuera de una cacería (aldeas, Gremio, menús, título) Espacio es A en lugar de B (Esc sigue siendo B). Las teclas modificadoras (Ctrl, Alt) presionan su botón al tocarlas solas, así Alt+Tab y Alt+Enter no fijan el objetivo. En una cacería Shift izquierdo es R (correr) solo con el arma enfundada, y un botón lateral del ratón (Ratón 4, 5) es R solo con el arma desenfundada; en los menús Shift es R."),
          touch_look().dim);
 }
 void reset_pc_mouse() {
@@ -133,6 +133,9 @@ void pc_bind_help(int i, Row& row) {
                          "corner at the other side). Not kept for the next start.",
                          "Intercambia los lugares de la pantalla superior y la táctil en el diseño (arriba y abajo, izquierda y "
                          "derecha, o la esquina del otro lado). No se guarda para el próximo inicio.");
+    if (i == BIND_WHEEL_MODE)
+        row.help = en_es("In a game menu, changes what the mouse wheel does in the list under the pointer (else the last one it was on): L / R, Left / Right, or Up / Down, in turn. Kept for that list in menu_wheel.txt in the home folder (lines like 1A2B3C4D dpad_lr; lr, dpad_lr, dpad_ud). By default a grid uses Left / Right and a single column L / R.",
+                         "En un menú del juego, cambia lo que hace la rueda del ratón en la lista bajo el puntero (si no, la última en que estuvo): L / R, Izquierda / Derecha, o Arriba / Abajo, por turnos. Se guarda para esa lista en menu_wheel.txt en la carpeta de inicio (líneas como 1A2B3C4D dpad_lr; lr, dpad_lr, dpad_ud). Por defecto una cuadrícula usa Izquierda / Derecha y una sola columna L / R.");
     if (i == BIND_DUMP_MENU)
         row.help = en_es("A diagnostic: while a game menu is open, writes its layouts (the panes the menu mouse reads) to "
                          "menu_dump_<n>.txt beside log.txt, to send with a report on the menu mouse.",

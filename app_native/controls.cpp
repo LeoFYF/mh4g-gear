@@ -917,6 +917,19 @@ void mouse_free(const char* why) {
 void wheel_turn(int n) {  // (n notches up, > 0)
     const int code = n > 0 ? kKeyWheelUp : kKeyWheelDown;
     if (bind_has(BIND_ITEM_LEFT, code) || bind_has(BIND_ITEM_RIGHT, code)) {
+#ifndef __ANDROID__
+        // (a hunt) the game's expanded item bar, the items on both sides of the chosen one shown, as while L is held and Y
+        // or A turns it: the hooks set the bar's own "open" bit (as the touch screen's long press on the bar) a moment
+        // past the last notch, without L (L would turn the camera behind the hunter); shown only while the bar is
+        if (!touch_editing()) {
+            constexpr int kWheelItemOpenMs = 600;  // (shown open this long after the last notch)
+            static bool said = false;
+            if (!said) said = true, std::fprintf(stderr, "[Info] Controls: the wheel turns the item bar open (its "
+                                                         "neighbours shown, as with L held: the bar's open bit, %d ms)\n",
+                                                 kWheelItemOpenMs);
+            Port::Hooks::ShowItemBarNeighbours(kWheelItemOpenMs);
+        }
+#endif
         for (int k = 0; k < std::min(std::abs(n), 4); k++) touch_item_key(bind_has(BIND_ITEM_LEFT, code) ? -1 : 1);
         return;
     }
@@ -1001,7 +1014,7 @@ bool mouse_event(const SDL_Event& e) {
         if (!g_mouse_captured && controls_menu_mouse_engaged() && !ui_settings_open() && !typing()) {
             // (the menu mouse: a notch is one L (up) or R (down) press, the pages and tabs; the queue is the frames' to let each be seen)
             const int d = static_cast<int>(e.wheel.integer_y) * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1);
-            const u32 bit = d > 0 ? mh4n::kPadL : mh4n::kPadR;
+            const u32 bit = touch_menu_wheel_bit(d > 0);  // (L/R, or the D-pad: touch.cpp's per-list wheel mode)
             int queued = 0, last_wheel = -1;  // (the wheel's presses waiting, and the last one's place)
             for (int k = 0; k < g_menu_wheel_n; k++)
                 if (g_menu_kind[k] == 0) queued++, last_wheel = k;
@@ -1610,6 +1623,12 @@ ControlsInput controls_input(std::uint32_t game_frame) {
     }
     out.buttons = bits & 0xfff;
 #ifndef __ANDROID__
+    {  // (the wheel's item bar held open: another button pressed closes it at once, so that Y, A, X, B are the game's own)
+        static u32 was = 0;
+        const u32 face = mh4n::kPadA | mh4n::kPadB | mh4n::kPadX | mh4n::kPadY | mh4n::kPadL | mh4n::kPadR;
+        if (bits & ~was & face) Port::Hooks::ShowItemBarNeighbours(0);
+        was = bits;
+    }
     {  // (the menu mouse: the cursor moved by the keys or a controller - the entry it is on is not the pointer's any more)
         static u32 was = 0;
         const u32 moves = mh4n::kPadUp | mh4n::kPadDown | mh4n::kPadLeft | mh4n::kPadRight | mh4n::kPadA | mh4n::kPadB |
@@ -1773,7 +1792,7 @@ Keybinds controls_default_binds() {
     for (int i = 0; i < 4; i++) set(BIND_SCREEN_ITEM1 + i, {SDL_SCANCODE_1 + i});
     set(BIND_TOWN_GESTURES, {SDL_SCANCODE_G});
     set(BIND_FREE_MOUSE, {SDL_SCANCODE_F3}), set(BIND_SWAP_SCREENS, {SDL_SCANCODE_F4});
-    set(BIND_DUMP_MENU, {SDL_SCANCODE_F8});  // (a diagnostic: the open game menu's layouts to menu_dump_<n>.txt)
+    set(BIND_WHEEL_MODE, {SDL_SCANCODE_F6}), set(BIND_DUMP_MENU, {SDL_SCANCODE_F8});  // (a diagnostic: the open game menu's layouts to menu_dump_<n>.txt)
 #endif
     return b;
 }

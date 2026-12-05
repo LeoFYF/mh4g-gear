@@ -318,6 +318,10 @@ void pc_bind_pressed(int bind) {
         pc_display_swap_screens_toggle();
         return;
     }
+    if (bind == BIND_WHEEL_MODE) {
+        touch_menu_wheel_cycle();
+        return;
+    }
     if (bind == BIND_DUMP_MENU) {
         touch_menu_dump_request();
         return;

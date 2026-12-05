@@ -2545,9 +2545,19 @@ constexpr u32 ITEMS_FLAGS = 0xec;
 constexpr u32 ITEMS_FLAG_OPEN = 0x100000;
 std::atomic<bool> item_open_asked{false};   // HoldItemBarOpen
 u32 item_open_set = 0;                      // the item info whose bit the hooks set, 0 none
+// (the PC's wheel on the item bar: ShowItemBarNeighbours) The bar open the same way, until then (steady ns; 0 none): the
+// game's expanded bar, the items on both sides shown, as while L is held and Y or A turns it, without L (which turns the
+// camera behind the hunter)
+std::atomic<s64> item_open_until{0};
+
+bool ItemOpenTimed() {
+    const s64 until = item_open_until.load(std::memory_order_relaxed);
+    return until != 0 && SteadyNs() < until;
+}
 
 void ItemBarHold(RCtx* ctx) {
-    const bool asked = item_open_asked.load(std::memory_order_relaxed);
+    const bool asked = item_open_asked.load(std::memory_order_relaxed) ||
+                       (ItemOpenTimed() && item_bar_drawn_at != 0 && frames - item_bar_drawn_at <= ITEM_BAR_FRAMES);
     if (!asked && item_open_set == 0) {
         return;
     }
@@ -4423,7 +4433,8 @@ void NoteLayout(RCtx* ctx, u32 object, u32 screen) {
 void ItemInput(RCtx* ctx, u32 hunter, bool enabled) {
     const u32 items = hunter ? rd32(ctx, hunter + HUNTER_ITEMS) : 0;
     const u32 previous = item_info_open;
-    const u32 open = enabled && HeapPointer(items) && item_open_asked.load(std::memory_order_relaxed) ? items : 0;
+    const u32 open =
+        enabled && HeapPointer(items) && (item_open_asked.load(std::memory_order_relaxed) || ItemOpenTimed()) ? items : 0;
     if (HeapPointer(previous) && previous == items && previous != open) {
         wr32(ctx, previous + ITEMS_FLAGS, rd32(ctx, previous + ITEMS_FLAGS) & ~ITEMS_FLAG_OPEN);
     }
@@ -5462,6 +5473,7 @@ MenuClick MenuClickLocked(float x, float y, bool quiet) {
             continue;
         }
         r.group = g.hash, r.rows = l.rows, r.cols = l.cols;
+        r.x0 = l.boxes[l.clicked].x0, r.y0 = l.boxes[l.clicked].y0, r.x1 = l.boxes[l.clicked].x1, r.y1 = l.boxes[l.clicked].y1;
         r.entry = l.row[l.clicked] * l.cols + l.col[l.clicked];
         r.cursor = l.row[cursor] * l.cols + l.col[cursor];
         r.down = l.row[l.clicked] - l.row[cursor], r.right = l.col[l.clicked] - l.col[cursor];
@@ -6511,6 +6523,10 @@ void TapTargetCamera() {
 
 void HoldItemBarOpen(bool open) {
     item_open_asked = open;
+}
+
+void ShowItemBarNeighbours(int ms) {
+    item_open_until = ms > 0 ? SteadyNs() + static_cast<s64>(ms) * 1'000'000 : 0;
 }
 
 void ScrollItemBar(int steps) {
