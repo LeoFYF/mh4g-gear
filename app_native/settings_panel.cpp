@@ -5525,6 +5525,11 @@ void keep_visible(ImGuiWindow* w, const ImRect& rect) {
 }
 void back_keys(bool* open) {
     bool back = pressed(face_key(1)) || pressed(ImGuiKey_Escape) || pressed(ImGuiKey_AppBack);
+#ifndef __ANDROID__  // (the PC: the right mouse button goes back; not while a key or button is being chosen - it is the binding)
+    if (s.view != View::KeyCapture && s.view != View::PadCapture && ImGui::IsMouseClicked(ImGuiMouseButton_Right, false) &&
+        !ImGui::GetIO().WantTextInput)
+        back = true;
+#endif
     if (request_close.exchange(false)) {
         if (s.view == View::PadMap) padmap_cancel();
         if (s.view != View::CloseChanges) ask_close(open);  // (the question is up already: it stays)
@@ -6061,6 +6066,13 @@ void finger_scroll(ImGuiWindow* w) {
         if (d.window == w->ID && std::fabs(d.velocity) > s.m.H * .3f) s.swallow = true;
         d = {w->ID, io.MousePos.y, w->Scroll.y, w->Scroll.y, 0, true, false};
     }
+#ifndef __ANDROID__  // (the PC: the mouse's wheel scrolls the list under the pointer, 3 rows a notch; not while a key is chosen)
+    if (io.MouseWheel != 0 && g.HoveredWindow == w && w->ScrollMax.y > 0 && s.view != View::KeyCapture) {
+        if (d.window == w->ID) d.velocity = 0, d.pressed = d.moving = false;
+        ImGui::SetScrollY(w, std::clamp(w->Scroll.y - io.MouseWheel * s.m.row * 3.f, 0.f, w->ScrollMax.y));
+        return;
+    }
+#endif
     if (d.window != w->ID) return;
     if (d.pressed && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         if (!d.moving && std::fabs(io.MousePos.y - d.from) > s.m.H * .022f) {
