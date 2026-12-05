@@ -5143,6 +5143,10 @@ void touch_item_key(int dir) {
 }
 bool touch_controls_shown() { return g_s.visible || g_s.gear_only; }
 bool touch_game_menu() { return g_menu_layout; }
+bool touch_camera_free() {
+    return g_game.place == 2 && g_game.menu != 1 && !g_menu_layout && g_game.front_end != 1 && !g_town_edit && !g_s.edit &&
+           Port::Hooks::CameraTurnActive();
+}
 
 bool touch_mouse_click_on_picture(Uint64 click_ns) {
     const bool on = g_mouse_tap_picture && click_ns >= g_mouse_tap_ns && click_ns - g_mouse_tap_ns < 100 * MS;

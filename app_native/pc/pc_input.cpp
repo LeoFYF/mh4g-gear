@@ -15,6 +15,7 @@
 #include "app_settings.h"
 #include "controls.h"
 #include "hooks.h"
+#include "pc_display.h"
 #include "pc_net.h"
 #include "imgui.h"
 #include "quick_items.h"
@@ -164,6 +165,8 @@ std::vector<Line> keyboard_lines() {
     row(L("Settings", "Opciones"), "F1");
     row(L("Full screen", "Pantalla completa"), "F11, Alt+Enter");
     row(L("This list", "Esta lista"), keys_of(b, BIND_HELP));
+    row(L("Free the mouse", "Liberar el ratón"), keys_of(b, BIND_FREE_MOUSE));
+    row(L("Swap the screens", "Intercambiar las pantallas"), keys_of(b, BIND_SWAP_SCREENS));
     return v;
 }
 std::vector<Line> other_lines() {
@@ -305,6 +308,14 @@ void pc_bind_pressed(int bind) {
         g_tap_until = SDL_GetTicks() + kTapMs;
         std::fprintf(stderr, "[input] item shortcut %d: a tap at %d, %d (panel slot %d%s)\n", i + 1, g_tap_x, g_tap_y,
                      g.touch_items_slot, g.touch_items_wide ? ", wide" : "");
+        return;
+    }
+    if (bind == BIND_FREE_MOUSE) {
+        controls_mouse_toggle_free();
+        return;
+    }
+    if (bind == BIND_SWAP_SCREENS) {
+        pc_display_swap_screens_toggle();
         return;
     }
     if (bind >= BIND_TOWN_CARDS && bind <= BIND_TOWN_HIRE) {

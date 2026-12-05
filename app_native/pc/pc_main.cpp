@@ -442,14 +442,16 @@ Layout ComputeLayout(int w, int h, u32 top_w, u32 top_h, u32 bot_w, u32 bot_h, b
     if (bottom_shown && d.mode == DisplayOptions::Stacked) {
         const float scale = std::min(w / std::max(tw, bw), h / (th + bh));
         const float x0 = (w - tw * scale) / 2, y0 = (h - (th + bh) * scale) / 2;
-        l.top = {x0, y0, tw * scale, th * scale};
-        l.bottom = {(w - bw * scale) / 2, y0 + th * scale, bw * scale, bh * scale};
+        const bool swap = pc_display_screens_swapped();  // (the touch screen above)
+        l.top = {x0, swap ? y0 + bh * scale : y0, tw * scale, th * scale};
+        l.bottom = {(w - bw * scale) / 2, swap ? y0 : y0 + th * scale, bw * scale, bh * scale};
     } else if (bottom_shown && d.mode == DisplayOptions::Side) {
         const float scale = std::min(w / (tw + bw * 0.5f), h / th);
         const float bs = scale * 0.5f;
         const float x0 = (w - (tw * scale + bw * bs)) / 2;
-        l.top = {x0, (h - th * scale) / 2, tw * scale, th * scale};
-        l.bottom = {x0 + tw * scale, (h - bh * bs) / 2, bw * bs, bh * bs};
+        const bool swap = pc_display_screens_swapped();  // (the touch screen at the left)
+        l.top = {swap ? x0 + bw * bs : x0, (h - th * scale) / 2, tw * scale, th * scale};
+        l.bottom = {swap ? x0 : x0 + tw * scale, (h - bh * bs) / 2, bw * bs, bh * bs};
     } else {
         const float scale = std::min(w / tw, h / th);
         l.top = {(w - tw * scale) / 2, (h - th * scale) / 2, tw * scale, th * scale};
@@ -457,7 +459,8 @@ Layout ComputeLayout(int w, int h, u32 top_w, u32 top_h, u32 bot_w, u32 bot_h, b
         if (bottom_shown && d.mode != DisplayOptions::Window) {
             const float bs = (h * d.size) / bh;
             const float bwp = bw * bs, bhp = bh * bs, m = 8;
-            const bool right = d.corner == 0 || d.corner == 2, below = d.corner == 0 || d.corner == 1;
+            // (swapped: the touch screen's corner at the other side)
+            const bool right = (d.corner == 0 || d.corner == 2) != pc_display_screens_swapped(), below = d.corner == 0 || d.corner == 1;
             l.bottom = {right ? w - bwp - m : m, below ? h - bhp - m : m, bwp, bhp};
         }
     }
@@ -1925,6 +1928,22 @@ int main(int argc, char* argv[]) {
                     controls_shortcut_used();
                     pc_display_toggle(window);
                     continue;
+                }
+            }
+            // (the free pointer over the touch screen's picture: no capture there, a click is a touch)
+            if ((e.type == SDL_EVENT_MOUSE_MOTION && e.motion.which != SDL_TOUCH_MOUSEID) ||
+                (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which != SDL_TOUCH_MOUSEID)) {
+                if (!controls_mouse_captured()) {
+                    const SDL_WindowID wid = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.windowID : e.button.windowID;
+                    if (wid != SDL_GetWindowID(window)) {
+                        controls_pointer_on_touch_screen(true);  // (the touch screen's own window)
+                    } else {
+                        SDL_Event c = e;
+                        SDL_ConvertEventToRenderCoordinates(renderer, &c);
+                        const float px = e.type == SDL_EVENT_MOUSE_MOTION ? c.motion.x : c.button.x;
+                        const float py = e.type == SDL_EVENT_MOUSE_MOTION ? c.motion.y : c.button.y;
+                        controls_pointer_on_touch_screen(inside_bottom(px, py));
+                    }
                 }
             }
             // (the touch screen's own window: a click or a drag there is a finger on the touch screen, nothing else)

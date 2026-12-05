@@ -24,6 +24,24 @@ void pc_mouse_rows(std::vector<Row>& r) {
     add("mouse.invy", "Invert the mouse up and down", "Invertir el ratón arriba y abajo", &s.draft.mouse_inv_y, "InvertY",
         "Moving the mouse up turns the camera down, as in a flight game.",
         "Mover el ratón hacia arriba baja la cámara, como en un juego de aviones.");
+    {
+        const std::vector<std::string> names = {en_es("Hunt", "Cacería"), en_es("Click", "Clic")};
+        Row row;
+        row.id = "mouse.capture", row.title = en_es("Mouse capture", "Captura del ratón"), row.key = "Capture";
+        const int sel = std::clamp(s.draft.mouse_capture, 0, 1);
+        row.value = names[sel];
+        row.adjust = [sel](int) { s.draft.mouse_capture = (sel + 1) % 2; };
+        row.help = en_es("Hunt: the mouse is captured by itself, only while you play the hunter in a quest, and let go in "
+                         "menus, cutscenes and towns. Click: a left click on the game's picture captures it. Either way, Esc "
+                         "or the Free mouse key lets it go, and a click on the picture takes it again.",
+                         "Cacería: el ratón se captura solo, únicamente mientras juegas al cazador en una misión, y se suelta "
+                         "en menús, escenas y pueblos. Clic: un clic izquierdo sobre la imagen del juego lo captura. En ambos, "
+                         "Esc o la tecla de Liberar ratón lo suelta, y un clic sobre la imagen lo captura otra vez.");
+        Row copy = row;
+        row.menu = true;
+        row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.mouse_capture = v; }); };
+        r.push_back(std::move(row));
+    }
     action(r, "pc.controls", en_es("List of the controls", "Lista de los controles"), []() {
         close_menu(g_open);
         pc_help_show();
@@ -44,6 +62,7 @@ void pc_mouse_rows(std::vector<Row>& r) {
 void reset_pc_mouse() {
     Draft f = defaults();
     s.draft.mouse_inv_x = f.mouse_inv_x, s.draft.mouse_inv_y = f.mouse_inv_y;
+    s.draft.mouse_capture = f.mouse_capture;
 }
 [[maybe_unused]] const bool pc_menu_mouse = menu_entry("controls/keys", 20, pc_mouse_rows, reset_pc_mouse, controls_keyboard_mouse);
 
@@ -77,6 +96,16 @@ void pc_bind_help(int i, Row& row) {
                          "left to right), as a tap on it does. Only while that panel is on the touch screen.",
                          "En una misión, usa ese objeto del panel de atajos de objetos de la pantalla táctil (del primero al "
                          "cuarto, de izquierda a derecha), como un toque en él. Solo mientras ese panel está en la pantalla táctil.");
+    if (i == BIND_FREE_MOUSE)
+        row.help = en_es("Lets go of the captured mouse, so it can reach the touch screen and the menus, or takes it again. "
+                         "Esc lets it go too.",
+                         "Suelta el ratón capturado, para llegar a la pantalla táctil y a los menús, o lo captura de nuevo. "
+                         "Esc también lo suelta.");
+    if (i == BIND_SWAP_SCREENS)
+        row.help = en_es("Swaps the top and the touch screen's places in the layout (above and below, left and right, or the "
+                         "corner at the other side). Not kept for the next start.",
+                         "Intercambia los lugares de la pantalla superior y la táctil en el diseño (arriba y abajo, izquierda y "
+                         "derecha, o la esquina del otro lado). No se guarda para el próximo inicio.");
     if (i >= BIND_TOWN_CARDS && i <= BIND_TOWN_HIRE)
         row.help = en_es("In a town, opens it as the town's touch screen does (also in SELECT's list of the town's actions).",
                          "En un pueblo, lo abre como la pantalla táctil del pueblo (también está en la lista de acciones del "

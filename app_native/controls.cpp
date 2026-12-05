@@ -70,6 +70,7 @@ struct Settings {
     float mouse_sens = 1.0f;      // [Mouse] MouseSensitivity, 0.1 .. 10 (the MHGU port's)
 #ifndef __ANDROID__
     bool mouse_inv_x = false, mouse_inv_y = false;  // (the PC) [Mouse] InvertX, InvertY: the camera turned the other way
+    bool mouse_hunt = true;                         // (the PC) [Mouse] Capture hunt (the default) or click
 #endif
 };
 Settings g_set;
@@ -131,6 +132,7 @@ void read_settings() {
 #ifndef __ANDROID__
     s.mouse_inv_x = app_setting_bool("Mouse", "InvertX", false);
     s.mouse_inv_y = app_setting_bool("Mouse", "InvertY", false);
+    s.mouse_hunt = SDL_strcasecmp(app_setting("Mouse", "Capture", "hunt").c_str(), "click") != 0;
 #endif
     static bool read_once = false;  // (the first read: no change to say)
     if (read_once && !(s.binds == g_set.binds)) std::fprintf(stderr, "[Info] Controls: the keybinds changed\n");
@@ -830,13 +832,27 @@ void code_down(int code) {
 // hidden pointer's place is nobody's). A finger's own mouse events (SDL makes one of each touch) are never the mouse's
 bool g_mouse_grab = false;      // the player's choice: clicked in (true), or Escape, the app away (false)
 bool g_mouse_captured = false;  // relative mode on now
-bool g_mouse_refused = false;   // SDL refused relative mode: no capture this session
+bool g_mouse_refused = false;   // SDL refused relative mode: no capture until the next eligible event (a click, focus, a hunt change)
+#ifndef __ANDROID__
+bool g_mouse_manual_off = false;  // (hunt) Escape or the Free mouse key: no capture by itself until the hunt changes or a click
+bool g_mouse_resume = false;      // (click) it was captured as the window lost focus: captured again as it comes back
+bool g_mouse_hunt_was = false;    // (hunt) the camera was the player's at the last turn
+bool g_pointer_on_touch = false;  // the free pointer is over the touch screen's picture
+#endif
 float g_mouse_dx = 0, g_mouse_dy = 0, g_mouse_vx = 0, g_mouse_vy = 0;
 Uint64 g_mouse_moved_ms = 0;
 void mouse_let_go(const char* why) {
     if (g_mouse_grab) std::fprintf(stderr, "[input] the mouse let go (%s)\n", why);
     g_mouse_grab = false;
 }
+#ifndef __ANDROID__
+// Escape or the Free mouse key: let go, and (the hunt's capture) no capture by itself until the hunt changes or a click
+void mouse_free(const char* why) {
+    g_mouse_manual_off = true;
+    g_mouse_resume = false;
+    mouse_let_go(why);
+}
+#endif
 void wheel_turn(int n) {  // (n notches up, > 0)
     const int code = n > 0 ? kKeyWheelUp : kKeyWheelDown;
     if (bind_has(BIND_ITEM_LEFT, code) || bind_has(BIND_ITEM_RIGHT, code)) {
@@ -856,21 +872,30 @@ bool mouse_event(const SDL_Event& e) {
         const int b = e.button.button;
         if (b < 1 || b > SDL_BUTTON_X2) return false;
         const bool picture = b == SDL_BUTTON_LEFT && touch_mouse_click_on_picture(e.button.timestamp);
-        if (g_mouse_captured) {
+        bool take = g_mouse_captured;
+#ifndef __ANDROID__
+        if (!take && weapon_tree_is_open()) return false;  // (1.0.2: a click on the Smithy's weapon tree is its finger, no capture)
+        // (the hunt's capture: a click on the picture takes the mouse only in a hunt; a town's and a menu's clicks are taps)
+        const bool may = !g_set.mouse_hunt || touch_camera_free();
+#else
+        const bool may = true;
+#endif
+        if (!take && picture && may && !ui_settings_open() && !typing() && controls_keyboard_mouse()) {
+            std::fprintf(stderr, "[input] capturing the mouse (a click on the game's picture; Escape lets it go)\n");
+            g_mouse_grab = true;  // (the click that captures it acts as well, as the first of a captured mouse's)
+            g_mouse_refused = false;
+#ifndef __ANDROID__
+            g_mouse_manual_off = false;
+#endif
+            take = true;
+        }
+        if (take) {
             g_last_pad = true;
 #ifndef __ANDROID__
             mods_spend();  // (Ctrl or Alt held with a click: a shortcut's, no tap)
 #endif
             g_mouse_held |= 1u << b;
             code_down(kKeyMouse + b);
-            return true;
-        }
-#ifndef __ANDROID__
-        if (weapon_tree_is_open()) return false;  // (1.0.2: a click on the Smithy's weapon tree is its finger, no capture)
-#endif
-        if (picture && !ui_settings_open() && !typing() && controls_keyboard_mouse() && !g_mouse_refused && !g_mouse_grab) {
-            std::fprintf(stderr, "[input] capturing the mouse (a click on the game's picture; Escape lets it go)\n");
-            g_mouse_grab = true;  // (the click that captures it presses nothing)
             return true;
         }
         return false;
@@ -897,7 +922,22 @@ bool mouse_event(const SDL_Event& e) {
 }
 // each turn of the loop: relative mode on while the mouse is the game's
 void mouse_capture(bool settings_open) {
-    const bool want = g_mouse_grab && !settings_open && !typing() && controls_keyboard_mouse() && !g_mouse_refused;
+#ifndef __ANDROID__
+    if (g_set.mouse_hunt) {  // (the hunt's capture: by itself while the camera is the player's, let go when it is not)
+        const bool cam = touch_camera_free();
+        if (cam != g_mouse_hunt_was) {
+            g_mouse_hunt_was = cam;
+            g_mouse_manual_off = false;  // (a change of the hunt: the capture is by itself again)
+            g_mouse_refused = false;
+            std::fprintf(stderr, "[input] the camera is %s\n", cam ? "the player's (a hunt)" : "not the player's (a menu, a cutscene, a town)");
+        }
+        if (!cam) mouse_let_go("not in a hunt");
+        else if (!g_mouse_grab && !g_mouse_manual_off && !g_mouse_refused && !g_pointer_on_touch && controls_keyboard_mouse() &&
+                 SDL_GetKeyboardFocus() != nullptr)
+            g_mouse_grab = true, std::fprintf(stderr, "[input] capturing the mouse (a hunt)\n");
+    }
+#endif
+    const bool want = g_mouse_grab && !settings_open && !typing() && controls_keyboard_mouse();
     if (g_mouse_grab && !controls_keyboard_mouse()) mouse_let_go("no keyboard and mouse connected");
     if (want == g_mouse_captured) return;
     SDL_Window* w = SDL_GetKeyboardFocus();
@@ -919,8 +959,8 @@ void mouse_capture(bool settings_open) {
         g_mouse_captured = want;
         std::fprintf(stderr, "[input] mouse %s\n", want ? "captured: it turns the camera" : "free");
     } else {
-        std::fprintf(stderr, "[input] mouse capture refused: %s (the mouse turns no camera this session)\n", SDL_GetError());
-        g_mouse_refused = true, g_mouse_grab = false;
+        std::fprintf(stderr, "[input] mouse capture refused: %s (tried again at the next click or change)\n", SDL_GetError());
+        g_mouse_refused = true, g_mouse_grab = false;  // (tried again at the next eligible event: a click, the focus, a change of the hunt)
     }
     g_mouse_dx = g_mouse_dy = g_mouse_vx = g_mouse_vy = 0;
     if (!want) g_mouse_held = 0;
@@ -1170,7 +1210,11 @@ bool controls_event(const SDL_Event& e) {
             std::fprintf(stderr, "[Info] App: key %s %s\n", SDL_GetScancodeName(e.key.scancode), e.key.down ? "down" : "up");
         // (Escape with the mouse captured lets it go, and is no B then)
         if (e.key.down && !e.key.repeat && e.key.scancode == SDL_SCANCODE_ESCAPE && g_mouse_captured) {
+#ifndef __ANDROID__
+            mouse_free("Escape");
+#else
             mouse_let_go("Escape");
+#endif
             return true;
         }
         if (e.key.down && code_used(e.key.scancode)) g_last_pad = true;
@@ -1215,8 +1259,26 @@ bool controls_event(const SDL_Event& e) {
         std::fill(std::begin(g_mod_held), std::end(g_mod_held), false);  // (Alt+Tab: no tap of Alt)
 #endif
         g_mouse_held = 0;
+#ifndef __ANDROID__
+        if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && g_mouse_grab && !g_set.mouse_hunt) g_mouse_resume = true;  // (back with the focus)
+#endif
         if (g_mouse_grab) mouse_let_go("the app in the background");
         return false;
+#ifndef __ANDROID__
+    case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        g_mouse_refused = false;  // (an eligible event: a refusal is tried again)
+        if (g_mouse_resume) {  // (it was captured as the focus went: captured again, if a hunt does not say otherwise)
+            g_mouse_resume = false;
+            if (controls_keyboard_mouse()) {
+                g_mouse_grab = true;
+                std::fprintf(stderr, "[input] capturing the mouse again (the window has the focus back)\n");
+                if (g_mouse_captured)  // (SDL's relative mode went with the focus)
+                    if (SDL_Window* w = SDL_GetWindowFromID(e.window.windowID); w && !SDL_SetWindowRelativeMouseMode(w, true))
+                        g_mouse_captured = false;
+            }
+        }
+        return false;
+#endif
     default:
         return false;
     }
@@ -1516,6 +1578,7 @@ Keybinds controls_default_binds() {
     set(BIND_HELP, {SDL_SCANCODE_F2});
     for (int i = 0; i < 4; i++) set(BIND_SCREEN_ITEM1 + i, {SDL_SCANCODE_1 + i});
     set(BIND_TOWN_GESTURES, {SDL_SCANCODE_G});
+    set(BIND_FREE_MOUSE, {SDL_SCANCODE_F3}), set(BIND_SWAP_SCREENS, {SDL_SCANCODE_F4});
 #endif
     return b;
 }
@@ -1545,6 +1608,18 @@ bool controls_keyboard_mouse() { return g_kbm == 3; }
 bool controls_mouse_captured() { return g_mouse_captured; }
 int controls_last_device() { return g_last_device; }
 void controls_mouse_let_go(const char* why) { mouse_let_go(why); }
+void controls_pointer_on_touch_screen(bool on) { g_pointer_on_touch = on; }
+// The Free mouse key: let go of the captured mouse, or take it again (in a hunt for the hunt's capture, on the picture's
+// next click for the click's)
+void controls_mouse_toggle_free() {
+    if (g_mouse_captured || g_mouse_grab) {
+        mouse_free("the Free mouse key");
+        return;
+    }
+    g_mouse_refused = false, g_mouse_manual_off = false;
+    if (controls_keyboard_mouse() && (!g_set.mouse_hunt || touch_camera_free())) g_mouse_grab = true;
+    std::fprintf(stderr, "[input] the Free mouse key: the mouse is the game's again\n");
+}
 void controls_shortcut_used() { mods_spend(); }
 #endif
 

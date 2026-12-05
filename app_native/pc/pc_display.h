@@ -21,6 +21,10 @@ PcWindowMode pc_display_mode();
 SDL_Window* pc_display_create_window(const char* title, SDL_DisplayID display, SDL_WindowFlags extra);
 // F11 / Alt+Enter: the window <-> the full screen chosen (WindowMode kept)
 void pc_display_toggle(SDL_Window* window);
+// The Swap screens key: the top and the touch screen's places swapped in the layout (above/below, left/right, the
+// overlay's corner at the other side); not kept for the next start
+void pc_display_swap_screens_toggle();
+bool pc_display_screens_swapped();
 // The settings changed (the menu closed): the window as they say now
 void pc_display_apply(SDL_Window* window);
 // Before the program closes: a window's size kept for the next start

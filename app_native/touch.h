@@ -45,6 +45,9 @@ bool touch_controls_shown();
 // (1.0.2) a menu of the game's is open (the touch controls' menu layout): the chat window afloat hides meanwhile, and the
 // chat's lines beside its button go (settings_panel.cpp, chat_app.cpp)
 bool touch_game_menu();
+// (the PC's mouse capture, [Mouse] Capture hunt) the hunter is played in a quest with the camera under the player's control:
+// no menu of the game's, no cutscene, no town
+bool touch_camera_free();
 void touch_toggle_bottom();
 // Whether the touch screen's corner starts shown (the single-screen mod puts the game's touch menus on the top
 // screen: the corner starts hidden, and the touch-screen button still brings it back).

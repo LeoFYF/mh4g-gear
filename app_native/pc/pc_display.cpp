@@ -112,6 +112,13 @@ void pc_display_toggle(SDL_Window* window) {
     app_settings_save();
 }
 
+static bool g_screens_swapped = false;
+void pc_display_swap_screens_toggle() {
+    g_screens_swapped = !g_screens_swapped;
+    std::fprintf(stderr, "[input] the screens %s\n", g_screens_swapped ? "swapped" : "back in their places");
+}
+bool pc_display_screens_swapped() { return g_screens_swapped; }
+
 void pc_display_apply(SDL_Window* window) {
     const PcWindowMode mode = pc_display_mode();
     const bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;

@@ -97,7 +97,7 @@ enum Bind {
     // (the PC's own, pc/pc_input.h: the list of the controls, the touch screen's item shortcuts - the quest's item
     // panel's four - and the town's four actions of its touch screen; the chat's key is [Controls] ChatKey, pc_net.h)
     BIND_HELP, BIND_SCREEN_ITEM1, BIND_SCREEN_ITEM4 = BIND_SCREEN_ITEM1 + 3, BIND_TOWN_CARDS, BIND_TOWN_GESTURES,
-    BIND_TOWN_FRIENDS, BIND_TOWN_HIRE,
+    BIND_TOWN_FRIENDS, BIND_TOWN_HIRE, BIND_FREE_MOUSE, BIND_SWAP_SCREENS,
 #endif
     BINDS
 };
@@ -109,7 +109,7 @@ inline constexpr const char* kBindNames[BINDS] = {
     "Combo14Key", "Combo15Key",
 #ifndef __ANDROID__
     "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
-    "HuntersForHire",
+    "HuntersForHire", "FreeMouse", "SwapScreens",
 #endif
 };
 constexpr int kBindKeys = 3;  // (three: O and F were both A before there were keybinds, and the right click joins them)
@@ -135,6 +135,10 @@ int controls_take_key();
 // (the PC) the mouse captured for the camera now; let go of it (the HUD editor, a window of the app's over the game)
 bool controls_mouse_captured();
 void controls_mouse_let_go(const char* why);
+// The pointer (not captured) is over the touch screen's picture: no capture then, a click there is a touch (pc_main.cpp)
+void controls_pointer_on_touch_screen(bool on);
+// The Free mouse key: let go of the captured mouse, or take it again
+void controls_mouse_toggle_free();
 // What the player used last: 0 the mouse or a finger, 1 the keyboard, 2 a controller (the menu's guides)
 int controls_last_device();
 // A key the program took for itself went down (F1, F11, Alt+Enter): a modifier held with it is a shortcut's, no tap

@@ -213,3 +213,14 @@ The game folder	游戏文件夹
 %d compilers at once, at low priority: you can use the PC meanwhile.	同时运行 %d 个编译器,优先级较低:期间你仍可使用电脑。
 OK	好的
 None	无
+Mouse capture	鼠标捕获
+Hunt	狩猎
+Click	点击
+Hunt: the mouse is captured by itself, only while you play the hunter in a quest, and let go in menus, cutscenes and towns. Click: a left click on the game's picture captures it. Either way, Esc or the Free mouse key lets it go, and a click on the picture takes it again.	狩猎:仅在任务中操控猎人时自动捕获鼠标,在菜单、过场动画和村庄中自动释放。点击:在游戏画面上左键点击即可捕获。两种方式下,按 Esc 或“释放鼠标”键都会释放鼠标,再点击画面即可重新捕获。
+Free mouse	释放鼠标
+Swap screens	交换屏幕
+Free the mouse	释放鼠标
+Swap the screens	交换屏幕
+The program, the mouse and the touch screen	程序、鼠标和触摸屏
+Lets go of the captured mouse, so it can reach the touch screen and the menus, or takes it again. Esc lets it go too.	释放已捕获的鼠标,以便操作触摸屏和菜单,或再次捕获。Esc 也可释放。
+Swaps the top and the touch screen's places in the layout (above and below, left and right, or the corner at the other side). Not kept for the next start.	在布局中交换上屏与触摸屏的位置(上下、左右,或角落换到另一侧)。下次启动时不保留。

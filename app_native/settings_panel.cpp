@@ -267,6 +267,7 @@ struct Draft {
 #ifndef __ANDROID__
     bool mouse_inv_x = false, mouse_inv_y = false;  // (the PC) [Mouse] InvertX, InvertY
     int button_icons = 0;                           // (the PC) [Controls] ButtonIcons, ICON_KEYS' index
+    int mouse_capture = 0;                          // (the PC) [Mouse] Capture: 0 hunt (in a hunt only, by itself), 1 click
 #endif
     int combo_pad[kCombos] = {};  // and a controller's button for each: [Controls] Combo<n>Pad (controls.h)
     // mh4u-app.ini's [Network] (net_rooms.h): no room comes with the app; the lobby: empty the default (lobby_url); the
@@ -1003,6 +1004,7 @@ Draft load() {
 #ifndef __ANDROID__
     d.mouse_inv_x = app_setting_bool("Mouse", "InvertX", false), d.mouse_inv_y = app_setting_bool("Mouse", "InvertY", false);
     d.button_icons = std::max(0, index_of(ICON_KEYS, app_setting("Controls", "ButtonIcons", "auto")));
+    d.mouse_capture = SDL_strcasecmp(app_setting("Mouse", "Capture", "hunt").c_str(), "click") == 0 ? 1 : 0;
 #endif
     d.language = std::max(0, index_of(LANGUAGE_KEYS, app_setting("Interface", "Language", LANGUAGE_DEFAULT)));
     d.theme = std::max(0, index_of(THEME_KEYS, app_setting("Interface", "Theme", "hunter")));
@@ -1252,6 +1254,7 @@ bool save() {
     if (d.mouse_inv_x != o.mouse_inv_x) app_setting_set("Mouse", "InvertX", d.mouse_inv_x ? "on" : "off");
     if (d.mouse_inv_y != o.mouse_inv_y) app_setting_set("Mouse", "InvertY", d.mouse_inv_y ? "on" : "off");
     if (d.button_icons != o.button_icons) app_setting_set("Controls", "ButtonIcons", ICON_KEYS[d.button_icons]);
+    if (d.mouse_capture != o.mouse_capture) app_setting_set("Mouse", "Capture", d.mouse_capture ? "click" : "hunt");
 #endif
     app_setting_set("Interface", "Language", LANGUAGE_KEYS[d.language]);
     app_setting_set("Interface", "Theme", THEME_KEYS[d.theme]);
@@ -4795,7 +4798,7 @@ const char* const BIND_TITLES[BINDS] = {
     "Combined button 13", "Combined button 14", "Combined button 15",
 #ifndef __ANDROID__
     "List of the controls", "Item shortcut 1", "Item shortcut 2", "Item shortcut 3", "Item shortcut 4",
-    "Guild Cards", "Gestures", "Friends", "Hunters for Hire",
+    "Guild Cards", "Gestures", "Friends", "Hunters for Hire", "Free mouse", "Swap screens",
 #endif
 };
 int s_capture_bind = 0;  // (View::KeyCapture: the keybind a key is chosen for, and whether it is added to its keys)
@@ -4910,7 +4913,7 @@ void keybind_rows(std::vector<Row>& r) {
         if (i == BIND_ITEM_LEFT) header(r, "bind.items", tr("Item bar"));
         if (i == BIND_COMBO1) header(r, "bind.combos", tr("Combined buttons"));
 #ifndef __ANDROID__
-        if (i == BIND_HELP) header(r, "bind.pc", en_es("The program and the touch screen", "El programa y la pantalla táctil"));
+        if (i == BIND_HELP) header(r, "bind.pc", en_es("The program, the mouse and the touch screen", "El programa, el ratón y la pantalla táctil"));
 #endif
         // (the empty ones after the next one: hidden; the PC's own keybinds come after the combined buttons)
         if (i >= BIND_COMBO1 + combos_listed() && i <= BIND_COMBO15) continue;
