@@ -152,6 +152,9 @@ bool controls_menu_mouse_engaged();
 // there, queued as the wheel's notches are (one at a time, each held about 100 ms): `down` down (< 0 up), `right` right
 // (< 0 left), then A if `then_a`. False when nothing was queued (no menu engaged, nothing to press, the queue full)
 bool controls_menu_presses(int down, int right, bool then_a);
+// (the hover) D-pad moves only, no A: replaces the hover's own moves waiting; false (nothing queued) when a click's, the
+// wheel's or a held press is there
+bool controls_menu_hover_presses(int down, int right);
 // Presses of the menu mouse's (the wheel's, a click's) waiting or held
 bool controls_menu_presses_busy();
 #endif

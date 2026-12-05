@@ -529,6 +529,7 @@ u32 g_click_pad[2] = {};          // (the mouse context) the pad button a left, 
 constexpr int kMenuPressMax = 48;
 u32 g_menu_wheel[kMenuPressMax] = {};  // (the menu mouse) the presses waiting, one each: the wheel's notches (D-pad Up,
 int g_menu_wheel_n = 0;                // Down), a click's on a menu's entry (the D-pad's way to it, then A: touch.cpp)
+unsigned char g_menu_kind[kMenuPressMax] = {};  // each waiting press's origin: 0 the wheel, 1 a click, 2 the hover
 u32 g_menu_wheel_hold = 0;        // the press held now (let go after its time)
 const int kMoveBinds[4] = {BIND_MOVE_UP, BIND_MOVE_DOWN, BIND_MOVE_LEFT, BIND_MOVE_RIGHT};
 const u32 kMoveDpad[4] = {mh4n::kPadUp, mh4n::kPadDown, mh4n::kPadLeft, mh4n::kPadRight};
@@ -978,8 +979,18 @@ bool mouse_event(const SDL_Event& e) {
         if (!g_mouse_captured && controls_menu_mouse_engaged() && !ui_settings_open() && !typing()) {
             // (the menu mouse: a notch is one D-pad press, up or down; the queue is the frames' to let each be seen)
             const int d = static_cast<int>(e.wheel.integer_y) * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1);
-            for (int k = 0; k < std::min(std::abs(d), 8) && g_menu_wheel_n < 8; k++)
-                g_menu_wheel[g_menu_wheel_n++] = d > 0 ? mh4n::kPadUp : mh4n::kPadDown;
+            const u32 bit = d > 0 ? mh4n::kPadUp : mh4n::kPadDown;
+            int queued = 0, last_wheel = -1;  // (the wheel's presses waiting, and the last one's place)
+            for (int k = 0; k < g_menu_wheel_n; k++)
+                if (g_menu_kind[k] == 0) queued++, last_wheel = k;
+            if (last_wheel >= 0 && g_menu_wheel[last_wheel] != bit) {  // (the other way: what waits goes)
+                int w = 0;
+                for (int k = 0; k < g_menu_wheel_n; k++)
+                    if (g_menu_kind[k] != 0) g_menu_wheel[w] = g_menu_wheel[k], g_menu_kind[w++] = g_menu_kind[k];
+                g_menu_wheel_n = w, queued = 0;
+            }
+            for (int k = 0; k < std::min(std::abs(d), 8) && queued < 2 && g_menu_wheel_n < kMenuPressMax; k++, queued++)
+                g_menu_kind[g_menu_wheel_n] = 0, g_menu_wheel[g_menu_wheel_n++] = bit;  // (two at most: no backlog)
             std::fprintf(stderr, "[Info] Controls: menu wheel %+d (queued %d)\n", d, g_menu_wheel_n);
             return true;
         }
@@ -1484,14 +1495,14 @@ ControlsInput controls_input(std::uint32_t game_frame) {
         const Uint64 ms = SDL_GetTicks();
         if (!engaged) g_menu_wheel_n = 0, g_menu_wheel_hold = 0;
         else if (g_menu_wheel_hold) {
-            if (now - since >= 2 && ms - since_ms >= 100) {
+            if (now - since >= 2 && ms - since_ms >= 34) {
                 std::fprintf(stderr, "[Info] Controls: menu wheel let go (frames %u, %llu ms)\n", now - since,
                              static_cast<unsigned long long>(ms - since_ms));
                 g_menu_wheel_hold = 0, since = now, since_ms = ms;
             }
-        } else if (g_menu_wheel_n > 0 && now - since >= 2 && ms - since_ms >= 60) {
+        } else if (g_menu_wheel_n > 0 && now - since >= 1 && ms - since_ms >= 17) {
             g_menu_wheel_hold = g_menu_wheel[0];
-            for (int k = 1; k < g_menu_wheel_n; k++) g_menu_wheel[k - 1] = g_menu_wheel[k];
+            for (int k = 1; k < g_menu_wheel_n; k++) g_menu_wheel[k - 1] = g_menu_wheel[k], g_menu_kind[k - 1] = g_menu_kind[k];
             g_menu_wheel_n--;
             since = now, since_ms = ms;
             const u32 h = g_menu_wheel_hold;
@@ -1499,6 +1510,12 @@ ControlsInput controls_input(std::uint32_t game_frame) {
                          h == mh4n::kPadUp ? "Up" : h == mh4n::kPadDown ? "Down" : h == mh4n::kPadLeft ? "Left"
                          : h == mh4n::kPadRight ? "Right" : h == mh4n::kPadA ? "A" : "?", now);
             pressed(g_menu_wheel_hold);
+            // (the 80 ms of a key's press does not stretch these: the hold above is their time. Not its start's
+            // stamp: the output keeps a bit shown only while held, a fresh edge each press as it is let go between)
+            for (u32 b = g_menu_wheel_hold; b; b &= b - 1) {
+                Uint64 &d = g_down_at[__builtin_ctz(b)];
+                if (d >= ms) d = SDL_GetTicks() > kMinPressMs ? SDL_GetTicks() - kMinPressMs : 1;
+            }
         }
     }
 #endif
@@ -1775,11 +1792,26 @@ bool controls_menu_presses(int down, int right, bool then_a) {
     if (!controls_menu_mouse_engaged()) return false;
     const int n = std::abs(down) + std::abs(right) + (then_a ? 1 : 0);
     if (n == 0 || g_menu_wheel_n + n > kMenuPressMax) return false;
-    for (int k = 0; k < std::abs(down); k++) g_menu_wheel[g_menu_wheel_n++] = down > 0 ? mh4n::kPadDown : mh4n::kPadUp;
-    for (int k = 0; k < std::abs(right); k++) g_menu_wheel[g_menu_wheel_n++] = right > 0 ? mh4n::kPadRight : mh4n::kPadLeft;
-    if (then_a) g_menu_wheel[g_menu_wheel_n++] = mh4n::kPadA;
+    for (int k = 0; k < std::abs(down); k++)
+        g_menu_kind[g_menu_wheel_n] = 1, g_menu_wheel[g_menu_wheel_n++] = down > 0 ? mh4n::kPadDown : mh4n::kPadUp;
+    for (int k = 0; k < std::abs(right); k++)
+        g_menu_kind[g_menu_wheel_n] = 1, g_menu_wheel[g_menu_wheel_n++] = right > 0 ? mh4n::kPadRight : mh4n::kPadLeft;
+    if (then_a) g_menu_kind[g_menu_wheel_n] = 1, g_menu_wheel[g_menu_wheel_n++] = mh4n::kPadA;
     std::fprintf(stderr, "[Info] Controls: menu click: %+d down, %+d right%s (queued %d)\n", down, right,
                  then_a ? ", then A" : "", g_menu_wheel_n);
+    return true;
+}
+bool controls_menu_hover_presses(int down, int right) {
+    if (!controls_menu_mouse_engaged() || g_menu_wheel_hold) return false;
+    for (int k = 0; k < g_menu_wheel_n; k++)
+        if (g_menu_kind[k] != 2) return false;  // (a click's or the wheel's presses wait: they first)
+    g_menu_wheel_n = 0;                          // (the hover's before: replaced)
+    const int n = std::abs(down) + std::abs(right);
+    if (n == 0 || n > kMenuPressMax) return false;
+    for (int k = 0; k < std::abs(down); k++)
+        g_menu_kind[g_menu_wheel_n] = 2, g_menu_wheel[g_menu_wheel_n++] = down > 0 ? mh4n::kPadDown : mh4n::kPadUp;
+    for (int k = 0; k < std::abs(right); k++)
+        g_menu_kind[g_menu_wheel_n] = 2, g_menu_wheel[g_menu_wheel_n++] = right > 0 ? mh4n::kPadRight : mh4n::kPadLeft;
     return true;
 }
 bool controls_menu_presses_busy() { return g_menu_wheel_n > 0 || g_menu_wheel_hold != 0; }

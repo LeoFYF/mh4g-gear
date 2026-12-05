@@ -5095,7 +5095,7 @@ struct MenuStylus {
 struct MenuTarget {
     std::uint32_t group = 0;
     int entry = -1;
-} g_menu_target;  // the entry the presses waiting go to
+} g_menu_target, g_hover_target;  // the entry the presses waiting go to; the one the hover's moves went to last
 bool top_point(float x, float y, float *tx, float *ty) {
     if (g_top.w <= 0 || g_top.h <= 0) return false;
     *tx = 400 * (x - g_top.x) / g_top.w, *ty = 240 * (y - g_top.y) / g_top.h;
@@ -5118,20 +5118,21 @@ void menu_mouse_top_click(float x, float y) {
         // (the presses before still going: the cursor read is where it was. The same entry again, or a click on the
         // cursor's: A after them; anything else waits for them)
         const bool same = c.kind != Port::Hooks::CLICK_A && c.group == g_menu_target.group && c.entry == g_menu_target.entry;
-        if ((same || c.kind == Port::Hooks::CLICK_CHOOSE) && controls_menu_presses(0, 0, true)) g_menu_target = {};
+        if ((same || c.kind == Port::Hooks::CLICK_CHOOSE) && controls_menu_presses(0, 0, true))
+            g_menu_target = {}, g_hover_target = {};
         else fprintf(stderr, "[touch] menu mouse: a click while the cursor moves: nothing\n");
         g_mouse_tap_picture = false;
         return;
     }
     if (c.kind == Port::Hooks::CLICK_MOVE && controls_menu_presses(c.down, c.right, false)) {
         g_mouse_tap_picture = false;  // (no A: the D-pad's)
-        g_menu_target = {c.group, c.entry};
+        g_menu_target = g_hover_target = {c.group, c.entry};
         fprintf(stderr, "[touch] menu mouse: group %08X entry %d of %dx%d, the cursor on %d: %+d down, %+d right\n", c.group,
                 c.entry, c.rows, c.cols, c.cursor, c.down, c.right);
         return;
     }
     if (c.kind == Port::Hooks::CLICK_CHOOSE)
-        fprintf(stderr, "[touch] menu mouse: group %08X entry %d, the cursor's: A\n", c.group, c.entry);
+        fprintf(stderr, "[touch] menu mouse: group %08X entry %d, the cursor's: A\n", c.group, c.entry), g_hover_target = {};
     // (A: controls.cpp's, the click on the picture)
 }
 void menu_mouse_click(float x, float y) {
@@ -5163,13 +5164,30 @@ void touch_menu_stylus_end() {
 }
 
 void touch_menu_mouse_motion(float x, float y) {
-    constexpr bool kHoverTaps = false;  // (off: the cursor is moved by the wheel's D-pad presses, not by the hover)
-    if (!kHoverTaps) return;
-    if (!controls_menu_mouse_engaged() || g_s.edit || ui_settings_open() || SDL_GetMouseState(nullptr, nullptr) != 0) return;  // (not while dragging)
-    Port::Hooks::MenuHit h;
-    if (!menu_mouse_hit(x, y, &h) || h.button || h.cell < 0) return;
-    if (!g_mm.known || h.group != g_mm.group || h.cell == g_mm.cell) return;
-    menu_mouse_tap(h, true);
+    // (the hover: the game's cursor follows the pointer over a top-screen entry, by D-pad moves, never A)
+    static Uint64 last = 0, last_log = 0;
+    const Uint64 now = SDL_GetTicks();
+    if (!controls_menu_mouse_engaged()) { g_hover_target = {}; return; }
+    if (g_s.edit || ui_settings_open() || SDL_GetMouseState(nullptr, nullptr) != 0 || now - last < 50) return;
+    float tx = 0, ty = 0;
+    if (!Port::Hooks::Mh4gMenus() || !top_point(x, y, &tx, &ty) || g_stylus.on) return;
+    last = now;
+    const Port::Hooks::MenuClick c = Port::Hooks::Mh4gMenuClick(tx, ty);
+    if (c.entry < 0 || c.kind == Port::Hooks::CLICK_A) return;
+    const MenuTarget t{c.group, c.entry};
+    if (t.group == g_hover_target.group && t.entry == g_hover_target.entry) return;  // (already going there)
+    if (c.kind == Port::Hooks::CLICK_CHOOSE) {
+        g_hover_target = t;
+        g_menu_target = {};
+        return;
+    }
+    if (c.kind != Port::Hooks::CLICK_MOVE || !controls_menu_hover_presses(c.down, c.right)) return;
+    g_hover_target = g_menu_target = t;
+    if (now - last_log >= 100) {
+        last_log = now;
+        fprintf(stderr, "[Info] Controls: hover -> row %d col %d (down %+d right %+d)\n",
+                c.cols > 0 ? c.entry / c.cols : 0, c.cols > 0 ? c.entry % c.cols : c.entry, c.down, c.right);
+    }
 }
 #endif
 
