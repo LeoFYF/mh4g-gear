@@ -125,6 +125,11 @@ void pc_bind_help(int i, Row& row) {
                          "corner at the other side). Not kept for the next start.",
                          "Intercambia los lugares de la pantalla superior y la táctil en el diseño (arriba y abajo, izquierda y "
                          "derecha, o la esquina del otro lado). No se guarda para el próximo inicio.");
+    if (i == BIND_DUMP_MENU)
+        row.help = en_es("A diagnostic: while a game menu is open, writes its layouts (the panes the menu mouse reads) to "
+                         "menu_dump_<n>.txt beside log.txt, to send with a report on the menu mouse.",
+                         "Un diagnóstico: con un menú del juego abierto, escribe sus diseños (los paneles que lee el ratón del "
+                         "menú) en menu_dump_<n>.txt junto a log.txt, para enviarlo con un informe sobre el ratón del menú.");
     if (i >= BIND_TOWN_CARDS && i <= BIND_TOWN_HIRE)
         row.help = en_es("In a town, opens it as the town's touch screen does (also in SELECT's list of the town's actions).",
                          "En un pueblo, lo abre como la pantalla táctil del pueblo (también está en la lista de acciones del "

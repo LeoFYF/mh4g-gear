@@ -4151,6 +4151,29 @@ std::atomic<bool> roster_visible{false};
 // colours + 0x30 (4 RGBA), origin + 0x48 (its low byte); a null's scale + 0x10; a text's size + 0x2C, colours + 0x3C,
 // origin + 0x68 (bits 4-7); the group's own place: its object's constants (x, y), as the HUD's (pixel = centre - x).
 // TODO(in-game data): only the shown bits were seen at run time; the log's pane lines (MenuLog) show what is read.
+// Every offset NotePanes / WalkPanes read is here (PANE), in one place, to be calibrated from a menu dump (F8,
+// Mh4gRequestMenuDump: each pane's raw bytes and its data's).
+struct PaneLayout {
+    // the group (a layout object) and its constants
+    u32 group_first = 0x08;          // the group's first pane
+    u32 group_flags = 0x44;          // its flags: shown
+    u32 group_shown_bit = 0x400;
+    u32 constants_x = 0x00, constants_y = 0x04;  // its place in the object's constants (pixel = centre - x)
+    // a pane
+    u32 hash = 0x00, data = 0x08, kind = 0x10, next = 0x14, child = 0x20;
+    u8 kind_sprite = 0, kind_null = 1, kind_text = 2;
+    // a sprite's data
+    u32 sprite_pos = 0x04, sprite_size = 0x10, sprite_scale = 0x18, sprite_colours = 0x30, sprite_origin = 0x48;
+    u32 sprite_shown = 0x58, sprite_shown_bit = 0x80;
+    // a null's data
+    u32 null_pos = 0x04, null_scale = 0x10, null_shown = 0x24, null_shown_bit = 0x1;
+    // a text's data
+    u32 text_pos = 0x20, text_size = 0x2c, text_colours = 0x3c, text_origin = 0x68, text_origin_shift = 4;
+    u32 text_shown = 0x5c, text_shown_bit = 1u << 28;
+    // the screens' middles (x) and the y one, in pixels: a group's place is measured from them
+    float top_centre = 200.0f, touch_centre = 160.0f, middle_y = 120.0f;
+};
+constexpr PaneLayout PANE{};
 struct PaneNote {
     u32 hash = 0, address = 0;
     s32 parent = -1;             // its parent's index (panes_*), -1: the group's own
@@ -4183,30 +4206,32 @@ float PlaceF(RCtx* ctx, u32 a) {
 /// boxes in their screen's pixels (`centre` its middle's x), from the parent's place (x, y) and scale (sx, sy).
 void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, float sy, bool shown, int depth,
                float centre) {
-    for (int n = 0; DataPointer(pane) && n < 512 && panes_seen.size() < PANES_MAX; ++n, pane = rd32(ctx, pane + 0x14)) {
+    const PaneLayout& L = PANE;
+    for (int n = 0; DataPointer(pane) && n < 512 && panes_seen.size() < PANES_MAX; ++n, pane = rd32(ctx, pane + L.next)) {
         PaneNote p;
-        p.hash = rd32(ctx, pane), p.address = pane, p.parent = parent, p.depth = static_cast<u8>(depth);
-        const u32 data = rd32(ctx, pane + 0x08);
-        const u8 kind = static_cast<u8>(rd8(ctx, pane + 0x10));
-        p.kind = kind;
+        p.hash = rd32(ctx, pane + L.hash), p.address = pane, p.parent = parent, p.depth = static_cast<u8>(depth);
+        const u32 data = rd32(ctx, pane + L.data);
+        const u8 kind = static_cast<u8>(rd8(ctx, pane + L.kind));
+        const bool sprite = kind == L.kind_sprite, null = kind == L.kind_null, text = kind == L.kind_text;
+        p.kind = sprite ? 0 : null ? 1 : text ? 2 : kind;
         float px = 0, py = 0, scx = 1, scy = 1, w = 0, h = 0;
         u32 origin = 0, colours = 0;
         bool own = true;
-        if (DataPointer(data) && kind <= 2) {
-            const u32 at = kind == 2 ? 0x20 : 0x04;
+        if (DataPointer(data) && (sprite || null || text)) {
+            const u32 at = text ? L.text_pos : sprite ? L.sprite_pos : L.null_pos;
             px = PlaceF(ctx, data + at), py = PlaceF(ctx, data + at + 4);
-            if (kind == 0) {
-                w = PlaceF(ctx, data + 0x10), h = PlaceF(ctx, data + 0x14);
-                scx = PlaceF(ctx, data + 0x18), scy = PlaceF(ctx, data + 0x1c);
-                origin = rd32(ctx, data + 0x48) & 0xff, colours = data + 0x30;
-                own = (rd32(ctx, data + 0x58) & 0x80) != 0;
-            } else if (kind == 1) {
-                scx = PlaceF(ctx, data + 0x10), scy = PlaceF(ctx, data + 0x14);
-                own = (rd32(ctx, data + 0x24) & 1) != 0;
+            if (sprite) {
+                w = PlaceF(ctx, data + L.sprite_size), h = PlaceF(ctx, data + L.sprite_size + 4);
+                scx = PlaceF(ctx, data + L.sprite_scale), scy = PlaceF(ctx, data + L.sprite_scale + 4);
+                origin = rd32(ctx, data + L.sprite_origin) & 0xff, colours = data + L.sprite_colours;
+                own = (rd32(ctx, data + L.sprite_shown) & L.sprite_shown_bit) != 0;
+            } else if (null) {
+                scx = PlaceF(ctx, data + L.null_scale), scy = PlaceF(ctx, data + L.null_scale + 4);
+                own = (rd32(ctx, data + L.null_shown) & L.null_shown_bit) != 0;
             } else {
-                w = PlaceF(ctx, data + 0x2c), h = PlaceF(ctx, data + 0x30);
-                origin = rd32(ctx, data + 0x68) >> 4 & 0xf, colours = data + 0x3c;
-                own = (rd32(ctx, data + 0x5c) & (1u << 28)) != 0;
+                w = PlaceF(ctx, data + L.text_size), h = PlaceF(ctx, data + L.text_size + 4);
+                origin = rd32(ctx, data + L.text_origin) >> L.text_origin_shift & 0xf, colours = data + L.text_colours;
+                own = (rd32(ctx, data + L.text_shown) & L.text_shown_bit) != 0;
             }
         }
         if (!std::isfinite(px) || !std::isfinite(py)) px = py = 0, own = false;
@@ -4214,12 +4239,12 @@ void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, floa
         if (!std::isfinite(w) || !std::isfinite(h)) w = h = 0;
         p.shown = shown && own;
         const float cx = x + sx * px, cy = y + sy * py;
-        if ((kind == 0 || kind == 2) && w != 0 && h != 0) {
+        if ((sprite || text) && w != 0 && h != 0) {
             // (tools/onescreen_table.py's reference_box: pixel = centre - place; the origin a fraction of the size)
-            const float ww = w * (kind == 0 ? scx : 1.0f) * sx, hh = h * (kind == 0 ? scy : 1.0f) * sy;
+            const float ww = w * (sprite ? scx : 1.0f) * sx, hh = h * (sprite ? scy : 1.0f) * sy;
             const float fx = origin > 8 ? 0.0f : static_cast<float>(origin / 3) / 2.0f;
             const float fy = origin > 8 ? 0.0f : static_cast<float>(origin % 3) / 2.0f;
-            const float ox = centre - cx, oy = 120.0f - cy;
+            const float ox = centre - cx, oy = L.middle_y - cy;
             const float ax = ox - fx * ww, bx = ox + (1 - fx) * ww, ay = oy - fy * hh, by = oy + (1 - fy) * hh;
             p.x0 = std::min(ax, bx), p.x1 = std::max(ax, bx), p.y0 = std::min(ay, by), p.y1 = std::max(ay, by);
             bool clear = colours != 0;
@@ -4228,12 +4253,12 @@ void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, floa
         }
         const s32 index = static_cast<s32>(panes_seen.size());
         panes_seen.push_back(p);
-        const u32 child = rd32(ctx, pane + 0x20);
+        const u32 child = rd32(ctx, pane + L.child);
         if (DataPointer(child) && depth < 12) {
             const std::size_t from = panes_seen.size();
-            WalkPanes(ctx, child, index, cx, cy, kind == 1 ? sx * scx : sx, kind == 1 ? sy * scy : sy, p.shown,
+            WalkPanes(ctx, child, index, cx, cy, null ? sx * scx : sx, null ? sy * scy : sy, p.shown,
                       depth + 1, centre);
-            if (kind == 1) {  // (a null: its shown children's box)
+            if (null) {  // (a null: its shown children's box)
                 PaneNote& q = panes_seen[index];
                 bool any = false;
                 for (std::size_t i = from; i < panes_seen.size(); ++i) {
@@ -4249,27 +4274,110 @@ void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, floa
     }
 }
 
+// ── (the PC's menu dump, F8: Mh4gRequestMenuDump) For one frame while a menu is open, every layout group drawn on either
+// screen (shown or not): its constants, its move, and its panes' raw bytes (the pane object's and its kind's data's, as
+// WalkPanes reads them through PANE), to calibrate PaneLayout. DumpText (below, with the menu mouse) writes it out at the
+// frame's end (FrameState).
+struct DumpPane {
+    u32 address = 0, data = 0;
+    s32 parent = -1;             // its parent's index in dump_panes, -1: the group's own
+    u8 depth = 0, kind = 0;
+    u8 raw[0x100] = {}, raw_data[0x100] = {};
+    bool data_read = false;
+};
+struct DumpGroup {
+    u32 hash = 0, address = 0, flags = 0, screen = 0, constants = 0;
+    float c[24] = {};            // the object's constants as the hook sees them (after OneScreen's move)
+    bool from_touch = false, moved = false;
+    Move move{1, 0, 0};
+    s32 noted = -1;              // its GroupNote in groups_seen (then groups_shown), -1: not noted
+    u32 first = 0, count = 0;    // in dump_panes
+    u8 raw[0x100] = {};
+};
+std::atomic<bool> dump_asked{false};
+bool dumping = false;            // this frame's groups go to the dump (game thread)
+float dump_x = NAN, dump_y = NAN;  // the pointer on the top screen (400 x 240), as asked (under game_state_mutex)
+std::vector<DumpGroup> dump_groups;
+std::vector<DumpPane> dump_panes;
+std::string dump_text;           // the dump written (under game_state_mutex)
+bool dump_ready = false;
+constexpr std::size_t DUMP_PANES_MAX = 400, DUMP_GROUP_PANES = 120, DUMP_GROUPS_MAX = 128, DUMP_BYTES_MAX = 2u << 20;
+std::string DumpText();          // (with the menu mouse, below)
+
+/// `n` bytes of the game's memory at `a` (little-endian words), if it is data; zeros otherwise.
+bool ReadRaw(RCtx* ctx, u32 a, u8* out, u32 n) {
+    std::memset(out, 0, n);
+    if (!DataPointer(a) || !DataPointer(a + n - 4)) return false;
+    for (u32 i = 0; i < n; i += 4) {
+        const u32 w = rd32(ctx, a + i);
+        out[i] = static_cast<u8>(w), out[i + 1] = static_cast<u8>(w >> 8), out[i + 2] = static_cast<u8>(w >> 16),
+        out[i + 3] = static_cast<u8>(w >> 24);
+    }
+    return true;
+}
+
+void DumpWalk(RCtx* ctx, u32 pane, s32 parent, int depth, std::size_t limit) {
+    for (int n = 0; DataPointer(pane) && n < 512 && dump_panes.size() < limit; ++n,
+             pane = rd32(ctx, pane + PANE.next)) {
+        DumpPane d;
+        d.address = pane, d.parent = parent, d.depth = static_cast<u8>(depth);
+        d.data = rd32(ctx, pane + PANE.data), d.kind = static_cast<u8>(rd8(ctx, pane + PANE.kind));
+        ReadRaw(ctx, pane, d.raw, sizeof d.raw);
+        d.data_read = ReadRaw(ctx, d.data, d.raw_data, sizeof d.raw_data);
+        const s32 index = static_cast<s32>(dump_panes.size());
+        dump_panes.push_back(d);
+        const u32 child = rd32(ctx, pane + PANE.child);
+        if (DataPointer(child) && depth < 12) DumpWalk(ctx, child, index, depth + 1, limit);
+    }
+}
+
+void DumpGroupDrawn(RCtx* ctx, u32 object, u32 constants, u32 screen, s32 noted) {
+    if (dump_groups.size() >= DUMP_GROUPS_MAX) return;
+    DumpGroup g;
+    g.hash = rd32(ctx, object), g.address = object, g.flags = rd32(ctx, object + PANE.group_flags), g.screen = screen;
+    g.constants = constants;
+    for (int i = 0; i < 24; ++i) g.c[i] = ReadF32(ctx, constants + 4 * static_cast<u32>(i));
+    g.from_touch = OneScreen::FromTouchScreen(object);
+    if (moved_object == object) g.moved = true, g.move = moved_move;
+    g.noted = noted;
+    ReadRaw(ctx, object, g.raw, sizeof g.raw);
+    g.first = static_cast<u32>(dump_panes.size());
+    // (a hidden group: no panes; at most DUMP_GROUP_PANES of one group, so the menus' are there after the HUD's)
+    if (g.flags & PANE.group_shown_bit)
+        DumpWalk(ctx, rd32(ctx, object + PANE.group_first), -1, 0,
+                 std::min(DUMP_PANES_MAX, dump_panes.size() + DUMP_GROUP_PANES));
+    g.count = static_cast<u32>(dump_panes.size()) - g.first;
+    dump_groups.push_back(g);
+}
+
 /// (JapaneseMenuObject) A group drawn on the top screen while a menu is open: its panes noted.
 void NotePanes(RCtx* ctx, u32 object, u32 constants, u32 screen) {
-    if (!panes_wanted || screen != 0 || groups_seen.size() >= GROUPS_MAX || panes_seen.size() >= PANES_MAX) return;
-    if (!(rd32(ctx, object + 0x44) & 0x400)) return;  // (the group's flags: shown)
-    const float gx = PlaceF(ctx, constants), gy = PlaceF(ctx, constants + 4);
-    if (!std::isfinite(gx) || !std::isfinite(gy)) return;
-    GroupNote g;
-    g.hash = rd32(ctx, object), g.address = object;
-    g.from_touch = OneScreen::FromTouchScreen(object);
-    if (moved_object == object) g.move = moved_move;
-    g.first = static_cast<u32>(panes_seen.size());
-    WalkPanes(ctx, rd32(ctx, object + 0x08), -1, gx, gy, 1.0f, 1.0f, true, 0, g.from_touch ? 160.0f : 200.0f);
-    g.count = static_cast<u32>(panes_seen.size()) - g.first;
-    bool any = false;
-    for (u32 i = g.first; i < g.first + g.count; ++i) {
-        const PaneNote& c = panes_seen[i];
-        if (!c.solid || c.kind == 1) continue;
-        if (!any) g.x0 = c.x0, g.y0 = c.y0, g.x1 = c.x1, g.y1 = c.y1, any = true;
-        else g.x0 = std::min(g.x0, c.x0), g.y0 = std::min(g.y0, c.y0), g.x1 = std::max(g.x1, c.x1), g.y1 = std::max(g.y1, c.y1);
-    }
-    groups_seen.push_back(g);
+    s32 noted = -1;
+    [&] {
+        if (!panes_wanted || screen != 0 || groups_seen.size() >= GROUPS_MAX || panes_seen.size() >= PANES_MAX) return;
+        if (!(rd32(ctx, object + PANE.group_flags) & PANE.group_shown_bit)) return;  // (the group's flags: shown)
+        const float gx = PlaceF(ctx, constants + PANE.constants_x), gy = PlaceF(ctx, constants + PANE.constants_y);
+        if (!std::isfinite(gx) || !std::isfinite(gy)) return;
+        GroupNote g;
+        g.hash = rd32(ctx, object), g.address = object;
+        g.from_touch = OneScreen::FromTouchScreen(object);
+        if (moved_object == object) g.move = moved_move;
+        g.first = static_cast<u32>(panes_seen.size());
+        WalkPanes(ctx, rd32(ctx, object + PANE.group_first), -1, gx, gy, 1.0f, 1.0f, true, 0,
+                  g.from_touch ? PANE.touch_centre : PANE.top_centre);
+        g.count = static_cast<u32>(panes_seen.size()) - g.first;
+        bool any = false;
+        for (u32 i = g.first; i < g.first + g.count; ++i) {
+            const PaneNote& c = panes_seen[i];
+            if (!c.solid || c.kind == 1) continue;
+            if (!any) g.x0 = c.x0, g.y0 = c.y0, g.x1 = c.x1, g.y1 = c.y1, any = true;
+            else g.x0 = std::min(g.x0, c.x0), g.y0 = std::min(g.y0, c.y0), g.x1 = std::max(g.x1, c.x1),
+                 g.y1 = std::max(g.y1, c.y1);
+        }
+        noted = static_cast<s32>(groups_seen.size());
+        groups_seen.push_back(g);
+    }();
+    if (dumping) DumpGroupDrawn(ctx, object, constants, screen, noted);
 }
 #endif
 
@@ -4456,6 +4564,15 @@ void FrameState(RCtx* ctx) {
     groups_shown.swap(groups_seen), panes_shown.swap(panes_seen);
     groups_seen.clear(), panes_seen.clear();
     panes_wanted = menu == 1;  // (the next frame's groups: their panes while a menu is open)
+    if (dumping) {  // (the frame dumped: its groups are groups_shown now)
+        dumping = false;
+        dump_text = DumpText(), dump_ready = true;
+        dump_groups.clear(), dump_panes.clear();
+    }
+    if (dump_asked.load(std::memory_order_relaxed) && menu == 1) {
+        dump_asked = false;
+        dumping = true, dump_groups.clear(), dump_panes.clear();
+    }
 #endif
 }
 }  // namespace mh4g
@@ -4515,6 +4632,7 @@ std::vector<std::string> Install(const RCodeInfo& info) {
     mh4g::roster_visible = false;
 #ifndef __ANDROID__
     mh4g::groups_seen.clear(), mh4g::panes_seen.clear(), mh4g::panes_wanted = false, mh4g::moved_object = 0;
+    mh4g::dumping = false, mh4g::dump_asked = false, mh4g::dump_groups.clear(), mh4g::dump_panes.clear();
     {
         std::lock_guard lock(game_state_mutex);
         mh4g::groups_shown.clear(), mh4g::panes_shown.clear();
@@ -4928,7 +5046,7 @@ int Bands(const std::vector<float>& v, float tolerance, std::vector<int>* index)
 /// The list of group `gi` under the top screen's (x, y): of the sets of sibling panes alike (kind, size within 2.5
 /// pixels, apart from each other) with one under the pointer, the largest (then the one of the larger entries: the rows'
 /// grounds before their texts, the size a highlight has).
-bool FindList(const GroupNote& g, float x, float y, List* out) {
+bool FindList(const GroupNote& g, float x, float y, List* out, bool need_click = true) {
     const auto& P = mh4g::panes_shown;
     const u32 end = g.first + g.count;
     std::vector<u32> solid;
@@ -4974,7 +5092,7 @@ bool FindList(const GroupNote& g, float x, float y, List* out) {
         for (std::size_t e = 0; e < l.boxes.size(); ++e) {
             if (l.boxes[e].in(x, y, 1.0f)) l.clicked = static_cast<int>(e);
         }
-        if (l.clicked < 0) continue;
+        if (l.clicked < 0 && need_click) continue;
         const bool better = !found || l.entries.size() > out->entries.size() ||
                             (l.entries.size() == out->entries.size() && l.boxes[0].area() > out->boxes[0].area());
         if (better) *out = std::move(l), found = true;
@@ -5136,22 +5254,34 @@ void ReadLog(u32 hash, const std::string& what) {
     logged.push_back(hash);
     LogInfo("menu mouse: group {:08X} {}", hash, what);
 }
-}  // namespace menu_mouse
-}  // namespace
 
-bool Mh4gProjectedTouchAt(float x, float y, ProjectedTouch* hit) {
-    using namespace menu_mouse;
-    if (!japanese_controls || hit == nullptr || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return false;
-    std::lock_guard lock(game_state_mutex);
-    if (game_state.menu != 1) return false;
+/// The touch screen's place of the top screen's (x, y) through group g's move.
+void TouchOf(const GroupNote& g, float x, float y, float* bx, float* by) {
+    *bx = 160 + (x - 200 - g.move.tx) / g.move.scale, *by = 120 + (y - 120 - g.move.ty) / g.move.scale;
+}
+/// A touch-screen group single-screen mode drew on the top screen, as a real touch menu: moved there, with a box of
+/// solid shown panes (cut to the touch screen) of some size. A group whose panes give no box (none shown, or panes not
+/// read) is never one: its click goes to Mh4gMenuClick, then A.
+bool RealTouchGroup(const GroupNote& g, Box* box) {
+    if (!g.from_touch || !(g.move.scale > 0)) return false;
+    const Box b{std::max(g.x0, 0.0f), std::max(g.y0, 0.0f), std::min(g.x1, 320.0f), std::min(g.y1, 240.0f)};
+    if (box) *box = b;
+    return b.ok() && b.w() >= 4 && b.h() >= 4;
+}
+
+/// Mh4gProjectedTouchAt's, under game_state_mutex (`quiet`: no log line).
+bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
     const auto& G = mh4g::groups_shown;
-    // the touch screen's place of (x, y) through group g's move, if it is on g: on its shown panes' box (cut to the
-    // touch screen), or in the bounds MENU_GROUPS knows for it
+    // the touch screen's place of (x, y) through group g's move, if it is on g, a real touch menu: on its shown panes'
+    // box, or in the bounds MENU_GROUPS knows for it (bounds of the whole touch screen never: they say nothing of where
+    // it is)
     auto try_group = [&](const GroupNote& g) {
-        if (!g.from_touch || g.move.scale <= 0) return false;
-        const float bx = 160 + (x - 200 - g.move.tx) / g.move.scale, by = 120 + (y - 120 - g.move.ty) / g.move.scale;
-        Box b{std::max(g.x0, 0.0f), std::max(g.y0, 0.0f), std::min(g.x1, 320.0f), std::min(g.y1, 240.0f)};
-        bool on = b.ok() && b.in(bx, by);
+        Box b;
+        if (!RealTouchGroup(g, &b)) return false;
+        float bx = 0, by = 0;
+        TouchOf(g, x, y, &bx, &by);
+        if (!(bx >= 0 && bx < 320 && by >= 0 && by < 240)) return false;
+        bool on = b.in(bx, by);
         for (const mh4g::MenuGroup& m : mh4g::MENU_GROUPS) {
             const bool whole = m.bounds[0] <= 0 && m.bounds[1] <= 0 && m.bounds[2] >= 320 && m.bounds[3] >= 240;
             if (m.hash == g.hash && !whole) on |= Box{m.bounds[0], m.bounds[1], m.bounds[2], m.bounds[3]}.in(bx, by);
@@ -5159,14 +5289,17 @@ bool Mh4gProjectedTouchAt(float x, float y, ProjectedTouch* hit) {
         if (!on) return false;
         hit->group = g.hash, hit->scale = g.move.scale, hit->tx = g.move.tx, hit->ty = g.move.ty;
         hit->touch_x = std::clamp(static_cast<int>(bx), 0, 319), hit->touch_y = std::clamp(static_cast<int>(by), 0, 239);
-        const Box t = OnTop(g, b.x0, b.y0, b.x1, b.y1);
-        ReadLog(g.hash, fmt::format("a touch-screen group on the top screen: the stylus there (its box {:.0f},{:.0f}-"
-                                    "{:.0f},{:.0f} on the touch screen, {:.0f},{:.0f}-{:.0f},{:.0f} on the top one, move "
-                                    "{:.3f} {:.1f} {:.1f})", b.x0, b.y0, b.x1, b.y1, t.x0, t.y0, t.x1, t.y1,
-                                    g.move.scale, g.move.tx, g.move.ty));
+        if (!quiet) {
+            const Box t = OnTop(g, b.x0, b.y0, b.x1, b.y1);
+            ReadLog(g.hash, fmt::format("a touch-screen group on the top screen: the stylus there (its box {:.0f},{:.0f}-"
+                                        "{:.0f},{:.0f} on the touch screen, {:.0f},{:.0f}-{:.0f},{:.0f} on the top one, "
+                                        "move {:.3f} {:.1f} {:.1f})", b.x0, b.y0, b.x1, b.y1, t.x0, t.y0, t.x1, t.y1,
+                                        g.move.scale, g.move.tx, g.move.ty));
+        }
         return true;
     };
-    // (ui006's buttons, over the lists, first; then the last drawn, on top, first)
+    // (ui006's buttons, over the lists, first; then the last drawn, on top, first. No panes noted: nothing, the click
+    // is Mh4gMenuClick's, then A)
     for (int i = static_cast<int>(G.size()) - 1; i >= 0; --i) {
         for (int b = 0; b < mh4g::MENU_BUTTONS; ++b) {
             if (G[i].hash == mh4g::MENU_GROUPS[b].hash && try_group(G[i])) return true;
@@ -5175,33 +5308,12 @@ bool Mh4gProjectedTouchAt(float x, float y, ProjectedTouch* hit) {
     for (int i = static_cast<int>(G.size()) - 1; i >= 0; --i) {
         if (try_group(G[i])) return true;
     }
-    if (!G.empty()) return false;
-    // (no panes noted: the groups MENU_GROUPS knows, moved, by their bounds, as Mh4gMenuAt's)
-    for (int i = 0; i < mh4g::MENU_GROUP_COUNT; ++i) {
-        const mh4g::Move& m = mh4g::menu_visible[i];
-        const float* r = mh4g::MENU_GROUPS[i].bounds;
-        if (m.scale <= 0) continue;
-        const float bx = 160 + (x - 200 - m.tx) / m.scale, by = 120 + (y - 120 - m.ty) / m.scale;
-        if (!(bx >= r[0] && bx < r[2] && by >= r[1] && by < r[3])) continue;
-        hit->group = mh4g::MENU_GROUPS[i].hash, hit->scale = m.scale, hit->tx = m.tx, hit->ty = m.ty;
-        hit->touch_x = std::clamp(static_cast<int>(bx), 0, 319), hit->touch_y = std::clamp(static_cast<int>(by), 0, 239);
-        return true;
-    }
     return false;
 }
 
-void Mh4gProjectedToTouch(const ProjectedTouch& p, float x, float y, int* touch_x, int* touch_y) {
-    const float s = p.scale > 0 ? p.scale : 1.0f;
-    *touch_x = std::clamp(static_cast<int>(160 + (x - 200 - p.tx) / s), 0, 319);
-    *touch_y = std::clamp(static_cast<int>(120 + (y - 120 - p.ty) / s), 0, 239);
-}
-
-MenuClick Mh4gMenuClick(float x, float y) {
-    using namespace menu_mouse;
+/// Mh4gMenuClick's, under game_state_mutex (`quiet`: no log line).
+MenuClick MenuClickLocked(float x, float y, bool quiet) {
     MenuClick r;
-    if (!japanese_controls || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return r;
-    std::lock_guard lock(game_state_mutex);
-    if (game_state.menu != 1) return r;
     const auto& G = mh4g::groups_shown;
     int unread = -1;
     const char* why = "";
@@ -5225,15 +5337,254 @@ MenuClick Mh4gMenuClick(float x, float y) {
         r.cursor = l.row[cursor] * l.cols + l.col[cursor];
         r.down = l.row[l.clicked] - l.row[cursor], r.right = l.col[l.clicked] - l.col[cursor];
         r.kind = r.down == 0 && r.right == 0 ? CLICK_CHOOSE : CLICK_MOVE;
-        const Box b0 = l.boxes[0];
-        ReadLog(g.hash, fmt::format("a list on the top screen: {} entries ({} rows x {} columns, panes {:08X} of kind {}, "
-                                    "{:.0f}x{:.0f}), its cursor by {}", l.entries.size(), l.rows, l.cols,
-                                    mh4g::panes_shown[l.entries[0]].hash, mh4g::panes_shown[l.entries[0]].kind, b0.w(),
-                                    b0.h(), how));
+        if (!quiet) {
+            const Box b0 = l.boxes[0];
+            ReadLog(g.hash, fmt::format("a list on the top screen: {} entries ({} rows x {} columns, panes {:08X} of kind "
+                                        "{}, {:.0f}x{:.0f}), its cursor by {}", l.entries.size(), l.rows, l.cols,
+                                        mh4g::panes_shown[l.entries[0]].hash, mh4g::panes_shown[l.entries[0]].kind,
+                                        b0.w(), b0.h(), how));
+        }
         return r;
     }
-    if (unread >= 0) MenuLog(G[unread], why, x, y);
+    if (unread >= 0 && !quiet) MenuLog(G[unread], why, x, y);
     return r;
+}
+
+/// A group's name, for the groups this file knows.
+const char* GroupName(u32 hash) {
+    static constexpr struct {
+        u32 hash;
+        const char* name;
+    } NAMES[] = {
+        {0x5547dcd4, "ui006_button00"}, {0x2240ec42, "ui006_button01"}, {0xbb49bdf8, "ui006_button02"},
+        {0xa98b3f04, "ui409_list"}, {0x3138bb2e, "ui413_questboad"}, {0x351037a0, "ui409_q_menu"},
+        {0xddcef529, "ui400_boxwaku00"}, {0x8696a9f5, "ui401_koumoku_carsor"}, {0x1d91c604, "ui417_p_cursor"},
+        {0x046ce912, "ui407_cursor00"}, {0x8ff0bc5d, "ui405_l_topmenu"}, {0xa4eef02d, "ui419_l_list"},
+        {mh4g::ITEM_BAR_GROUP, "ui205_shita_ita"},
+    };
+    for (const auto& n : NAMES) {
+        if (n.hash == hash) return n.name;
+    }
+    for (const u32 h : mh4g::NAVIGATION_GROUPS) {
+        if (h == hash) return "(a navigable menu: NAVIGATION_GROUPS)";
+    }
+    return "";
+}
+
+/// 16 bytes a line: offset, hex, ASCII; `floats`: the four words as floats where they look like ones.
+void HexDump(std::string* out, const u8* raw, u32 n, bool floats) {
+    bool zeros = false;  // (in a run of zero lines: one line for it)
+    for (u32 o = 0; o < n; o += 16) {
+        bool zero = true;
+        for (u32 i = 0; i < 16; ++i) zero &= raw[o + i] == 0;
+        if (zero) {
+            if (!zeros) *out += fmt::format("      +{:03X}  (zeros)\n", o);
+            zeros = true;
+            continue;
+        }
+        zeros = false;
+        std::string hex, ascii;
+        for (u32 i = 0; i < 16; ++i) {
+            const u8 c = raw[o + i];
+            hex += fmt::format("{:02X}{}", c, i == 7 ? "  " : " ");
+            ascii += c >= 0x20 && c < 0x7f ? static_cast<char>(c) : '.';
+        }
+        *out += fmt::format("      +{:03X}  {} |{}|", o, hex, ascii);
+        if (floats) {
+            *out += " f:";
+            for (u32 i = 0; i < 16; i += 4) {
+                float f;
+                std::memcpy(&f, raw + o + i, 4);
+                const float a = std::fabs(f);
+                if (std::isfinite(f) && (f == 0 || (a >= 1e-4f && a < 1e6f))) *out += fmt::format(" {:.4g}", f);
+                else *out += " -";
+            }
+        }
+        *out += '\n';
+    }
+}
+}  // namespace menu_mouse
+
+namespace mh4g {
+/// The menu dump (F8) of the frame just ended: the dumped groups (dump_groups, dump_panes), their notes (groups_shown,
+/// panes_shown) and the menu mouse's reading of them. Under game_state_mutex.
+std::string DumpText() {
+    using namespace menu_mouse;
+    std::string t;
+    t.reserve(1u << 20);
+    const float x = dump_x, y = dump_y;
+    const bool pointer = std::isfinite(x) && std::isfinite(y);
+    t += fmt::format("MH4G menu dump: game frame {}, menu {}, {} groups drawn ({} noted on the top screen), {} panes "
+                     "dumped (at most {})\n", game_state.frame, game_state.menu, dump_groups.size(), groups_shown.size(),
+                     dump_panes.size(), DUMP_PANES_MAX);
+    t += "Pane offsets (hooks.cpp PaneLayout PANE): ";
+    t += fmt::format("group first +{:X} flags +{:X} shown {:X}; pane hash +{:X} data +{:X} kind +{:X} next +{:X} child "
+                     "+{:X}; sprite pos +{:X} size +{:X} scale +{:X} colours +{:X} origin +{:X} shown +{:X}/{:X}; null "
+                     "pos +{:X} scale +{:X} shown +{:X}/{:X}; text pos +{:X} size +{:X} colours +{:X} origin +{:X}>>{} "
+                     "shown +{:X}/{:X}\n", PANE.group_first, PANE.group_flags, PANE.group_shown_bit, PANE.hash,
+                     PANE.data, PANE.kind, PANE.next, PANE.child, PANE.sprite_pos, PANE.sprite_size, PANE.sprite_scale,
+                     PANE.sprite_colours, PANE.sprite_origin, PANE.sprite_shown, PANE.sprite_shown_bit, PANE.null_pos,
+                     PANE.null_scale, PANE.null_shown, PANE.null_shown_bit, PANE.text_pos, PANE.text_size,
+                     PANE.text_colours, PANE.text_origin, PANE.text_origin_shift, PANE.text_shown, PANE.text_shown_bit);
+
+    // the menu mouse at the pointer
+    t += "\n== The menu mouse at the pointer\n";
+    if (!pointer) {
+        t += "  (the pointer is not on the top screen)\n";
+    } else {
+        t += fmt::format("  pointer on the top screen (400 x 240): {:.1f},{:.1f}\n", x, y);
+        ProjectedTouch p;
+        if (ProjectedTouchLocked(x, y, &p, true))
+            t += fmt::format("  Mh4gProjectedTouchAt: group {:08X} {}: the stylus at {},{}\n", p.group, GroupName(p.group),
+                             p.touch_x, p.touch_y);
+        else t += "  Mh4gProjectedTouchAt: none\n";
+        const MenuClick c = MenuClickLocked(x, y, true);
+        static const char* const KINDS[] = {"A", "choose (A)", "move"};
+        t += fmt::format("  Mh4gMenuClick: {} (group {:08X} {}, entry {}, cursor {}, {} rows x {} cols, down {:+d} right "
+                         "{:+d})\n", KINDS[std::clamp(c.kind, 0, 2)], c.group, GroupName(c.group), c.entry, c.cursor,
+                         c.rows, c.cols, c.down, c.right);
+    }
+    t += "\n== The noted groups (groups_shown: the top screen's, shown), and their lists and cursors\n";
+    for (int gi = 0; gi < static_cast<int>(groups_shown.size()); ++gi) {
+        const GroupNote& g = groups_shown[gi];
+        const Box top = OnTop(g, g.x0, g.y0, g.x1, g.y1);
+        Box tb;
+        const bool real = RealTouchGroup(g, &tb);
+        int solid = 0, shown = 0;
+        for (u32 i = g.first; i < g.first + g.count; ++i) solid += panes_shown[i].solid, shown += panes_shown[i].shown;
+        t += fmt::format("  [{}] {:08X} {} at {:08X}: {}, move {:.3f} {:.1f} {:.1f}, {} panes ({} shown, {} solid), box "
+                         "{:.1f},{:.1f}-{:.1f},{:.1f} (own screen) {:.1f},{:.1f}-{:.1f},{:.1f} (top){}\n", gi, g.hash,
+                         GroupName(g.hash), g.address, g.from_touch ? "a touch-screen group" : "a top-screen group",
+                         g.move.scale, g.move.tx, g.move.ty, g.count, shown, solid, g.x0, g.y0, g.x1, g.y1, top.x0, top.y0,
+                         top.x1, top.y1, g.from_touch ? (real ? ", a real touch menu" : ", no real touch menu (no box)") : "");
+        if (pointer && g.from_touch && g.move.scale > 0) {
+            float bx = 0, by = 0;
+            TouchOf(g, x, y, &bx, &by);
+            t += fmt::format("      the pointer through its move: {:.1f},{:.1f} on the touch screen\n", bx, by);
+        }
+        if (g.from_touch) continue;
+        for (int pass = 0; pass < 2; ++pass) {
+            if (pass == 0 && !pointer) continue;
+            List l;
+            if (!FindList(g, pointer ? x : 0, pointer ? y : 0, &l, pass == 1)) {
+                t += pass == 0 ? "      list under the pointer: none\n" : "      largest list: none\n";
+                continue;
+            }
+            t += fmt::format("      {}: {} entries, {} rows x {} cols, clicked {}, twin {:08X} (on entry {})\n",
+                             pass == 0 ? "list under the pointer" : "largest list", l.entries.size(), l.rows, l.cols,
+                             l.clicked, l.twin, l.twin_entry);
+            for (std::size_t e = 0; e < l.entries.size(); ++e) {
+                const PaneNote& q = panes_shown[l.entries[e]];
+                t += fmt::format("        entry {} (row {} col {}): pane #{} {:08X} at {:08X} kind {}, top {:.1f},{:.1f}-"
+                                 "{:.1f},{:.1f}\n", e, l.row[e], l.col[e], l.entries[e] - g.first, q.hash, q.address,
+                                 q.kind, l.boxes[e].x0, l.boxes[e].y0, l.boxes[e].x1, l.boxes[e].y1);
+            }
+            const char* how = "";
+            const int cursor = FindCursor(gi, l, &how);
+            t += cursor >= 0 ? fmt::format("        cursor: entry {} (by {})\n", cursor, how)
+                             : std::string("        cursor: not found\n");
+        }
+    }
+
+    t += "\n== Every group drawn this frame (either screen), its constants, and its panes\n";
+    for (std::size_t di = 0; di < dump_groups.size(); ++di) {
+        const DumpGroup& d = dump_groups[di];
+        if (t.size() > DUMP_BYTES_MAX) {
+            t += fmt::format("(cut: over {} bytes; {} groups more)\n", DUMP_BYTES_MAX, dump_groups.size() - di);
+            break;
+        }
+        t += fmt::format("\n## group {} {:08X} {} at {:08X}: screen {} ({}), flags {:08X} ({}), {}, OneScreen move {}, "
+                         "noted {}, {} panes\n", di, d.hash, GroupName(d.hash), d.address, d.screen,
+                         d.screen == 0 ? "top" : "touch", d.flags, d.flags & PANE.group_shown_bit ? "shown" : "hidden",
+                         d.from_touch ? "a touch-screen group" : "its own screen's",
+                         d.moved ? fmt::format("{:.3f} {:.1f} {:.1f}", d.move.scale, d.move.tx, d.move.ty)
+                                 : std::string("none"),
+                         d.noted, d.count);
+        t += fmt::format("   constants at {:08X}:", d.constants);
+        for (int i = 0; i < 24; ++i) t += fmt::format("{}{:.5g}", i % 4 == 0 ? (i ? " |" : " ") : " ", d.c[i]);
+        t += "\n   group object (0x100 bytes):\n";
+        HexDump(&t, d.raw, sizeof d.raw, true);
+        const GroupNote* note = d.noted >= 0 && d.noted < static_cast<s32>(groups_shown.size()) &&
+                                        groups_shown[d.noted].address == d.address ? &groups_shown[d.noted] : nullptr;
+        for (u32 i = d.first; i < d.first + d.count; ++i) {
+            const DumpPane& p = dump_panes[i];
+            if (t.size() > DUMP_BYTES_MAX) {
+                t += fmt::format("   (cut: over {} bytes)\n", DUMP_BYTES_MAX);
+                break;
+            }
+            u32 hash = 0;
+            std::memcpy(&hash, p.raw + PANE.hash, 4);
+            t += fmt::format("   pane #{} depth {} parent {} at {:08X}: hash {:08X} kind {} data {:08X}{}", i - d.first,
+                             p.depth, p.parent < 0 ? -1 : p.parent - static_cast<s32>(d.first), p.address, hash, p.kind,
+                             p.data, p.data_read ? "" : " (not data)");
+            const PaneNote* pn = nullptr;
+            if (note) {
+                for (u32 k = note->first; k < note->first + note->count; ++k) {
+                    if (panes_shown[k].address == p.address) {
+                        pn = &panes_shown[k];
+                        break;
+                    }
+                }
+            }
+            if (pn) {
+                const Box b = PaneTop(*note, *pn);
+                t += fmt::format(" | rect {:.1f},{:.1f}-{:.1f},{:.1f} (own) {:.1f},{:.1f}-{:.1f},{:.1f} (top){}{}", pn->x0,
+                                 pn->y0, pn->x1, pn->y1, b.x0, b.y0, b.x1, b.y1, pn->shown ? " shown" : " hidden",
+                                 pn->solid ? " solid" : "");
+            }
+            t += "\n     pane object:\n";
+            HexDump(&t, p.raw, sizeof p.raw, false);
+            if (p.data_read) {
+                t += "     its data:\n";
+                HexDump(&t, p.raw_data, sizeof p.raw_data, true);
+            }
+        }
+    }
+    return t;
+}
+}  // namespace mh4g
+}  // namespace
+
+bool Mh4gProjectedTouchAt(float x, float y, ProjectedTouch* hit) {
+    if (!japanese_controls || hit == nullptr || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return false;
+    std::lock_guard lock(game_state_mutex);
+    if (game_state.menu != 1) return false;
+    return menu_mouse::ProjectedTouchLocked(x, y, hit, false);
+}
+
+void Mh4gProjectedToTouch(const ProjectedTouch& p, float x, float y, int* touch_x, int* touch_y) {
+    const float s = p.scale > 0 ? p.scale : 1.0f;
+    *touch_x = std::clamp(static_cast<int>(160 + (x - 200 - p.tx) / s), 0, 319);
+    *touch_y = std::clamp(static_cast<int>(120 + (y - 120 - p.ty) / s), 0, 239);
+}
+
+MenuClick Mh4gMenuClick(float x, float y) {
+    if (!japanese_controls || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return {};
+    std::lock_guard lock(game_state_mutex);
+    if (game_state.menu != 1) return {};
+    return menu_mouse::MenuClickLocked(x, y, false);
+}
+
+bool Mh4gRequestMenuDump(float x, float y) {
+    if (!japanese_controls) return false;
+    {
+        std::lock_guard lock(game_state_mutex);
+        if (game_state.menu != 1) return false;
+        mh4g::dump_x = x >= 0 && x < 400 && y >= 0 && y < 240 ? x : NAN;
+        mh4g::dump_y = std::isfinite(mh4g::dump_x) ? y : NAN;
+        mh4g::dump_ready = false, mh4g::dump_text.clear();
+    }
+    mh4g::dump_asked = true;
+    return true;
+}
+
+bool Mh4gTakeMenuDump(std::string* text) {
+    std::lock_guard lock(game_state_mutex);
+    if (!mh4g::dump_ready) return false;
+    mh4g::dump_ready = false;
+    *text = std::move(mh4g::dump_text);
+    mh4g::dump_text.clear();
+    return true;
 }
 #endif
 

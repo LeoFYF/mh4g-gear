@@ -5189,6 +5189,81 @@ void touch_menu_mouse_motion(float x, float y) {
                 c.cols > 0 ? c.entry / c.cols : 0, c.cols > 0 ? c.entry % c.cols : c.entry, c.down, c.right);
     }
 }
+
+// ---- (the PC's DumpMenu key, F8) The open game menu's layouts (Port::Hooks::Mh4gRequestMenuDump) to menu_dump_<n>.txt
+// in the home, with the window's screens and the pointer, to be matched with a screenshot
+namespace {
+float g_pointer_x = NAN, g_pointer_y = NAN;  // the free pointer's last place (render pixels)
+struct MenuDump {
+    bool asked = false;
+    Uint64 at = 0;
+    float px = NAN, py = NAN, tx = NAN, ty = NAN;
+    SDL_FRect top{};
+    Rect bottom{};
+    bool captured = false;
+} g_dump;
+}  // namespace
+
+void touch_note_pointer(float x, float y) { g_pointer_x = x, g_pointer_y = y; }
+
+void touch_menu_dump_request() {
+    if (!Port::Hooks::Mh4gMenus()) {
+        fprintf(stderr, "[Info] Frontend: menu dump: not MH4G's menus (no dump)\n");
+        return;
+    }
+    if (g_dump.asked) return;
+    MenuDump d;
+    d.px = g_pointer_x, d.py = g_pointer_y, d.top = g_top, d.bottom = g_bottom;
+    d.captured = controls_mouse_captured();
+    float tx = 0, ty = 0;
+    if (!d.captured && std::isfinite(d.px) && top_point(d.px, d.py, &tx, &ty)) d.tx = tx, d.ty = ty;
+    if (!Port::Hooks::Mh4gRequestMenuDump(d.tx, d.ty)) {
+        fprintf(stderr, "[Info] Frontend: menu dump: no game menu open (no dump)\n");
+        return;
+    }
+    d.asked = true, d.at = SDL_GetTicks();
+    g_dump = d;
+}
+
+void touch_menu_dump_poll(const std::string &home) {
+    if (!g_dump.asked) return;
+    std::string text;
+    if (!Port::Hooks::Mh4gTakeMenuDump(&text)) {
+        if (SDL_GetTicks() - g_dump.at > 5000) {
+            g_dump.asked = false;
+            fprintf(stderr, "[Info] Frontend: menu dump: no menu frame came in 5 s (no dump)\n");
+        }
+        return;
+    }
+    const MenuDump d = g_dump;
+    g_dump.asked = false;
+    std::string path;
+    for (int n = 1; n < 10000; n++) {
+        path = home + "/menu_dump_" + std::to_string(n) + ".txt";
+        FILE *f = fopen(path.c_str(), "rb");
+        if (!f) break;
+        fclose(f);
+    }
+    FILE *f = fopen(path.c_str(), "wb");
+    if (!f) {
+        fprintf(stderr, "[Info] Frontend: menu dump: could not write %s\n", path.c_str());
+        return;
+    }
+    char head[1024];
+    snprintf(head, sizeof head,
+             "Window: %.0f x %.0f render pixels\n"
+             "Top screen (400 x 240): %.1f,%.1f size %.1f x %.1f (window pixels)\n"
+             "Touch screen (320 x 240): %s %.1f,%.1f-%.1f,%.1f (window pixels)\n"
+             "Single-screen mode's menus on the top screen: %s\n"
+             "Mouse: %.1f,%.1f (window pixels)%s, on the top screen %.1f,%.1f\n\n",
+             g_s.w, g_s.h, d.top.x, d.top.y, d.top.w, d.top.h, d.bottom.ok ? "shown" : "hidden", d.bottom.x0, d.bottom.y0,
+             d.bottom.x1, d.bottom.y1, g_one_screen ? "yes" : "no", d.px, d.py,
+             d.captured ? " (captured: not a pointer)" : "", d.tx, d.ty);
+    fputs(head, f);
+    fwrite(text.data(), 1, text.size(), f);
+    fclose(f);
+    fprintf(stderr, "[Info] Frontend: menu dump written to %s (%zu bytes)\n", path.c_str(), text.size() + strlen(head));
+}
 #endif
 
 bool touch_event(const SDL_Event &e, const UiScreens &screens) {

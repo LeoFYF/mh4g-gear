@@ -1539,6 +1539,7 @@ int main(int argc, char* argv[]) {
             }
         }
         pc_net_frame();
+        touch_menu_dump_poll(g_paths.home);  // (the DumpMenu key's dump, once the game has made it: touch.h)
         pc_net_test(shown_game_frame, window);  // (tests: MH4U_TEST_NET, pc_net.h)
         RunTestSteps(ScriptClock(shown_game_frame), window);
         {  // MH4U_TEST_MENU=f<frame>:<page>[#<row>],... (tests): the settings opened at that section or page at that game
@@ -1947,6 +1948,7 @@ int main(int argc, char* argv[]) {
                         const float px = e.type == SDL_EVENT_MOUSE_MOTION ? c.motion.x : c.button.x;
                         const float py = e.type == SDL_EVENT_MOUSE_MOTION ? c.motion.y : c.button.y;
                         controls_pointer_on_touch_screen(inside_bottom(px, py));
+                        if (e.type == SDL_EVENT_MOUSE_MOTION) touch_note_pointer(px, py);
                         // (the menu mouse: the pointer's hover over a game menu's entry selects it, touch.h)
                         if (e.type == SDL_EVENT_MOUSE_MOTION && controls_menu_mouse_engaged())
                             touch_menu_mouse_motion(px, py);

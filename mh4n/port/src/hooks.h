@@ -319,6 +319,13 @@ struct MenuClick {
     int rows = 0, cols = 0;
 };
 MenuClick Mh4gMenuClick(float x, float y);
+
+/// (the PC's menu dump, F8: DumpMenu) While a menu is open, asks for a dump of the next frame's layout groups on either
+/// screen (their constants, moves, panes' raw bytes and the rects read from them, and the menu mouse's reading at the
+/// top screen's (x, y), 400 x 240; outside it: none). False when no menu is open (nothing asked).
+bool Mh4gRequestMenuDump(float x, float y);
+/// The dump's text, once it is written (true once for each dump asked).
+bool Mh4gTakeMenuDump(std::string* text);
 #endif
 
 /// (keep_lobby_player_panel) The Gathering Hall's player list is kept on the touch screen now (single-screen mode): the

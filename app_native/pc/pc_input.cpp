@@ -20,6 +20,7 @@
 #include "imgui.h"
 #include "quick_items.h"
 #include "settings_panel.h"
+#include "touch.h"  // (touch_menu_dump_request: the DumpMenu key)
 #include "town.h"
 #include "ui.h"
 #include "../ui_zh.h"
@@ -315,6 +316,10 @@ void pc_bind_pressed(int bind) {
     }
     if (bind == BIND_SWAP_SCREENS) {
         pc_display_swap_screens_toggle();
+        return;
+    }
+    if (bind == BIND_DUMP_MENU) {
+        touch_menu_dump_request();
         return;
     }
     if (bind >= BIND_TOWN_CARDS && bind <= BIND_TOWN_HIRE) {

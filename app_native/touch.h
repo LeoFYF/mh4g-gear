@@ -63,6 +63,13 @@ void touch_menu_mouse_forget(const char* why);
 // down (SDL_GetTicksNS)
 bool touch_menu_stylus(int* x, int* y, bool* released, std::uint64_t* down_ns);
 void touch_menu_stylus_end();
+// (the PC) The free pointer's place on the window (render pixels), each motion (pc_main.cpp)
+void touch_note_pointer(float x, float y);
+// (the PC's DumpMenu key, F8, a diagnostic) While a game menu is open: its layouts dumped (Port::Hooks::
+// Mh4gRequestMenuDump) with the window's screens and the pointer; touch_menu_dump_poll (each frame) writes the dump to
+// menu_dump_<n>.txt in `home` once the game has made it, and says so in the log
+void touch_menu_dump_request();
+void touch_menu_dump_poll(const std::string& home);
 #endif
 void touch_toggle_bottom();
 // Whether the touch screen's corner starts shown (the single-screen mod puts the game's touch menus on the top

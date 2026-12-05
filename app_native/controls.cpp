@@ -1745,6 +1745,7 @@ Keybinds controls_default_binds() {
     for (int i = 0; i < 4; i++) set(BIND_SCREEN_ITEM1 + i, {SDL_SCANCODE_1 + i});
     set(BIND_TOWN_GESTURES, {SDL_SCANCODE_G});
     set(BIND_FREE_MOUSE, {SDL_SCANCODE_F3}), set(BIND_SWAP_SCREENS, {SDL_SCANCODE_F4});
+    set(BIND_DUMP_MENU, {SDL_SCANCODE_F8});  // (a diagnostic: the open game menu's layouts to menu_dump_<n>.txt)
 #endif
     return b;
 }
