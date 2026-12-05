@@ -1473,15 +1473,25 @@ ControlsInput controls_input(std::uint32_t game_frame) {
             std::fprintf(stderr, "[Info] Controls: menu mouse %s\n", engaged ? "engaged (game menu open)" : "off (no menu)");
             was_engaged = engaged ? 1 : 0;
         }
+        // (and in time as well: held at least 100 ms, let go at least 60 ms, about as long as a key tapped by hand,
+        // which the game's menus take; the frame counter alone may not move with the game's own input reads)
+        static Uint64 since_ms = 0;
         const u32 now = Port::Hooks::CurrentGameState().frame;
+        const Uint64 ms = SDL_GetTicks();
         if (!engaged) g_menu_wheel_n = 0, g_menu_wheel_hold = 0;
         else if (g_menu_wheel_hold) {
-            if (now - since >= 2) g_menu_wheel_hold = 0, since = now;
-        } else if (g_menu_wheel_n > 0 && now - since >= 2) {
+            if (now - since >= 2 && ms - since_ms >= 100) {
+                std::fprintf(stderr, "[Info] Controls: menu wheel let go (frames %u, %llu ms)\n", now - since,
+                             static_cast<unsigned long long>(ms - since_ms));
+                g_menu_wheel_hold = 0, since = now, since_ms = ms;
+            }
+        } else if (g_menu_wheel_n > 0 && now - since >= 2 && ms - since_ms >= 60) {
             g_menu_wheel_hold = g_menu_wheel[0] > 0 ? mh4n::kPadUp : mh4n::kPadDown;
             for (int k = 1; k < g_menu_wheel_n; k++) g_menu_wheel[k - 1] = g_menu_wheel[k];
             g_menu_wheel_n--;
-            since = now;
+            since = now, since_ms = ms;
+            std::fprintf(stderr, "[Info] Controls: menu wheel press %s (game frame %u)\n",
+                         g_menu_wheel_hold == mh4n::kPadUp ? "Up" : "Down", now);
             pressed(g_menu_wheel_hold);
         }
     }
