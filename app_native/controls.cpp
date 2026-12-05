@@ -495,6 +495,7 @@ u32 mouse_ctx_bits(int button) {
 // R by weapon state, in a hunt (the PC's): Shift is R (running) only with the weapon sheathed, the mouse's side buttons
 // (X1, X2) only with it out. In a menu or out of a quest (no weapon context) Shift is R as it is (a menu's paging) and
 // the side buttons are nothing special. Only these codes, on the R keybind: any other key is as it is bound
+bool bind_has(int b, int code);
 bool is_r_shift(int c) { return c == SDL_SCANCODE_LSHIFT || c == SDL_SCANCODE_RSHIFT; }
 bool is_r_side(int c) { return c == kKeyMouse + SDL_BUTTON_X1 || c == kKeyMouse + SDL_BUTTON_X2; }
 bool r_code_ok(int b, int code) {
@@ -502,6 +503,11 @@ bool r_code_ok(int b, int code) {
     if (mouse_ctx() != MouseCtx::Hunt) return is_r_shift(code);
     const bool out = Port::Hooks::CurrentGameState().weapon_drawn == 1;
     return is_r_shift(code) ? !out : out;
+}
+// Shift (on R) with the weapon out in a hunt: Y instead (the user's: sheathed Shift is R, running; drawn it is Y)
+bool shift_is_y(int code) {
+    if (!is_r_shift(code) || !bind_has(BIND_R, code) || mouse_ctx() != MouseCtx::Hunt) return false;
+    return Port::Hooks::CurrentGameState().weapon_drawn == 1;
 }
 // Space on B (the default): in a hunt it is B (roll, evade); out of one (the villages, the Gathering Hall, a menu, the
 // front end) it is A (confirm). The context is latched as the key goes down, so its release is the same button's
@@ -576,6 +582,9 @@ bool bind_held(int b) {
         if (code_held(code)) return true;
     }
     if (b == BIND_A && g_keys[SDL_SCANCODE_SPACE] && space_in_b() && space_to_a_now()) return true;  // (Space on B: A out of a hunt)
+    if (b == BIND_Y && ((g_keys[SDL_SCANCODE_LSHIFT] && shift_is_y(SDL_SCANCODE_LSHIFT)) ||
+                        (g_keys[SDL_SCANCODE_RSHIFT] && shift_is_y(SDL_SCANCODE_RSHIFT))))
+        return true;  // (Shift: Y with the weapon out in a hunt)
     return false;
 #endif
 }
@@ -594,7 +603,10 @@ u32 code_bits(int code) {
 #ifndef __ANDROID__
         if (i == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;  // (another button with the weapon sheathed)
         if (is_ctx_bind(i) && is_ctx_click(code)) continue;  // (the left and right clicks: the mouse context's)
-        if (!r_code_ok(i, code)) continue;  // (R: Shift sheathed, a side button weapon out)
+        if (!r_code_ok(i, code)) {  // (R: Shift sheathed, a side button weapon out)
+            if (i == BIND_R && shift_is_y(code)) b |= BIND_BITS[BIND_Y];  // (Shift drawn: Y)
+            continue;
+        }
         if (i == BIND_B && code == SDL_SCANCODE_SPACE && space_to_a_now()) {  // (Space on B: A out of a hunt)
             b |= BIND_BITS[BIND_A];
             continue;
@@ -1518,6 +1530,10 @@ ControlsInput controls_input(std::uint32_t game_frame) {
             if (on && !was_r[i]) pressed(mh4n::kPadR);
             was_r[i] = on;
         }
+        static bool was_y = false;  // (Shift as Y: the weapon drawn while Shift is held - a press from now)
+        const bool y = code_held(SDL_SCANCODE_LSHIFT) && shift_is_y(SDL_SCANCODE_LSHIFT);
+        if (y && !was_y) pressed(BIND_BITS[BIND_Y]);
+        was_y = y;
     }
 #endif
 #ifndef __ANDROID__
