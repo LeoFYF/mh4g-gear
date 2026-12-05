@@ -976,7 +976,18 @@ bool mouse_event(const SDL_Event& e) {
             // (the menu mouse: a notch is one D-pad press, up or down; the queue is the frames' to let each be seen)
             const int d = static_cast<int>(e.wheel.integer_y) * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1);
             for (int k = 0; k < std::min(std::abs(d), 8) && g_menu_wheel_n < 8; k++) g_menu_wheel[g_menu_wheel_n++] = d > 0 ? 1 : -1;
+            std::fprintf(stderr, "[Info] Controls: menu wheel %+d (queued %d)\n", d, g_menu_wheel_n);
             return true;
+        }
+#endif
+#ifndef __ANDROID__
+        if (!g_mouse_captured && e.wheel.integer_y != 0) {
+            static Uint64 last = 0;  // (why a wheel notch did nothing: at most once a second)
+            if (SDL_GetTicks() - last > 1000) {
+                last = SDL_GetTicks();
+                std::fprintf(stderr, "[Info] Controls: wheel ignored (menu mouse %d, menu engaged %d, settings %d)\n",
+                             g_set.menu_mouse ? 1 : 0, controls_menu_mouse_engaged() ? 1 : 0, ui_settings_open() ? 1 : 0);
+            }
         }
 #endif
         if (!g_mouse_captured) return false;
@@ -1453,12 +1464,24 @@ ControlsInput controls_input(std::uint32_t game_frame) {
 #endif
 #ifndef __ANDROID__
     {  // (the menu mouse: one wheel notch a press, let go on the next frame; nothing once the menu is not engaged)
-        if (!controls_menu_mouse_engaged()) g_menu_wheel_n = 0, g_menu_wheel_hold = 0;
-        else if (g_menu_wheel_hold) g_menu_wheel_hold = 0;
-        else if (g_menu_wheel_n > 0) {
+        // (timed in the game's frames, not the app loop's: on a fast PC a press held for one loop turn is gone before
+        // the game reads the pad. Held for 2 game frames, then let go for 2, so each notch is one step.)
+        static u32 since = 0;
+        const bool engaged = controls_menu_mouse_engaged();
+        static int was_engaged = -1;
+        if (engaged != (was_engaged == 1)) {
+            std::fprintf(stderr, "[Info] Controls: menu mouse %s\n", engaged ? "engaged (game menu open)" : "off (no menu)");
+            was_engaged = engaged ? 1 : 0;
+        }
+        const u32 now = Port::Hooks::CurrentGameState().frame;
+        if (!engaged) g_menu_wheel_n = 0, g_menu_wheel_hold = 0;
+        else if (g_menu_wheel_hold) {
+            if (now - since >= 2) g_menu_wheel_hold = 0, since = now;
+        } else if (g_menu_wheel_n > 0 && now - since >= 2) {
             g_menu_wheel_hold = g_menu_wheel[0] > 0 ? mh4n::kPadUp : mh4n::kPadDown;
             for (int k = 1; k < g_menu_wheel_n; k++) g_menu_wheel[k - 1] = g_menu_wheel[k];
             g_menu_wheel_n--;
+            since = now;
             pressed(g_menu_wheel_hold);
         }
     }
