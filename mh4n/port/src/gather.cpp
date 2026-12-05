@@ -106,10 +106,13 @@ constexpr u32 ITEMS_TABLE = 0x5a4;      // the point's item table
 constexpr u32 SPLAYER_UNITS = 0xa98;    // uPlayer*[4], by player number
 constexpr u32 GAME_CONTROL_PLAYER = 0x2f;     // s8: this console's player number
 constexpr u32 GAME_CONTROL_NO_UNITS = 0x5a;   // u8: 1 where sPlayer has no units (the towns)
-constexpr u32 SAVE_GATHERS = 0xf236;    // u8: the save's gather count (0x00c2347c), +1 the rare ones' (0x00c260f0)
-constexpr u32 HOLDER_QUEST = 0xad50;    // u32: the quest's number
+// (three offsets differ in MH4G JPN v1.2, whose save and quest holder are laid out a little differently: Check sets
+// them by the library's title, the values the Gear Android adaptation's gather patches use, scripts/gear_jpn_menu.S)
+u32 SAVE_GATHERS = 0xf236;              // u8: the save's gather count (0x00c2347c), +1 the rare ones' (0x00c260f0)
+u32 HOLDER_QUEST = 0xad50;              // u32: the quest's number
 constexpr u32 HOLDER_STEP = 0xad20;     // u8: the first quests' step
-constexpr u32 HOLDER_NOTES = 0xe220;
+u32 HOLDER_NOTES = 0xe220;
+constexpr u64 MH4G_JPN_TITLE = 0x000400000011D700ull;
 constexpr u32 WINDOW_UP = 0x04;
 constexpr int MAX_EXTRA = 40;           // (a point has a handful: anything past this is not a point's)
 
@@ -469,6 +472,10 @@ std::string Check(const RCodeInfo& info) {
     // address for these: USA v1.3.0's 0x005b95b0 is, in EUR's code, the `blx r1` that ends the function before its
     // 0x005b95d8, and the game stopped at the first gather with the option on, issue #71.)
     usable = true;
+    const bool mh4g = info.title_id == MH4G_JPN_TITLE;
+    SAVE_GATHERS = mh4g ? 0xf232 : 0xf236;
+    HOLDER_QUEST = mh4g ? 0xad4c : 0xad50;
+    HOLDER_NOTES = mh4g ? 0xda18 : 0xe220;
     for (const GameAddr* f : FUNCTIONS) {
         const u32 address = *f;
         const RFuncEntry* first = info.table;

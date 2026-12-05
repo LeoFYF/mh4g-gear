@@ -81,6 +81,9 @@ UiInput ui_take_input();
 // controls show and while they
 // are hidden (a controller). Hidden while the layout editor is open.
 bool ui_bottom_wanted();
+// The same for the main loop, which knows the screens' layout (`overlay`: the touch screen drawn over the picture): MH4G's
+// Gathering Hall player list closes the corner meanwhile (touch.h's touch_bottom_wanted_lobby)
+bool ui_bottom_wanted_lobby(bool overlay);
 void ui_toggle_bottom();
 void ui_set_bottom_default(bool shown);  // touch_set_bottom_default
 void ui_set_one_screen(bool on);         // touch_set_one_screen

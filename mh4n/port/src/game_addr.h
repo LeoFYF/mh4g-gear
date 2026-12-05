@@ -47,7 +47,28 @@ inline std::uint32_t UsaAddress(std::uint32_t here) {
 // A USA v1.3.0 address in the version `key` (config/versions.json's), by the port's copy of its map (game_shifts.h), as
 // tools/version_map.py's Shifts.translate gives it: false when the port has no map for that version or the map no
 // address for this one.
+// Addresses the port needs in MH4G JPN v1.2 (the MH4G profile's version key "jpn_mh4g") that its
+// library's table (config/mh4g-jpn-zh-onescreen-port-addresses.txt) doesn't list and the port has no map of: the values
+// the Gear Android adaptation uses for its frame pacing (scripts/gear_jpn_aids.c, jpn_run_paced_frame). Listed here
+// rather than in the profile's address file, whose contents are part of the library id the Android app checks.
+struct GameAddressPair {
+    std::uint32_t usa, here;
+};
+inline constexpr GameAddressPair kMh4gJpnAddresses[] = {
+    {0x0010d934, 0x0010d934},  // nn::svc::SleepThread (hooks.cpp SVC_SLEEP_THREAD)
+    {0x006442f8, 0x0062d8c0},  // sMain::updateFrameTiming (hooks.cpp CALL_GAME_RETURN)
+    {0x01057194, 0x01037bbc},  // sMhMain* (hooks.cpp SMAIN_INSTANCE)
+};
+
 inline bool ShiftedAddress(std::string_view key, std::uint32_t usa, std::uint32_t* here) {
+    if (key == "jpn_mh4g") {
+        for (const GameAddressPair& a : kMh4gJpnAddresses) {
+            if (a.usa == usa) {
+                *here = a.here;
+                return true;
+            }
+        }
+    }
     // the interval [start, end) of a sorted list that holds `a`, or nullptr
     auto in = [](const GameShift* first, std::uint32_t count, std::uint32_t a) -> const GameShift* {
         const GameShift* last = first + count;

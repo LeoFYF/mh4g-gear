@@ -34,6 +34,12 @@ void touch_item_key(int dir);
 bool touch_mouse_click_on_picture(Uint64 click_ns);
 // The touch screen's corner: wanted shown or not (one choice while the touch controls show, another while they hide).
 bool touch_bottom_wanted();
+// (MH4G) The same, with the screens' layout (`overlay`: the touch screen over the picture): the corner closes while the
+// Gathering Hall's player list is kept on the touch screen (Port::Hooks::Mh4gRosterVisible), and comes back after
+bool touch_bottom_wanted_lobby(bool overlay);
+// (MH4G) A tap on the top screen that selects in a touch-screen menu projected there (single-screen mode), not given to
+// the game yet: its place on the touch screen (320 x 240), once
+bool touch_take_menu_tap(int* x, int* y);
 // the touch controls are on the screen (or the settings button alone): the chat's button shows with them (chat_app.cpp)
 bool touch_controls_shown();
 // (1.0.2) a menu of the game's is open (the touch controls' menu layout): the chat window afloat hides meanwhile, and the

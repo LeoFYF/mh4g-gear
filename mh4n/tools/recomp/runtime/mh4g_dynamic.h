@@ -2,7 +2,8 @@
 #ifndef MH4G_DYNAMIC_H
 #define MH4G_DYNAMIC_H
 
-/* ABI shared by the Android host and the optional instrumented game library. */
+/* ABI shared by the hosts (Android's Gear patch, the native runtime's code_library.cpp for PC) and the optional
+ * instrumented game library. */
 #define MH4G_PATCH_WORD_SHIFT 2
 #define MH4G_PATCH_MAGIC 0x4d484447u
 
@@ -16,7 +17,9 @@ typedef struct {
     unsigned int *bitmap;
 } Mh4gPatchState;
 
-typedef unsigned long (*Mh4gPatchBridge)(void *ctx, unsigned int target, unsigned int tag, unsigned int unused);
+/* unsigned long long, not unsigned long: the state's address comes back through it, and Windows x64 (--pc) has a
+ * 32-bit long. The same 64-bit register as before on Android's AArch64. */
+typedef unsigned long long (*Mh4gPatchBridge)(void *ctx, unsigned int target, unsigned int tag, unsigned int unused);
 
 #ifdef MH4G_DYNAMIC_LIBRARY
 extern const Mh4gPatchState *mh4g_patch_state;

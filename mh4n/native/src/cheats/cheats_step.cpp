@@ -8,9 +8,11 @@
 //   --no-cheats     no cheat runs, not even the ones the file marks on.
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 #include "cheats/cheat_engine.h"
 #include "code_patch/code_patch.h"
+#include "mh4n/cpu.h"
 #include "mh4n/log.h"
 #include "mh4n/options.h"
 #include "mh4n/registry.h"
@@ -37,12 +39,26 @@ public:
     u8 Read8(u32 address) override { return memory_.Read<u8>(address).value_or(0); }
     u16 Read16(u32 address) override { return memory_.Read<u16>(address).value_or(0); }
     u32 Read32(u32 address) override { return memory_.Read<u32>(address).value_or(0); }
-    void Write8(u32 address, u8 value) override { memory_.Write(address, value); }
-    void Write16(u32 address, u16 value) override { memory_.Write(address, value); }
-    void Write32(u32 address, u32 value) override { memory_.Write(address, value); }
+    void Write8(u32 address, u8 value) override { Store(address, value); }
+    void Write16(u32 address, u16 value) override { Store(address, value); }
+    void Write32(u32 address, u32 value) override { Store(address, value); }
     u32 PadState() override { return hid_ ? hid_->Logic().State() : 0; }
 
 private:
+    // A write that changes the game's code is noted for an MH4G library built with instruction-cheat guards
+    // (mh4n/cpu.h's NoteCodeWrite): its functions over that code run in the interpreter from then on, so the cheat
+    // takes effect. Other libraries ignore it (such a cheat has no effect there, CheatInfo::touches_code).
+    template <class T>
+    void Store(u32 address, T value) {
+        const std::optional<T> previous = memory_.Read<T>(address);
+        if (!memory_.Write(address, value)) {
+            return;
+        }
+        if (!previous || *previous != value) {
+            NoteCodeWrite(address, sizeof(T));
+        }
+    }
+
     GuestMemory& memory_;
     std::shared_ptr<hid::Shared> hid_;
 };

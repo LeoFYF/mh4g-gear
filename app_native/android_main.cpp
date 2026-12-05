@@ -1357,7 +1357,7 @@ int main(int argc, char* argv[]) {
         SDL_FRect town_rect{};
         float town_alpha = 1;
         const bool town_large = town_view(win_w, win_h, &town_rect, &town_alpha);  // (the town's action's screen: town.h)
-        bottom_shown = ui_bottom_wanted() || town_large;
+        bottom_shown = ui_bottom_wanted_lobby(display.mode == DisplayOptions::Overlay) || town_large;
         if (settings_panel_closed_now()) {
             display = ReadDisplayOptions(app_settings_path());  // (the settings may have moved the touch screen)
             ColourAdjust colour;  // (and the colour: as saved, a change not saved goes with the menu)

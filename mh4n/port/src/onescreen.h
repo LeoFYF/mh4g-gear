@@ -29,4 +29,13 @@ bool Placed(std::uint32_t object);
 /// (the picture's centre; tx right, ty down). False when nothing was done (placed, nothing to do, or no room left).
 bool ScaleObject(RCtx* ctx, std::uint32_t object, std::uint32_t draw, float scale, float tx, float ty);
 
+/// (MH4G, Japanese 1.2: scripts/gear_jpn_touch.c's jpn_menu_projection) Called for every group ObjectConstants moved
+/// onto the top screen this frame, with the move it was drawn with (scale, tx, ty as ScaleObject's). Null: none.
+using MoveObserver = void (*)(RCtx* ctx, std::uint32_t object, float scale, float tx, float ty);
+void SetMoveObserver(MoveObserver observer);
+
+/// (MH4G, Japanese 1.2: scripts/gear_jpn_menu.S's keep_lobby_player_panel) The Gathering Hall's player list
+/// (ui500_PL_list), shown in a town, was kept on the touch screen by the last Frame (MH4G's layout only).
+bool LobbyRosterKept();
+
 }  // namespace Port::OneScreen

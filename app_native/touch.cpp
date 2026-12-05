@@ -1207,6 +1207,10 @@ SDL_FRect g_top;     // the top screen's picture
 // The game's touch-screen menus are drawn on the top screen (single-screen mode, or a code mod's single-screen: ui.h's
 // ui_set_one_screen): while one is open the controls over them are drawn faint (menus_area)
 bool g_one_screen;
+// (MH4G) A tap on the top screen's picture that selects in a projected touch-screen menu (touch_event): its place on the
+// touch screen, for town_touch (touch_take_menu_tap)
+bool g_menu_tap;
+int g_menu_tap_x, g_menu_tap_y;
 
 void set_screens(const UiScreens &sc) {
     g_top = sc.top;
@@ -5050,9 +5054,30 @@ bool touch_event(const SDL_Event &e, const UiScreens &screens) {
         }
     }
 #endif
+    // (MH4G: scripts/gear_jpn_touch.c's jpn_touch_event) In single-screen mode a short tap on the game's picture (no
+    // control's, no swipe) over a quest list or ui006's buttons projected onto the top screen while a menu is open is
+    // the stylus's on that place of the touch screen (town_touch gives it to the game); the finger is the camera's as
+    // before
+    if (e.type == SDL_EVENT_FINGER_UP && g_one_screen && Port::Hooks::Mh4gMenus()) {
+        const Finger *f = finger(g_s, e.tfinger.fingerID);
+        if (f && f->kind == F_CAMERA && !f->moved && !f->done && SDL_GetTicksNS() - f->t0 < 300 * MS && g_top.w > 0 &&
+            g_top.h > 0) {
+            int tx = 0, ty = 0;
+            if (Port::Hooks::Mh4gTopTap(400 * (f->x0 - g_top.x) / g_top.w, 240 * (f->y0 - g_top.y) / g_top.h, &tx, &ty))
+                g_menu_tap_x = tx, g_menu_tap_y = ty, g_menu_tap = true;
+        }
+    }
     set_screens(screens);
     update_shift(g_s);
     return finger_event(e);
+}
+
+bool touch_take_menu_tap(int *x, int *y) {
+    if (!g_menu_tap) return false;
+    g_menu_tap = false;
+    if (!g_one_screen || !Port::Hooks::Mh4gMenus()) return false;
+    *x = g_menu_tap_x, *y = g_menu_tap_y;
+    return true;
 }
 
 void touch_frame(int width, int height, const UiScreens &screens, bool controller, UiInput &out) {
@@ -5129,6 +5154,22 @@ bool touch_bottom_wanted() {
     if (g_s.edit) return false;  // (the editor shows every control)
     // (hidden by a long press: as while they show, so that hiding them for a cutscene doesn't bring the touch screen in)
     return g_s.visible || g_s.user_hidden ? g_bottom_touch : g_bottom_pad;
+}
+
+bool touch_bottom_wanted_lobby(bool overlay) {
+    // (MH4G: scripts/gear_jpn_aids.c's jpn_lobby_bottom_wanted) The Gathering Hall's player list kept on the touch
+    // screen: with the touch screen over the picture (the overlay layout) its corner closes as the list comes, and both
+    // choices come back as they were when it goes (a toggle meanwhile is the player's, and is kept until then)
+    static unsigned char saved = 0;  // 4 | the touch controls' choice | the pad's << 1; 0 none saved
+    const bool roster = overlay && Port::Hooks::Mh4gRosterVisible();
+    if (roster && !saved) {
+        saved = static_cast<unsigned char>(4 | (g_bottom_touch ? 1 : 0) | (g_bottom_pad ? 2 : 0));
+        g_bottom_touch = g_bottom_pad = false;
+    } else if (!roster && saved) {
+        g_bottom_touch = saved & 1, g_bottom_pad = (saved >> 1) & 1;
+        saved = 0;
+    }
+    return touch_bottom_wanted();
 }
 
 void touch_set_bottom_default(bool shown) {

@@ -402,7 +402,8 @@ def compile_library(args, out: str, program_id: int, modes: list[str]) -> tuple[
         name = (android_library_name if args.android else library_name)(program_id, args.native, args.deterministic)
     print(f"compiling with {cc} -{args.opt}{' for Android' if args.android else ' for the PC app' if args.pc else ''} "
           f"({args.jobs} jobs; -O1 takes a while)")
-    dynamic = args.android and args.native and os.path.isfile(os.path.join(out, mh4g_dynamic.MARKER))
+    # (the MH4G instruction-cheat glue: the Android app's Gear host and the PC app's runtime both answer it)
+    dynamic = (args.android or args.pc) and args.native and os.path.isfile(os.path.join(out, mh4g_dynamic.MARKER))
     glue = str(mh4g_dynamic.GLUE) if dynamic else rbuild.DLL_GLUE
     flags = ["-fvisibility=hidden"]
     if dynamic:
@@ -648,7 +649,7 @@ def main(argv=None) -> int:
                       "work with it")
     segs = [(header.ro.address, header.ro.size), (header.data.address, header.data.size)]
     cached_sources = {}
-    dynamic = bool(japanese_ips and args.android and args.native)
+    dynamic = bool(japanese_ips and (args.android or args.pc) and args.native)
     if japanese_ips:
         for name in (game_version.SOURCE_NAME, "pica_native.c"):
             path = os.path.join(out, "src", name)

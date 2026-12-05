@@ -198,6 +198,12 @@ std::string last_screens;
 bool cut_logged = false;  // (the first cut goes to the log, from the next Frame)
 std::string cut_line;
 std::unordered_set<u32> unmoved;  // groups once drawn unmoved (for the log)
+MoveObserver move_observer = nullptr;  // SetMoveObserver (MH4G's tap-to-select)
+bool roster_kept = false;              // LobbyRosterKept: this frame's
+// (MH4G) The Gathering Hall's player list, ui500_PL_list: its table block (onescreen_table.h), and sGameControl's mode in
+// a town
+constexpr u32 LOBBY_ROSTER_HASH = 0xF5D23813u;
+constexpr u32 MODE_TOWN = 2;
 std::string unmoved_line;
 
 int NameIndex(u32 hash) {
@@ -393,7 +399,8 @@ void Cut(RCtx* ctx, u32 draw, bool cut) {
 }  // namespace
 
 std::string Frame(RCtx* ctx, bool on, bool wide) {
-    copies.clear();  // (a new frame's: ScaleObject makes them with the mode off too)
+    copies.clear();
+    roster_kept = false;  // (a new frame's: ScaleObject makes them with the mode off too)
     if (!on) {
         if (was_on) {
             GiveAllBack(ctx);
@@ -499,6 +506,16 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
                     case 0x0398A3EDu: place.tx[0] = place.tx[1] = -87.4f; break;  // ui242_bowgun
                     }
                 }
+            }
+        }
+        // (MH4G: scripts/gear_jpn_menu.S's keep_lobby_player_panel) In a town the Gathering Hall's player list, while
+        // the game shows it, stays on the touch screen at its own size and priority: the online hall's roster is read
+        // there (the app closes the touch screen's corner over it: Hooks::Mh4gRosterVisible)
+        if (jpn && hash == LOBBY_ROSTER_HASH && (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN)) {
+            const u32 control = rd32(ctx, GAME_CONTROL);
+            if (control != 0 && rd8(ctx, control + GAME_CONTROL_MODE) == MODE_TOWN) {
+                place.flags = F_BOTTOM;
+                roster_kept = true;
             }
         }
         Note& note = notes[group];
@@ -666,7 +683,16 @@ void ObjectConstants(RCtx* ctx, u32 object, u32 draw, u32 constants, u32 screen)
         }
         return;
     }
-    Apply(ctx, object, draw, it->second);
+    const Move& m = it->second;
+    if (Apply(ctx, object, draw, m) && move_observer) move_observer(ctx, object, m.scale, m.tx, m.ty);
+}
+
+void SetMoveObserver(MoveObserver observer) {
+    move_observer = observer;
+}
+
+bool LobbyRosterKept() {
+    return roster_kept;
 }
 
 bool Placed(u32 object) {

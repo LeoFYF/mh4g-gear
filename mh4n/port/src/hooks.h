@@ -266,4 +266,20 @@ private:
     double panels_last = 0;  // when the small panels last ran or were drawn
 };
 
+// ── MH4G (the Japanese 1.2 game with the Chinese patch, title 000400000011D700) ──
+// The menus' adapters that the Android release adds to its host (scripts/gear_jpn_menu.S, gear_jpn_touch.c), here for
+// every build. Each is off (false) for any other game.
+
+/// The running code library is MH4G's Japanese 1.2 (Install: its title and its code's CRC): its adapters are on.
+bool Mh4gMenus();
+
+/// (jpn_touch_event) A short tap at (x, y), the top screen's 400 x 240 pixels, while a menu is open in single-screen mode:
+/// if it is on one of the touch screen's quest lists (the counter's, the board's) or ui006's three buttons, drawn on the
+/// top screen this frame, the place of that tap on the touch screen (320 x 240) in `touch_x`, `touch_y`, and true.
+bool Mh4gTopTap(float x, float y, int* touch_x, int* touch_y);
+
+/// (keep_lobby_player_panel) The Gathering Hall's player list is kept on the touch screen now (single-screen mode): the
+/// app closes the touch screen's corner over the picture while it is (ui.h's ui_bottom_wanted_lobby).
+bool Mh4gRosterVisible();
+
 } // namespace Port::Hooks

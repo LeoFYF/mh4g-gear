@@ -259,6 +259,18 @@ void CodeHostCallbacks::Call(RCtx* ctx, u32 target) {
     thread.host_.Call(thread, target);
 }
 
+void CodeHostCallbacks::Interpret(RCtx* ctx, u32 target) {
+    GuestThread& thread = ThreadOf(ctx);
+    CodeHost& host = thread.host_;
+    if (!host.missing_) {
+        thread.Fail(fmt::format("a cheat rewrote the code of {:08X}, and no interpreter is installed to run it",
+                                target));
+    }
+    thread.EnterHost();
+    host.missing_(*ctx, target);
+    thread.LeaveHost();
+}
+
 void CodeHostCallbacks::Svc(RCtx* ctx, u32 imm, u32 next_pc) {
     GuestThread& thread = ThreadOf(ctx);
     if (!thread.host_.svc_) {

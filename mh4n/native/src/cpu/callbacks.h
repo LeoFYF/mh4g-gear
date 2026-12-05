@@ -16,6 +16,9 @@ struct CodeHostCallbacks {
     static void Budget(RCtx* ctx);
     static u32 SlowRead(RCtx* ctx, u32 address, u32 size);
     static void SlowWrite(RCtx* ctx, u32 address, u32 value, u32 size);
+    // The MH4G instruction-cheat bridge (code_library.cpp's HostPatchBridge): `target` through the missing-function
+    // handler (the interpreter), never the library's function, whose code a cheat rewrote.
+    static void Interpret(RCtx* ctx, u32 target);
 };
 
 }  // namespace mh4n

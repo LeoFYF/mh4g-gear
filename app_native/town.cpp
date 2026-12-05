@@ -513,7 +513,8 @@ void town_pad(std::uint32_t held, std::uint32_t pressed, float sx, float sy) {
     }
 }
 
-int town_touch(int* x, int* y) {
+// The module's own touch (town_touch, below, adds a menu tap on the top screen to it)
+static int town_touch_module(int* x, int* y) {
     switch (g_mode) {
     case TAP:
     case RESTORE:
@@ -544,6 +545,27 @@ int town_touch(int* x, int* y) {
     default:
         return -1;
     }
+}
+
+int town_touch(int* x, int* y) {
+    const int own = town_touch_module(x, y);
+    // (MH4G: scripts/gear_jpn_touch.c's jpn_town_touch) a tap on the top screen in a projected menu (touch.h): the
+    // stylus there, unless the module's own is down. Held a tap's length of the game's frames, as the module's own taps
+    // (the Android adapter gives it for one turn of the loop; on a PC the loop can turn several times a game frame), at
+    // most 300 ms
+    static bool tap_on = false;
+    static int tap_x = 0, tap_y = 0;
+    static std::uint32_t tap_frame = 0;
+    static std::uint64_t tap_ns = 0;
+    int tx = 0, ty = 0;
+    if (touch_take_menu_tap(&tx, &ty)) tap_on = true, tap_x = tx, tap_y = ty, tap_frame = g_frame, tap_ns = SDL_GetTicksNS();
+    if (tap_on && (own == 1 || g_frame - tap_frame >= (std::uint32_t)TAP_FRAMES || SDL_GetTicksNS() - tap_ns > 300000000ull))
+        tap_on = false;
+    if (tap_on) {
+        *x = tap_x, *y = tap_y;
+        return 1;
+    }
+    return own;
 }
 
 std::uint32_t town_buttons() {

@@ -242,8 +242,9 @@ bool PrepareGameFolder(const std::string& base, const std::string& update, const
     if (!game.no_crypto) return fail("the game is encrypted: it has to be a decrypted copy of your own");
     if (!patch.no_crypto) return fail("the update is encrypted: it has to be a decrypted copy of your own");
     const u64 game_id = game.program_id, update_id = patch.program_id;
-    if ((game_id >> 32) != 0x00040000 || ((game_id & 0xFFFFFFFF) != 0x00126300 && (game_id & 0xFFFFFFFF) != 0x00126100)) {
-        return fail(fmt::format("the game is not Monster Hunter 4 Ultimate (title {:016X})", game_id));
+    if ((game_id >> 32) != 0x00040000 || ((game_id & 0xFFFFFFFF) != 0x00126300 && (game_id & 0xFFFFFFFF) != 0x00126100 &&
+                                         (game_id & 0xFFFFFFFF) != 0x0011D700)) {
+        return fail(fmt::format("the game is not Monster Hunter 4G or 4 Ultimate (title {:016X})", game_id));
     }
     if ((update_id >> 32) != 0x0004000E) {
         return fail(fmt::format("the second file is not an update (title {:016X}): it has to be the update's .cia", update_id));

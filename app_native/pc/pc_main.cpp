@@ -1168,11 +1168,11 @@ int main(int argc, char* argv[]) {
         const std::string env_one = Env("MH4U_SINGLE_SCREEN");
         const std::string run_one = env_one.empty() ? one : env_one;
         const bool run_on = run_one == "1" || run_one == "on" || run_one == "true" || run_one == "yes";
-        ui_set_one_screen(code_mod || (run_on && content_title() == kContentTitle));
+        ui_set_one_screen(code_mod || (run_on && content_has_menu_layout()));
         if (code_mod) {
             SetEnv("MH4U_SINGLE_SCREEN", "off");
             if (on) Logf("one screen: off for this start (a code mod is on)");
-        } else if (on && !touch_start_set && content_title() == kContentTitle) {
+        } else if (on && !touch_start_set && content_has_menu_layout()) {
             ui_set_bottom_default(false);
         }
     }
@@ -1617,7 +1617,7 @@ int main(int argc, char* argv[]) {
         SDL_FRect town_rect{};
         float town_alpha = 1;
         const bool town_large = town_view(win_w, win_h, &town_rect, &town_alpha);
-        bottom_shown = ui_bottom_wanted() || town_large;
+        bottom_shown = ui_bottom_wanted_lobby(display.mode == DisplayOptions::Overlay) || town_large;
         if (settings_panel_closed_now()) {
             display = ReadDisplayOptions();
             pc_display_apply(window);

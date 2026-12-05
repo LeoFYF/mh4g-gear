@@ -22,6 +22,7 @@
 #include "callbacks.h"
 #include "mh4n/cpu.h"
 #include "mh4n/crc32.h"
+#include "mh4g_dynamic.h"  // tools/recomp/runtime: the MH4G instruction-cheat ABI (no macros of recomp.h's)
 #include "recomp_c.h"  // last: it defines macros
 
 namespace mh4n {
@@ -108,10 +109,35 @@ void HostSvc(RCtx* ctx, u32 imm, u32 next_pc) { CodeHostCallbacks::Svc(ctx, imm,
 void HostTrap(RCtx* ctx, u32 pc, u32 kind) { CodeHostCallbacks::Trap(ctx, pc, kind); }
 void HostBadReturn(RCtx* ctx, u32 got, u32 expected) { CodeHostCallbacks::BadReturn(ctx, got, expected); }
 void HostBudget(RCtx* ctx) { CodeHostCallbacks::Budget(ctx); }
-u32 HostSlowRead(RCtx* ctx, u32 address, u32 size) { return CodeHostCallbacks::SlowRead(ctx, address, size); }
-void HostSlowWrite(RCtx* ctx, u32 address, u32 value, u32 size) {
-    CodeHostCallbacks::SlowWrite(ctx, address, value, size);
+// MH4G instruction cheats (tools/recomp/runtime/mh4g_dynamic.h, mh4g_dynamic_glue.c). The host offers one function
+// in both of RHost's slow slots: a library made with the glue sees slow_read == slow_write and asks it, with ctx null
+// and MH4G_PATCH_MAGIC, for the patch state; its functions whose code a cheat rewrote then call it with their
+// address, and that runs in the interpreter (the code host's missing-function handler) instead. A flat-memory library
+// never makes a slow access, so any other call is the failure SlowRead / SlowWrite report. (The Android Gear
+// host does the same with gear_dynamic_cheats.c / .S over the stock libmain.so.)
+unsigned long long HostPatchBridge(RCtx* ctx, u32 target, u32 tag, u32 unused);
 }
+
+Mh4gPatchState g_patch_state{};
+std::vector<unsigned int> g_patch_bitmap;
+std::mutex g_patch_mutex;  // NoteCodeWrite against a Load on another thread
+
+extern "C" unsigned long long HostPatchBridge(RCtx* ctx, u32 target, u32 tag, u32 unused) {
+    if (tag == MH4G_PATCH_MAGIC && ctx == nullptr) {
+        g_patch_state.accepted = 1;
+        return reinterpret_cast<unsigned long long>(&g_patch_state);
+    }
+    if (tag == MH4G_PATCH_MAGIC && g_patch_state.bitmap != nullptr) {
+        CodeHostCallbacks::Interpret(ctx, target);
+        return 0;
+    }
+    // (a slow read is (ctx, address, size), a slow write (ctx, address, value, size))
+    if (unused != 0) {
+        CodeHostCallbacks::SlowWrite(ctx, target, tag, unused);
+    } else {
+        CodeHostCallbacks::SlowRead(ctx, target, tag);
+    }
+    return 0;
 }
 
 }  // namespace
@@ -164,14 +190,34 @@ std::unique_ptr<CodeLibrary> CodeLibrary::Load(const std::string& path, bool det
                                 path));
     }
 
-    const RHost host{RC_HOST_VERSION, sizeof(RCtx), HostCall,       HostSvc,       HostTrap,
-                     HostBadReturn,   HostBudget,   HostSlowRead,   HostSlowWrite, preempt_flag};
+    // (one bridge in both slow slots: see HostPatchBridge)
+    // (through void (*)(): a cast GCC's -Wcast-function-type accepts)
+    const auto bridge_any = reinterpret_cast<void (*)()>(HostPatchBridge);
+    const auto bridge = reinterpret_cast<u32 (*)(RCtx*, u32, u32)>(bridge_any);
+    const auto bridge_write = reinterpret_cast<void (*)(RCtx*, u32, u32, u32)>(bridge_any);
+    const RHost host{RC_HOST_VERSION, sizeof(RCtx), HostCall, HostSvc,      HostTrap,
+                     HostBadReturn,   HostBudget,   bridge,   bridge_write, preempt_flag};
     auto info = std::make_unique<RCodeInfo>();
+    std::unique_lock patch_lock(g_patch_mutex);
+    g_patch_state = Mh4gPatchState{};
+    g_patch_bitmap.clear();
     if (!init(&host, info.get())) {
         return fail(fmt::format("{} was built against a different recomp.h (host version or context "
                                 "size): rebuild it with this version's tools",
                                 path));
     }
+    // A library with the MH4G glue asked for the patch state: a bitmap of its code's words, all clean.
+    if (g_patch_state.accepted && info->text_size != 0 &&
+        static_cast<u64>(info->text_base) + info->text_size <= 0x40000000ull) {
+        g_patch_state.first_word = info->text_base >> MH4G_PATCH_WORD_SHIFT;
+        g_patch_state.word_count =
+            ((info->text_base + info->text_size - 1) >> MH4G_PATCH_WORD_SHIFT) - g_patch_state.first_word + 1;
+        g_patch_bitmap.assign((g_patch_state.word_count + 31) / 32, 0u);
+        g_patch_state.bitmap = g_patch_bitmap.data();
+        g_patch_state.dirty_first = ~0u;
+        g_patch_state.dirty_last = 0;
+    }
+    patch_lock.unlock();
 
     std::unique_ptr<CodeLibrary> library(new CodeLibrary());
     library->path_ = path;
@@ -210,6 +256,31 @@ namespace {
 std::mutex g_game_addresses_mutex;
 std::vector<std::pair<u32, u32>> g_game_addresses;
 }  // namespace
+
+bool NoteCodeWrite(u32 address, u32 size) {
+    std::lock_guard lock(g_patch_mutex);
+    Mh4gPatchState& s = g_patch_state;
+    if (s.bitmap == nullptr || size == 0 || size > 4 || address >= 0x40000000u) {
+        return false;
+    }
+    u32 start = address >> MH4G_PATCH_WORD_SHIFT;
+    u32 end = (address + size - 1) >> MH4G_PATCH_WORD_SHIFT;
+    const u32 last = s.first_word + s.word_count - 1;
+    if (end < s.first_word || start > last) {
+        return false;
+    }
+    start = std::max(start, s.first_word);
+    end = std::min(end, last);
+    for (u32 i = start; i <= end; ++i) {
+        const u32 offset = i - s.first_word;
+        s.bitmap[offset >> 5] |= 1u << (offset & 31);
+    }
+    s.dirty_first = std::min(s.dirty_first, start);
+    s.dirty_last = std::max(s.dirty_last, end);
+    const u32 epoch = s.epoch + 1;
+    __atomic_store_n(&s.epoch, epoch ? epoch : 1u, __ATOMIC_RELEASE);
+    return true;
+}
 
 void SetGameAddresses(std::vector<std::pair<u32, u32>> table) {
     std::sort(table.begin(), table.end());

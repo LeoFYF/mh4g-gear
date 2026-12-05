@@ -331,6 +331,10 @@ bool ui_bottom_wanted() {
     return touch_bottom_wanted();
 }
 
+bool ui_bottom_wanted_lobby(bool overlay) {
+    return touch_bottom_wanted_lobby(overlay);
+}
+
 void ui_set_bottom_default(bool shown) {
     touch_set_bottom_default(shown);
 }

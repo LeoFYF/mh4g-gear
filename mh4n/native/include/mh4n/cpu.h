@@ -135,6 +135,13 @@ private:
     u32 ext_base_ = 0, ext_size_ = 0, ext_crc32_ = 0;
 };
 
+// MH4G instruction cheats (tools/recomp/runtime/mh4g_dynamic.h): a library built with the MH4G glue
+// (tools/build_game.py --android/--pc with the MH4G profile) asks the host for a bitmap of the code words that cheats
+// rewrote, and each of its functions whose code was rewritten runs in the interpreter from then on. The cheat engine
+// calls this after a write that changed bytes in [address, address + size) (size 1 to 4); false when no such library
+// is loaded or the range is outside its code.
+bool NoteCodeWrite(u32 address, u32 size);
+
 // The port's addresses of the game version that runs (CodeLibrary::PortAddresses of the library the game was
 // started with; the runtime sets them when it takes the library): GameAddress turns a USA v1.3.0 address of
 // config/port_addresses.txt into the running version's. Without a table (USA v1.3.0) it is the address itself, and so

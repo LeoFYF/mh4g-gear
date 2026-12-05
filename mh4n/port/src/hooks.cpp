@@ -2221,7 +2221,8 @@ double filters_since = 0;
 void FilterRender(RCtx* ctx, RFunc original) {
     const u32 vtable = rd32(ctx, ctx->r[0]);
     for (u32 i = 0; i < std::size(SCREEN_FILTERS); ++i) {
-        if (SCREEN_FILTERS[i].vtable != vtable) {
+        // (a vtable the library's table has no address for is USA's, which may be another class's in that version)
+        if (SCREEN_FILTERS[i].vtable != vtable || !SCREEN_FILTERS[i].vtable.Known()) {
             continue;
         }
         if (SCREEN_FILTERS[i].option & options.filters_off) {
@@ -3851,6 +3852,146 @@ void CameraTurnByInput(RCtx* ctx, RFunc original) {
     ctx->r[0] = r0;
 }
 
+// ── MH4G JPN v1.2's hunting and picture options (the Gear Android adaptation's scripts/gear_jpn_aids.c, done here
+// for the app built from this source). That profile's library hooks only sMhMain::frame, the menus' objects, the
+// camera, uMhCamera::getProjMatrix, aQuest::playing, sMhPad::update and the two motion-blur filters
+// (config/mh4g-jpn-zh-onescreen-hooks.txt), and lists only the addresses those need
+// (config/mh4g-jpn-zh-onescreen-port-addresses.txt; game_addr.h's kMh4gJpnAddresses for the pacing's three): the
+// render flags, gather everything in one press (gather.cpp), the damage numbers, health bars and monsters on the map
+// (hunt_aids.cpp), the frame pacing and the end of the quest's wait run from the frame hook (JapaneseFrame) and these.
+namespace mh4g_aids {
+u32 pad_held = 0;          // jpn_pad_buttons: sMhPad's held buttons (SPAD_HELD) as the last update left them
+float last_refresh = -1;   // jpn_last_refresh_rate: the refresh rate the platform was last given
+
+// hunt_aids.cpp and gather.cpp read the game through the library's table: off where it lacks the hunting addresses
+// (Gear's own check: gear_hunt_enemy_address == 0x00f12214, sEnemy's address in MH4G)
+bool HuntTableKnown() {
+    return SENEMY.Known() && SENEMY != SENEMY.Usa();
+}
+
+// (clear_wait) The wait is not offered: no request, no hold, nothing cut.
+void ClearWait() {
+    if (end_requested.exchange(false, std::memory_order_relaxed)) P().VoteEndSkip(false);
+    skip_offered.store(false, std::memory_order_relaxed);
+    end_hold_fraction.store(0.0f, std::memory_order_relaxed);
+    end_hold_since = 0;
+    end_cut = false;
+}
+
+// (jpn_before_aids) Before the game's frame: the render flags (dither, 3D, anti-aliasing), the gather's snapshot.
+void Before(RCtx* ctx) {
+    const u32 clear = options.render_clear | (options.dither ? 0 : RENDER_DITHER) |
+                      (options.stereo_3d ? 0 : RENDER_STEREO) | (options.antialiasing ? 0 : RENDER_ANTIALIASING);
+    if ((options.render_set || clear) && SLTRENDER_INSTANCE.Known()) {
+        if (const u32 r = rd32(ctx, SLTRENDER_INSTANCE)) {
+            const u32 flags = rd32(ctx, r + SLTRENDER_RENDER_FLAGS);
+            wr32(ctx, r + SLTRENDER_RENDER_FLAGS, (flags & ~clear) | options.render_set);
+        }
+    }
+    if (HuntTableKnown()) Gather::Before(ctx);
+}
+
+void TimingNoop(RCtx*) {}
+
+// (jpn_run_paced_frame) MH4G 1.2 calls its limiter just inside sMhMain::frame and has no hook point on it: the port's
+// pacing (UpdateFrameTiming, with an empty limiter) runs ahead of the frame, and the game still measures its delta and
+// runs the rest of the frame once.
+void PacedFrame(RCtx* ctx, RFunc original) {
+    const u32 main = ctx->r[0];
+    if (!main || !SMAIN_INSTANCE.Known() || main != rd32(ctx, SMAIN_INSTANCE) || !SVC_SLEEP_THREAD.Known() ||
+        !CALL_GAME_RETURN.Known()) {
+        original(ctx);
+        return;
+    }
+    const float hz = RefreshRate();
+    if (hz != last_refresh) {
+        P().SetRefreshRate(hz);
+        last_refresh = hz;
+    }
+    const u32 cap_addr = main + SMAIN_CAP;
+    const float native_cap = ReadF32(ctx, cap_addr);
+    const bool native_limit = options.fps_cap <= 0;
+    UpdateFrameTiming(ctx, TimingNoop);
+    const float timed_cap = ReadF32(ctx, cap_addr);
+    original(ctx);
+    // at the game's own limit the pacing's temporary cap must not become the next frame's input; a cap the game
+    // changed itself stays
+    if (native_limit && ReadF32(ctx, cap_addr) == timed_cap) WriteF32(ctx, cap_addr, native_cap);
+}
+
+// (jpn_after_aids) After the game's frame: the gather's rest, the hunting aids, the wait's state out of a quest.
+void After(RCtx* ctx) {
+    if (HuntTableKnown()) {
+        Gather::After(ctx);
+        HuntAids::Frame(ctx);
+    }
+    if (skip_offered.load(std::memory_order_relaxed)) {
+        const u32 control = rd32(ctx, GAME_CONTROL);
+        if (!control || rd8(ctx, control + GAME_CONTROL_MODE) != 1) ClearWait();
+    }
+}
+
+// (jpn_projection) uMhCamera::getProjMatrix: where the damage numbers go; MH4G's picture is left as the game makes it.
+void Projection(RCtx* ctx, RFunc original) {
+    const u32 matrix = ctx->r[0], camera = ctx->r[1];
+    original(ctx);
+    HuntAids::Projection(ctx, camera, matrix);
+}
+
+// (jpn_pad) sMhPad::update: its held buttons, for the wait's hold below (MhPadUpdate's other features need USA's
+// HUD and panel addresses).
+void Pad(RCtx* ctx, RFunc original) {
+    const u32 pad = ctx->r[0];
+    original(ctx);
+    pad_held = rd32(ctx, pad + SPAD_HELD);
+}
+
+// (jpn_wait) aQuest::playing: 4U's hold of skip_end_buttons for skip_end_hold seconds and its vote (MH4U offers it
+// through UpdateSkip, whose panels MH4G doesn't map), then QuestPlaying, which cuts the wait once everyone asked.
+void QuestWait(RCtx* ctx, RFunc original) {
+    const u32 quest = ctx->r[0], state = ctx->r[1];
+    const u32 buttons = options.skip_end_buttons;
+    const bool offered = buttons && rd8(ctx, state + QUEST_STATE_PHASE) == QUEST_PHASE_WAITING &&
+                         rd32(ctx, quest + AQUEST_END_STAGE) == 0 &&
+                         static_cast<std::int32_t>(rd32(ctx, quest + AQUEST_WAIT_LEFT)) > 0;
+    if (!offered) {
+        ClearWait();
+        QuestPlaying(ctx, original);
+        return;
+    }
+    skip_offered.store(true, std::memory_order_relaxed);
+    const bool requested = end_requested.load(std::memory_order_relaxed);
+    float fraction = requested ? 1.0f : 0.0f;
+    if (!requested && ((pad_held | host_triggers.load(std::memory_order_relaxed)) & buttons) == buttons) {
+        const double now = EmulatedSeconds();
+        if (end_hold_since == 0) end_hold_since = now;
+        fraction = static_cast<float>((now - end_hold_since) / options.skip_end_hold);
+        if (fraction >= 1.0f) {
+            fraction = 1.0f;
+            end_requested.store(true, std::memory_order_relaxed);
+            P().VoteEndSkip(true);
+            LogInfo("skip: {} held {:.1f} s: asking to end the wait", PadNames(buttons), options.skip_end_hold);
+        }
+    } else {
+        end_hold_since = 0;
+    }
+    end_hold_fraction.store(fraction, std::memory_order_relaxed);
+    QuestPlaying(ctx, original);
+}
+
+// (jpn_select_aid) The callback for one of the MH4G hook points above, or nullptr: `addr` is the library's (MH4G's).
+RHookFn Select(u32 addr, RHookFn fn) {
+    switch (addr) {
+    case 0x00C2B2D0: return fn == GetProjMatrix ? Projection : nullptr;   // uMhCamera::getProjMatrix
+    case 0x00645664: return fn == QuestPlaying ? QuestWait : nullptr;     // aQuest::playing
+    case 0x0067E264: return fn == MhPadUpdate ? Pad : nullptr;            // sMhPad::update
+    case 0x003A4270:                                                       // uMotionBlurFilter::render
+    case 0x002CE3C8: return fn == FilterRender ? FilterRender : nullptr;  // uMultiBlurFilter::render
+    default: return nullptr;
+    }
+}
+}  // namespace mh4g_aids
+
 struct Hook {
     u32 addr;          // USA v1.3.0's (config/hooks.txt)
     const char* name;  // as in config/hooks.txt
@@ -3904,35 +4045,243 @@ u32 HookAddress(const RCodeInfo& info, const Hook& hook) {
     return hook.addr;
 }
 
-// The Japanese profile maps the menu engine but not the other frame and HUD
-// features. Run the two menu callbacks with their original guest call order.
-void JapaneseFrame(RCtx* ctx, RFunc original) {
-    if (const std::string line = OneScreen::Frame(ctx, options.single_screen, false); !line.empty())
-        LogInfo("{}", line);
-    original(ctx);
-    // The touch layer uses this field to decide whether to generate a sprint R.
-    // With no live hunter to check, keep automatic R disabled.
-    int block_sprint = 1;
-    const u32 control = rd32(ctx, GAME_CONTROL);
-    if (HeapPointer(control)) {
-        const u8 mode = rd8(ctx, control + GAME_CONTROL_MODE);
-        if (mode == 2) {
-            block_sprint = 0;
-        } else if (mode == 1) {
-            int weapon = -1;
-            const u32 hunter = LocalHunter(ctx, &weapon);
-            if (hunter) block_sprint = WeaponOut(ctx, hunter) != 0;
-        }
+// ── MH4G (Japanese 1.2, Chinese patch): the menus, the touch and the single screen ──
+//
+// The Japanese profile maps the menu engine but not the other frame and HUD features: Install runs only these two
+// callbacks and the camera's for it. They do what the Android release's host adapters do (scripts/gear_jpn_menu.S's
+// jpn_frame and jpn_object, scripts/gear_jpn_touch.c), with that game's own addresses: the release verified them on the
+// game (scripts/verify_gear_jpn_menu.py), and most are not in the profile's address list (config/mh4g-jpn-zh-onescreen-
+// port-addresses.txt), so they are written here as the guest's, not as USA v1.3.0's translated. Field offsets are 4U's.
+namespace mh4g {
+constexpr u32 SAREA = 0x01037c18;            // sMhArea*: the areas alive (USA 0x01057298)
+constexpr u32 FRAME_COUNT = 0x01037bfc;      // u32: GameState::frame
+constexpr u32 LOBBY = 0x00ebc240;            // cLbMain*
+constexpr u32 VT_CLBMAIN = 0x00e4aff0;
+constexpr u32 GAME_MENU = 0x0106c224;        // the game's "is a menu open" (+4 its byte, +0x1e its windows' bits)
+constexpr u32 HUD_MENU_PANEL = 0x01064120;   // u8
+constexpr u32 QUEST_HUD_STATE = 0x0106317c;  // u8: the quest HUD's state (HUD_STATE of 4U's QUEST_HUD)
+constexpr u32 QUEST_HOLDER = 0x00f9fb1c;     // the quest's holder*
+// the areas' classes (their vtables), as UpdateGameState's VT_*
+constexpr u32 VT_ADEMO = 0x00e44808, VT_ANEWGAME = 0x00e4bbe4, VT_ACONTINUE = 0x00e4c1d0, VT_AARENA = 0x00e44b68,
+              VT_AVILLAGE = 0x00e4bc1c, VT_AQUEST = 0x00e45074, VT_LOADING_0 = 0x00e44840, VT_LOADING_1 = 0x00e4bbac;
+// ItemBarStep's functions
+constexpr u32 FN_IS_LOCAL = 0x00ce7890, FN_HOLDER_ASK = 0x0069d624, FN_HOLDER_ENDING = 0x0069d2c8,
+              FN_ITEM_NEXT = 0x00b1ad4c;
+// The layout groups (their name hashes) of the touch screen's menus that the d-pad goes through: one of them shown
+// puts the menu pad up wherever it is drawn (the equipment and item boxes, the quest counter and board, the shops,
+// the Smithy, the canteen)
+constexpr u32 NAVIGATION_GROUPS[] = {
+    0xddcef529,  // ui400_boxwaku00: the item and equipment box's grid
+    0x8696a9f5,  // ui401_koumoku_carsor: the equipment and box's actions
+    0x1d91c604,  // ui417_p_cursor: the equipment sets
+    0xa98b3f04,  // ui409_list: the quest counter
+    0x351037a0,  // ui409_q_menu: the quest counter's choices
+    0x3138bb2e,  // ui413_questboad: the quest board
+    0x046ce912,  // ui407_cursor00: a shop's list
+    0x8ff0bc5d,  // ui405_l_topmenu: the Smithy's actions
+    0xa4eef02d,  // ui419_l_list: the canteen's choices
+};
+constexpr u32 ITEM_BAR_GROUP = 0x1833e2c8;  // ui205_shita_ita: the item bar (on the top screen)
+// The groups a tap on the top screen selects in (Mh4gTopTap), with their bounds on the touch screen (320 x 240): the
+// two quest lists, then ui006's three buttons, which go first when any of them is drawn
+constexpr u32 TAP_GROUPS[5] = {0xa98b3f04 /* ui409_list */, 0x3138bb2e /* ui413_questboad */,
+                               0x5547dcd4 /* ui006_button00 */, 0x2240ec42 /* ui006_button01 */,
+                               0xbb49bdf8 /* ui006_button02 */};
+constexpr float TAP_BOUNDS[5][4] = {{1, 28, 239, 240}, {0, 22, 277, 240}, {262, 170, 318, 203},
+                                    {262, 205, 318, 238}, {262, 135, 318, 168}};
+
+struct Move {
+    float scale = 0, tx = 0, ty = 0;  // (scale 0: not drawn)
+};
+Move drawn[5];               // the tap groups' moves this frame (MoveDrawn)
+Move visible[5];             // the last frame's, for the app (under game_state_mutex)
+bool navigation_drawn = false, item_bar_drawn = false;  // this frame's (NoteLayout)
+bool town_from_subpanel = false, town_busy_stale = false;
+u32 item_info_open = 0;      // the item info whose "open" bit these set (ItemInput)
+std::atomic<bool> roster_visible{false};
+
+/// OneScreen's move observer: the move a tap group was drawn with on the top screen.
+void MoveDrawn(RCtx* ctx, u32 object, float scale, float tx, float ty) {
+    const u32 hash = rd32(ctx, object);
+    for (int i = 0; i < 5; ++i) {
+        if (hash == TAP_GROUPS[i]) drawn[i] = Move{scale, tx, ty};
     }
-    std::lock_guard lock(game_state_mutex);
-    game_state.weapon_drawn = block_sprint;
 }
 
+/// (jpn_note_layout) An object drawn on `screen`: the item bar on the top screen, a navigable menu's group on either.
+void NoteLayout(RCtx* ctx, u32 object, u32 screen) {
+    const u32 hash = rd32(ctx, object);
+    if (screen == 0 && hash == ITEM_BAR_GROUP) item_bar_drawn = true;
+    if (!(rd32(ctx, object + 0x44) & 0x400)) return;  // (the group's flags: shown)
+    for (const u32 h : NAVIGATION_GROUPS) {
+        if (hash == h) navigation_drawn = true;
+    }
+}
+
+/// (item_input) The app's finger on the item bar: holds it open, and steps it (ItemBarHold and ItemBarStep's, with
+/// this game's functions; no sound).
+void ItemInput(RCtx* ctx, u32 hunter, bool enabled) {
+    const u32 items = hunter ? rd32(ctx, hunter + HUNTER_ITEMS) : 0;
+    const u32 previous = item_info_open;
+    const u32 open = enabled && HeapPointer(items) && item_open_asked.load(std::memory_order_relaxed) ? items : 0;
+    if (HeapPointer(previous) && previous == items && previous != open) {
+        wr32(ctx, previous + ITEMS_FLAGS, rd32(ctx, previous + ITEMS_FLAGS) & ~ITEMS_FLAG_OPEN);
+    }
+    if (open) wr32(ctx, open + ITEMS_FLAGS, rd32(ctx, open + ITEMS_FLAGS) | ITEMS_FLAG_OPEN);
+    item_info_open = open;
+
+    const int steps = item_steps_asked.load(std::memory_order_relaxed);
+    if (steps == 0) return;
+    const u32 holder = enabled ? rd32(ctx, QUEST_HOLDER) : 0;
+    const u32 state = hunter ? rd32(ctx, hunter + HUNTER_STATE) : 0;
+    if (HeapPointer(items) && HeapPointer(holder) && HeapPointer(state)) {
+        const u8 mode = rd8(ctx, state + STATE_MODE);
+        const u16 action = rd16(ctx, state + STATE_MODE_ACTION);
+        if (mode != 8 && mode != 9 && !(mode == 6 && action == 0x1a) && !(mode == 0 && (action == 0x78 || action == 0x79)) &&
+            CallGame(ctx, FN_IS_LOCAL, {hunter}) != 0 && CallGame(ctx, FN_HOLDER_ASK, {holder, 5}) == 0 &&
+            CallGame(ctx, FN_HOLDER_ENDING, {holder}) == 0) {
+            const u32 slot = rd16(ctx, items + ITEMS_SLOT);
+            const u32 next = CallGame(ctx, FN_ITEM_NEXT, {hunter, slot, steps < 0 ? 1u : 0u});
+            wr16(ctx, items + ITEMS_SLOT, static_cast<u16>(next));
+            wr8(ctx, items + ITEMS_TURN, static_cast<u8>(rd8(ctx, items + ITEMS_TURN) | (steps > 0 ? 2 : 4)));
+            item_steps_asked.fetch_sub(steps > 0 ? 1 : -1, std::memory_order_relaxed);
+            return;
+        }
+    }
+    if (SteadyNs() - item_steps_at.load(std::memory_order_relaxed) > ITEM_STEP_KEEP) item_steps_asked = 0;
+}
+
+/// (town_navigation) The lobby's busy byte, as UpdateGameState reads it (its stale case after the touch screen's three
+/// menus included).
+bool TownBusy(RCtx* ctx, u32 lobby, int* panel) {
+    if (!HeapPointer(lobby) || rd32(ctx, lobby) != VT_CLBMAIN) return false;
+    *panel = rd8(ctx, lobby + LOBBY_PANEL);
+    const bool busy = rd8(ctx, lobby + LOBBY_BUSY) != 0;
+    const bool rest = *panel == 2 || *panel == 18;
+    if (*panel == 5 || *panel == 8 || *panel == 11) town_from_subpanel = true;
+    if (!busy || !rest) town_busy_stale = false;
+    if (rest) {
+        if (busy && town_from_subpanel) town_busy_stale = true;
+        town_from_subpanel = false;
+    }
+    return busy && !town_busy_stale;
+}
+
+/// (jpn_frame_state) UpdateGameState for this game, once a frame after the game's: where it is, whether a menu has the
+/// buttons (a navigable menu's group drawn, or a tap group projected, counts), the hunter's weapon, the item bar.
+void FrameState(RCtx* ctx) {
+    const u32 control = rd32(ctx, GAME_CONTROL);
+    const u8 mode = HeapPointer(control) ? rd8(ctx, control + GAME_CONTROL_MODE) : 0;
+    const u32 areas = rd32(ctx, SAREA);
+    const u32 count = HeapPointer(areas) ? rd32(ctx, areas + AREA_COUNT) : 0;
+    const u32 area = count && count <= 8 ? rd32(ctx, areas + AREA_TABLE + (count - 1) * 4) : 0;
+    const u32 scene = HeapPointer(area) ? rd32(ctx, area) : 0;
+    int place = -1, front = 0, menu = -1, panel = -1;
+    const bool loading = scene == VT_LOADING_0 || scene == VT_LOADING_1;
+    switch (scene) {
+    case VT_ADEMO:
+    case VT_ANEWGAME:
+    case VT_ACONTINUE:
+        front = 1;
+        [[fallthrough]];  // (all three use the front end's controls)
+    case VT_AARENA:
+        place = GameState::PLACE_OTHER;
+        menu = 1;
+        break;
+    case VT_AVILLAGE:
+        place = GameState::PLACE_TOWN;
+        break;
+    case VT_AQUEST:
+        place = GameState::PLACE_QUEST;
+        break;
+    case 0:
+        if (mode == 2) place = GameState::PLACE_TOWN;
+        else if (mode == 1 || mode == 5) place = GameState::PLACE_QUEST;
+        else if (mode == 3) place = GameState::PLACE_OTHER, menu = 1;
+        break;
+    default:
+        break;
+    }
+    int weapon = -1, weapon_drawn = 1, action = -1, ranged = 0, bow = 0;
+    u32 hunter = 0;
+    if (place == GameState::PLACE_TOWN || place == GameState::PLACE_QUEST) {
+        menu = rd8(ctx, GAME_MENU + GAME_MENU_OPEN) != 0 || (rd16(ctx, GAME_MENU + GAME_MENU_WINDOWS) & 15) != 0 ||
+               ((mode == 1 || mode == 2) && rd8(ctx, HUD_MENU_PANEL) != 0);
+    }
+    if (place == GameState::PLACE_TOWN) {
+        menu |= TownBusy(ctx, rd32(ctx, LOBBY), &panel) ? 1 : 0;
+        weapon_drawn = 0;
+    } else if (!loading) {
+        town_from_subpanel = town_busy_stale = false;
+    }
+    if (place == GameState::PLACE_QUEST) {
+        const u8 hud = rd8(ctx, QUEST_HUD_STATE);
+        const u32 end = scene == VT_AQUEST ? rd32(ctx, area + AQUEST_END_STAGE) : 0;
+        menu |= mode == 5 || (end >= AQUEST_END_REWARDS && end < 0x100) || hud == HUD_MENU_OPENING || hud == HUD_MENU ||
+                (hud >= HUD_BOX_OPENING && hud <= HUD_DELIVERY);
+        hunter = LocalHunter(ctx, &weapon);
+        if (hunter) {
+            const u32 state = rd32(ctx, hunter + HUNTER_STATE);
+            weapon_drawn = !HeapPointer(state) || rd8(ctx, state + STATE_WEAPON_OUT) != 0;
+            action = rd16(ctx, hunter + HUNTER_ACTION);
+            ranged = weapon == WEAPON_BOW ? 1 : weapon == WEAPON_BOWGUN ? 2 : 0;
+            bow = BowControlsR(ctx) ? 1 : 0;
+        }
+    }
+    if (navigation_drawn) menu = 1;
+    for (const Move& m : drawn) {
+        if (m.scale > 0) menu = 1;
+    }
+    const bool bar = place == GameState::PLACE_QUEST && menu == 0 && hunter != 0 && item_bar_drawn;
+    ItemInput(ctx, hunter, bar);
+    roster_visible.store(OneScreen::LobbyRosterKept(), std::memory_order_release);
+
+    std::lock_guard lock(game_state_mutex);
+    GameState& s = game_state;
+    if (!loading) {
+        s.place = place;
+        s.menu = menu;
+        s.front_end = front;
+    }
+    s.town_panel = panel;
+    s.frame = rd32(ctx, FRAME_COUNT);
+    s.weapon_drawn = weapon_drawn;
+    s.weapon = weapon;
+    s.action = action;
+    s.ranged = ranged;
+    s.bow_type = bow;
+    s.item_bar_shown = bar ? 1 : 0;
+    // (this profile's top screen is the console's 400 pixels: the bar's selection and name, as UpdateGameState's)
+    s.top_width = TOP_ROWS;
+    s.item_bar[0] = 273.0f / 400.0f;
+    s.item_bar[1] = 193.0f / 240.0f;
+    s.item_bar[2] = 378.0f / 400.0f;
+    s.item_bar[3] = 239.0f / 240.0f;
+    for (int i = 0; i < 5; ++i) {
+        visible[i] = drawn[i];
+        drawn[i].scale = 0;
+    }
+    item_bar_drawn = navigation_drawn = false;
+}
+}  // namespace mh4g
+
+// (jpn_frame) Single-screen mode's placements before the game's frame (in the console's 400 pixels), the state after.
+void JapaneseFrame(RCtx* ctx, RFunc original) {
+    mh4g_aids::Before(ctx);  // (jpn_before_aids)
+    if (const std::string line = OneScreen::Frame(ctx, options.single_screen, false); !line.empty())
+        LogInfo("{}", line);
+    mh4g_aids::PacedFrame(ctx, original);  // (jpn_run_paced_frame: original(ctx) with the port's pacing)
+    mh4g_aids::After(ctx);                 // (jpn_after_aids)
+    mh4g::FrameState(ctx);
+}
+
+// (jpn_object) The object's scissor and move as the common callback, and what it says of the menus (NoteLayout).
 void JapaneseMenuObject(RCtx* ctx, RFunc original) {
     const u32 object = ctx->r[0], draw = ctx->r[1];
     original(ctx);
     const u32 constants = rd32(ctx, draw + CDRAW_OBJECT_CONSTANTS);
     const u32 screen = (rd32(ctx, draw + CDRAW_SCREEN) >> 1) & 0x1f;
+    if (constants) mh4g::NoteLayout(ctx, object, screen);
     OneScreen::ObjectScissor(ctx, object, draw, screen);
     if (constants) OneScreen::ObjectConstants(ctx, object, draw, constants, screen);
 }
@@ -3955,6 +4304,12 @@ void SetShownWidth(float fraction) {
 std::vector<std::string> Install(const RCodeInfo& info) {
     std::vector<std::string> log;
     japanese_controls = info.title_id == 0x000400000011D700ull && info.text_crc32 == 0xABC3B6DB;
+    // (MH4G: the menus' moves on the top screen, for the taps there: Mh4gTopTap)
+    OneScreen::SetMoveObserver(japanese_controls ? mh4g::MoveDrawn : nullptr);
+    for (int i = 0; i < 5; ++i) mh4g::drawn[i] = mh4g::visible[i] = {};
+    mh4g::navigation_drawn = mh4g::item_bar_drawn = mh4g::town_from_subpanel = mh4g::town_busy_stale = false;
+    mh4g::item_info_open = 0;
+    mh4g::roster_visible = false;
     HuntAids::Reset();  // (its options are read with the others, below)
     HuntAids::SetLog([](const std::string& line) { LogInfo("{}", line); });
 #ifndef __ANDROID__
@@ -4161,6 +4516,7 @@ std::vector<std::string> Install(const RCodeInfo& info) {
             if (hook.fn == Frame && addr == 0x00ADE220) callback = JapaneseFrame;
             else if (hook.fn == LayoutObjectConstants && addr == 0x00ACF458) callback = JapaneseMenuObject;
             else if (hook.fn == CameraTurnByInput && addr == 0x00BE2F70) callback = CameraTurnByInput;
+            else if (RHookFn aid = mh4g_aids::Select(addr, hook.fn)) callback = aid;  // (jpn_select_aid)
             else continue;
         }
         if (!info.set_hook(addr, callback)) {
@@ -4209,6 +4565,37 @@ void SetLockOn(bool on) {
 
 bool LockOn() {
     return lock_on.load(std::memory_order_relaxed);
+}
+
+bool Mh4gMenus() {
+    return japanese_controls;
+}
+
+bool Mh4gTopTap(float x, float y, int* touch_x, int* touch_y) {
+    if (!japanese_controls || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return false;
+    std::lock_guard lock(game_state_mutex);
+    if (game_state.menu != 1) return false;
+    const mh4g::Move* v = mh4g::visible;
+    // (ui006's buttons, when one is drawn, go before the lists under them)
+    const int first = v[2].scale > 0 || v[3].scale > 0 || v[4].scale > 0 ? 2 : 0;
+    for (int i = 4; i >= first; --i) {
+        const mh4g::Move& m = v[i];
+        if (m.scale <= 0) continue;
+        // the top screen's p = scale * (b - centre) + centre + (tx, ty), back to the touch screen's b (its centre 160, 120)
+        const float bx = 160 + (x - 200 - m.tx) / m.scale;
+        const float by = 120 + (y - 120 - m.ty) / m.scale;
+        const float* r = mh4g::TAP_BOUNDS[i];
+        if (bx >= r[0] && bx < r[2] && by >= r[1] && by < r[3]) {
+            *touch_x = static_cast<int>(bx);
+            *touch_y = static_cast<int>(by);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Mh4gRosterVisible() {
+    return japanese_controls && mh4g::roster_visible.load(std::memory_order_acquire);
 }
 
 int TargetCamMonster() {
