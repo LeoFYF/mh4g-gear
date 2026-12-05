@@ -20,7 +20,7 @@ from string import Template
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 48
+APK_VERSION_CODE = 49
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -345,6 +345,10 @@ def patch_smali(decoded):
                 f"    invoke-static {{p0, v0}}, {current}")
     write(name, text)
     localize(directory)
+    # The extension DEX provides the shared browser and its original folder interfaces.
+    (directory / "FolderBrowser.smali").unlink()
+    for file in directory.glob("FolderBrowser$*.smali"):
+        file.unlink()
 
 
 def patch_native(data, locate):
@@ -407,7 +411,8 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("GameImports", "ImportCenter", "SaveParts", "TexturePackCheck", "GearUpdates", "CheatVariables", "CodeVariants")
+    keep = ("GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck",
+            "GearUpdates", "CheatVariables", "CodeVariants")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
             if file.stem.split("$", 1)[0] in keep:

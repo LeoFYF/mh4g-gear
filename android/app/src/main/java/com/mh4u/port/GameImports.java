@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
@@ -26,6 +27,9 @@ final class GameImports {
     private static final String[] FILES = {"base.cci", "update.cia", GameFolderActivity.LIBRARY};
     private static final String[] LABELS = {"导入游戏本体", "导入补丁", "导入游戏库"};
     private static final String[] ITEMS = {"游戏本体", "补丁", "游戏库"};
+    private static final String[][] EXTENSIONS = {{".3ds", ".cci", ".cxi", ".cia"}, {".cia"}, {".so"}};
+    private static final String[] FORMATS = {"已解密的日版 MH4G 本体（.3ds、.cci、.cxi 或 .cia）",
+            "已解密的日版 MH4G 1.2 更新（.cia）", "兼容的 Android ARM64 游戏库（.so）"};
     private static final int MAX_UPDATE_EXEFS = 32 << 20;
 
     private GameImports() {}
@@ -200,12 +204,26 @@ final class GameImports {
         return false;
     }
 
-    private static void pick(GameFolderActivity a, int kind) {
-        if (!canAct(a)) return;
+    private static boolean canPick(GameFolderActivity a) {
+        if (!canAct(a)) return false;
         if (BuilderService.busy()) {
             error(a, "请等当前 SO 构建结束后再更换文件");
-            return;
+            return false;
         }
+        return true;
+    }
+
+    private static void pick(GameFolderActivity a, int kind) {
+        if (!canPick(a)) return;
+        FolderBrowser.openFile(a, LABELS[kind], FORMATS[kind], file -> {
+            String name = file.getName().toLowerCase(Locale.ROOT);
+            for (String extension : EXTENSIONS[kind]) if (name.endsWith(extension)) return true;
+            return false;
+        }, file -> importSelection(a, kind, file, null), () -> pickDocument(a, kind));
+    }
+
+    private static void pickDocument(GameFolderActivity a, int kind) {
+        if (!canPick(a)) return;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -220,16 +238,20 @@ final class GameImports {
         int kind = request - FIRST_PICK;
         if (kind < 0 || kind >= KEYS.length) return false;
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return true;
+        importSelection(a, kind, null, data.getData());
+        return true;
+    }
+
+    private static void importSelection(GameFolderActivity a, int kind, File localFile, Uri uri) {
         if (a.status == null) show(a);
-        if (!canAct(a)) return true;
+        if (!canPick(a)) return;
         begin(a);
         a.status.setTextColor(Look.GOLD);
         a.status.setText("正在检查所选文件…");
-        Uri uri = data.getData();
         new Thread(() -> {
             String error = null;
             try {
-                select(a, kind, uri);
+                select(a, kind, localFile, uri);
             } catch (Exception e) {
                 android.util.Log.w("MH4G", "Cannot import " + KEYS[kind], e);
                 error = "无法导入" + ITEMS[kind] + "。" + e.getMessage();
@@ -243,18 +265,20 @@ final class GameImports {
                 }
             });
         }, "game-import").start();
-        return true;
     }
 
-    private static void select(GameFolderActivity a, int kind, Uri uri) throws IOException {
-        File path = kind == 2 ? null : documentPath(uri);
+    private static void select(GameFolderActivity a, int kind, File localFile, Uri uri) throws IOException {
+        // Keep the import's managed copy of a code library, regardless of where it was picked.
+        File path = null;
+        if (kind != 2) path = localFile == null ? documentPath(uri) : clean(localFile);
         File managed = new File(AppHome.home(a), "game_imports");
         if (!managed.isDirectory() && !managed.mkdirs()) throw new IOException("无法创建导入目录");
         File staging = null;
         try {
             if (path == null || !path.isFile() || !path.canRead()) {
                 staging = File.createTempFile("picked-", ".part", managed);
-                try (InputStream input = a.getContentResolver().openInputStream(uri)) {
+                try (InputStream input = localFile == null ? a.getContentResolver().openInputStream(uri)
+                        : new FileInputStream(localFile)) {
                     if (input == null) throw new IOException("无法读取所选文件");
                     Files.copy(input, staging.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 }
@@ -263,7 +287,7 @@ final class GameImports {
             String problem = problem(a, kind, path);
             if (problem != null) throw new IOException(problem);
             if (!ImportCenter.hasStorageAccess(a)) throw new IOException("共享存储权限已撤销");
-            String name = displayName(a, uri);
+            String name = localFile == null ? displayName(a, uri) : localFile.getName();
             if (staging != null) {
                 File target = new File(managed, staging.getName() + "-" + FILES[kind]);
                 Files.move(staging.toPath(), target.toPath());

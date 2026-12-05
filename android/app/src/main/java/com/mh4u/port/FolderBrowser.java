@@ -17,22 +17,21 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileFilter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 /**
- * The app's own folder browser, in the game's style, for every screen that asks for a folder (the game's, the save
- * folder): Android's picker (HyperOS on a POCO F6, seen twice) showed the storage's root empty and refused it, and with
- * access to all files the folders can be listed here. Android's picker stays as the second way (systemPicker), and
- * pathOf turns its answer into a plain path.
+ * The game's browser for files and folders on shared storage. The Android picker remains available for locations
+ * supplied by a document provider, and pathOf turns supported folder results into local paths.
  */
 final class FolderBrowser {
     /** What the screen looks for: a folder that holds it gets a ✓. */
     interface Mark { boolean holds(File dir); }
     /** The line under the path for the folder shown. */
     interface Hint { String text(File dir, boolean holds); }
-    interface Use { void folder(File dir); }
+    interface Use { void folder(File path); }
 
     private FolderBrowser() {}
 
@@ -81,6 +80,17 @@ final class FolderBrowser {
      * chosen (the save folder), so only the storage it can write on is offered (roots).
      */
     static Dialog open(Activity a, File at, String title, Mark mark, Hint hint, Use use, Runnable system, boolean writable) {
+        return open(a, at, title, mark, hint, use, system, writable, null);
+    }
+
+    /** Recognized extensions sort first, and other files remain selectable for content validation. */
+    static Dialog openFile(Activity a, String title, String formats, FileFilter preferred, Use use, Runnable system) {
+        return open(a, null, title, dir -> false, (dir, holds) -> formats, use, system, false, preferred);
+    }
+
+    private static Dialog open(Activity a, File at, String title, Mark mark, Hint hint, Use use, Runnable system,
+                               boolean writable, FileFilter preferred) {
+        boolean files = preferred != null;
         boolean es = Look.es();
         List<File> roots = roots(a, writable);
         int pad = Look.dp(a, 12);
@@ -101,9 +111,9 @@ final class FolderBrowser {
         if (!dir.getAbsolutePath().startsWith(root.getAbsolutePath())) dir = root;  // (on a card not offered: the phone's)
         for (int i = 0; i < roots.size(); i++) {
             File r = roots.get(i);
-            Button t = Look.button(a, i == 0 ? (es ? "Memoria interna" : "Phone storage")
-                                             : (es ? "Tarjeta SD" : "SD card") + (roots.size() > 2 ? " " + i : ""), r.equals(root));
-            t.setOnClickListener(v -> { d.dismiss(); open(a, r, title, mark, hint, use, system, writable); });
+            Button t = Look.button(a, i == 0 ? (es ? "Memoria interna" : "内部存储")
+                                             : (es ? "Tarjeta SD" : "SD 卡") + (roots.size() > 2 ? " " + i : ""), r.equals(root));
+            t.setOnClickListener(v -> { d.dismiss(); open(a, r, title, mark, hint, use, system, writable, preferred); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Look.dp(a, 40));
             lp.setMargins(Look.dp(a, 4), Look.dp(a, 6), Look.dp(a, 4), Look.dp(a, 4));
             tabs.addView(t, lp);
@@ -122,24 +132,35 @@ final class FolderBrowser {
         list.setOrientation(LinearLayout.VERTICAL);
         final File here = dir;
         if (!dir.equals(root)) {
-            Button up = Look.button(a, "⬑  " + (es ? "Subir" : "Up"), false);
+            Button up = Look.button(a, "⬑  " + (es ? "Subir" : "上一级"), false);
             up.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            up.setOnClickListener(v -> { d.dismiss(); open(a, here.getParentFile(), title, mark, hint, use, system, writable); });
+            up.setOnClickListener(v -> { d.dismiss(); open(a, here.getParentFile(), title, mark, hint, use, system, writable, preferred); });
             list.addView(up, rowParams(a));
         }
-        File[] kids = dir.listFiles(f -> f.isDirectory() && !f.getName().startsWith("."));
+        File[] kids = dir.listFiles(f -> f.isDirectory() ? !f.getName().startsWith(".") : files && f.isFile());
         if (kids != null) {
-            Arrays.sort(kids, (x, y) -> x.getName().compareToIgnoreCase(y.getName()));
+            Arrays.sort(kids, (x, y) -> {
+                int order = files ? Integer.compare(fileOrder(x, preferred), fileOrder(y, preferred)) : 0;
+                return order != 0 ? order : x.getName().compareToIgnoreCase(y.getName());
+            });
             for (File k : kids) {
-                boolean has = mark.holds(k);
-                Button b = Look.button(a, (has ? "✓  " : "▸  ") + k.getName(), has);
+                boolean folder = k.isDirectory();
+                boolean has = !files && mark.holds(k);
+                String prefix = folder ? (has ? "✓  " : "▸  ") : "";
+                Button b = Look.button(a, prefix + k.getName(), has || files && !folder && preferred.accept(k));
                 b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                b.setOnClickListener(v -> { d.dismiss(); open(a, k, title, mark, hint, use, system, writable); });
+                b.setOnClickListener(v -> {
+                    d.dismiss();
+                    if (folder) open(a, k, title, mark, hint, use, system, writable, preferred);
+                    else use.folder(k);
+                });
                 list.addView(b, rowParams(a));
             }
         }
         if (kids == null || kids.length == 0) {
-            TextView none = Look.text(a, es ? "(no hay carpetas)" : "(no folders)", 13, Look.CREAM, false);
+            String empty = files ? (es ? "(no hay archivos ni carpetas)" : "（没有文件或子文件夹）")
+                    : (es ? "(no hay carpetas)" : "（没有子文件夹）");
+            TextView none = Look.text(a, empty, 13, Look.CREAM, false);
             none.setPadding(Look.dp(a, 6), Look.dp(a, 8), Look.dp(a, 6), Look.dp(a, 8));
             list.addView(none);
         }
@@ -150,15 +171,18 @@ final class FolderBrowser {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER);
         row.setPadding(0, Look.dp(a, 8), 0, 0);
-        Button ok = Look.button(a, es ? "Usar esta carpeta" : "Use this folder", true);
-        ok.setOnClickListener(v -> { d.dismiss(); use.folder(here); });
-        row.addView(ok, buttonParams(a));
+        Button ok = files ? null : Look.button(a, es ? "Usar esta carpeta" : "使用此文件夹", true);
+        if (ok != null) {
+            ok.setOnClickListener(v -> { d.dismiss(); use.folder(here); });
+            row.addView(ok, buttonParams(a));
+        }
         if (system != null) {
-            Button other = Look.button(a, es ? "Selector de Android" : "Android's picker", false);
+            String label = es ? "Selector de Android" : files ? "系统文件选择器" : "系统文件夹选择器";
+            Button other = Look.button(a, label, false);
             other.setOnClickListener(v -> { d.dismiss(); system.run(); });
             row.addView(other, buttonParams(a));
         }
-        Button cancel = Look.button(a, es ? "Cancelar" : "Cancel", false);
+        Button cancel = Look.button(a, es ? "Cancelar" : "取消", false);
         cancel.setOnClickListener(v -> d.dismiss());
         row.addView(cancel, buttonParams(a));
         box.addView(row);
@@ -171,8 +195,13 @@ final class FolderBrowser {
             w.setLayout(Math.min(Look.dp(a, 640), (int) (m.widthPixels * .92f)), (int) (m.heightPixels * .92f));
         }
         d.show();
-        ok.requestFocus();
+        if (ok != null) ok.requestFocus();
         return d;
+    }
+
+    private static int fileOrder(File file, FileFilter preferred) {
+        if (file.isDirectory()) return 0;
+        return preferred.accept(file) ? 1 : 2;
     }
 
     private static LinearLayout.LayoutParams rowParams(Context c) {
