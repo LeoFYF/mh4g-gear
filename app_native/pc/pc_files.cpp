@@ -46,10 +46,10 @@ namespace fs = std::filesystem;
 
 namespace {
 
-const char* const TITLES[] = {"00126300", "00126100"};  // the USA game's save title, Europe's
+const char* const TITLES[] = {"0011d700"};  // the Japanese game's (MH4G) save title
 const char* const ZEROS = "00000000000000000000000000000000";
-constexpr const char* kTitle = "0004000000126300";
-constexpr const char* kUpdate = "0004000E00126300";
+constexpr const char* kTitle = "000400000011D700";
+constexpr const char* kUpdate = "0004000E0011D700";
 constexpr uint64_t kSystemSize = 512, kUserSize = 81408, kUserMax = 512 * 1024, kMaxCheats = 4u << 20, kQuestMax = 1u << 20;
 // the save archive's format record (FormatSaveData's values for MH4U, the same in Citra, Azahar and here)
 const unsigned char kMetadata[16] = {0, 0, 4, 0, 0, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0};
@@ -185,7 +185,7 @@ fs::path DataDir(const fs::path& root, const std::string& t) { return Sdmc(root)
 fs::path MetaFile(const fs::path& root, const std::string& t) {
     return Sdmc(root) / "title" / "00040000" / t / "data" / "00000001.metadata";
 }
-std::string ExtId(const std::string& t) { return t == "00126100" ? "00001261" : "00001263"; }
+std::string ExtId(const std::string& t) { return t == "00126100" ? "00001261" : t == "00126300" ? "00001263" : "000011D7"; }
 fs::path ExtDir(const fs::path& root, const std::string& t) { return Sdmc(root) / "extdata" / "00000000" / ExtId(t); }
 
 // The game's program id from the game files' exheader (0: none)
@@ -198,7 +198,7 @@ uint64_t ProgramId() {
     return id;
 }
 // The game the program runs, as its save's title folder is named: the exheader's (an update's id counts as the game's),
-// else the one with a save, else the USA one (SaveFolder.gameTitle)
+// else the one with a save, else the Japanese one (SaveFolder.gameTitle)
 std::string GameTitle() {
     const uint64_t id = ProgramId();
     char low[16];
@@ -402,7 +402,7 @@ bool IsTitle(const std::string& n) {
 }
 bool IsOurs(const std::string& n) {
     const std::string l = Lower(n);
-    return l == "0004000000126300" || l == "0004000e00126300" || l == "0004000000126100" || l == "0004000e00126100";
+    return l == "000400000011d700" || l == "0004000e0011d700";
 }
 bool IsModRoot(const fs::path& d) {
     for (const char* part : {"romfs", "romfs_ext", "exefs"})
@@ -728,15 +728,15 @@ bool Under(const fs::path& p, const fs::path& dir) {
 }
 bool InUse(const fs::path& dir) { return Under(dir, User()) || Under(dir, SaveRoot()); }
 std::string GameName(const std::string& title, bool es) {
-    return title == "00126100" ? (es ? "el europeo" : "the European one")
-           : title == "0011d700" ? (es ? "el japonés (Monster Hunter 4G)" : "the Japanese one (Monster Hunter 4G)")
-                                 : (es ? "el de EE. UU." : "the USA one");
+    return title == "00126100" ? (es ? "el europeo (Monster Hunter 4 Ultimate)" : "the European one (Monster Hunter 4 Ultimate)")
+           : title == "00126300" ? (es ? "el de EE. UU. (Monster Hunter 4 Ultimate)" : "the USA one (Monster Hunter 4 Ultimate)")
+                                 : (es ? "el japonés (Monster Hunter 4G)" : "the Japanese one (Monster Hunter 4G)");
 }
 std::string Problem(const Source& s, const std::map<std::string, fs::path>& files, const std::string& game, bool es) {
     if (InUse(s.data)) return es ? "Esa es la partida que el juego usa ahora." : "That is the save the game uses now.";
-    if (s.title == "0011d700")
-        return es ? "Esa partida es del juego japonés (Monster Hunter 4G): MH4U no puede leerla. No se cambió nada."
-                  : "That save is from the Japanese game (Monster Hunter 4G): MH4U can't read it. Nothing was changed.";
+    if (s.title == "00126300" || s.title == "00126100")
+        return es ? "Esa partida es de Monster Hunter 4 Ultimate (" + GameName(s.title, es) + "): MH4G no puede leerla. No se cambió nada."
+                  : "That save is from Monster Hunter 4 Ultimate (" + GameName(s.title, es) + "): MH4G can't read it. Nothing was changed.";
     if (!s.title.empty() && s.title != game)
         return es ? "Esa partida es de un juego de otra región (" + GameName(s.title, es) + ") y el tuyo es " + GameName(game, es) +
                         ": una partida solo sirve en un juego de la misma región. No se cambió nada."
@@ -745,9 +745,9 @@ std::string Problem(const Source& s, const std::map<std::string, fs::path>& file
     const auto system = files.find("system");
     if (system != files.end() && SizeOf(system->second) != kSystemSize) {
         const std::string n = std::to_string(SizeOf(system->second));
-        return es ? "El archivo system de esa carpeta tiene " + n + " bytes y el de MH4U tiene 512: no es una partida de MH4U, o la copia "
+        return es ? "El archivo system de esa carpeta tiene " + n + " bytes y el de MH4G tiene 512: no es una partida de MH4G, o la copia "
                     "está dañada. No se cambió nada."
-                  : "The system file in that folder is " + n + " bytes and MH4U's is 512: it isn't an MH4U save, or the copy is "
+                  : "The system file in that folder is " + n + " bytes and MH4G's is 512: it isn't an MH4G save, or the copy is "
                     "damaged. Nothing was changed.";
     }
     if (system == files.end() && !IsFile(DataDir(SaveRoot(), game) / "system"))
@@ -781,8 +781,8 @@ std::string Label(const Source& s, const std::map<std::string, fs::path>& files,
     const int users = HunterFiles(files);
     const std::string region = s.title.empty() || s.title == game ? ""
                                : " · " + std::string(s.title == "00126100"   ? (es ? "juego europeo" : "European game")
-                                                     : s.title == "0011d700" ? (es ? "juego japonés" : "Japanese game")
-                                                                             : (es ? "juego de EE. UU." : "USA game"));
+                                                     : s.title == "00126300" ? (es ? "juego de EE. UU." : "USA game")
+                                                                             : (es ? "juego japonés" : "Japanese game"));
     return where + region + " · " + std::to_string(users) +
            (es ? (users == 1 ? " personaje" : " personajes") : (users == 1 ? " hunter" : " hunters")) + " · " + When(s.time);
 }
@@ -839,13 +839,13 @@ std::string NothingHere(const fs::path& dir, bool es) {
                     "like that. Back the save up with Checkpoint or JKSM on the console and import that folder.";
     if (ext)
         return es ? "Ahí están los datos extra (tarjetas de gremio, misiones de evento, Felyne), pero no la partida. La partida está "
-                    "en title/00040000/00126300/data/00000001 (Azahar, Citra) o en la copia \"saves\" de Checkpoint. Las misiones "
+                    "en title/00040000/0011d700/data/00000001 (Azahar, Citra) o en la copia \"saves\" de Checkpoint. Las misiones "
                     "de evento se traen con Importar DLC y misiones de evento."
                   : "That holds the extra data (guild cards, event quests, Palico), not the save. The save is in "
-                    "title/00040000/00126300/data/00000001 (Azahar, Citra) or in Checkpoint's \"saves\" backup. Event quests "
+                    "title/00040000/0011d700/data/00000001 (Azahar, Citra) or in Checkpoint's \"saves\" backup. Event quests "
                     "come in with Import DLC and event quests.";
-    const std::string base = es ? "En esa carpeta no hay una partida de MH4U. Elige la que tiene system y user1, o la carpeta sdmc de tu emulador."
-                                : "There is no MH4U save in that folder. Choose the one with system and user1, or your emulator's sdmc folder.";
+    const std::string base = es ? "En esa carpeta no hay una partida de MH4G. Elige la que tiene system y user1, o la carpeta sdmc de tu emulador."
+                                : "There is no MH4G save in that folder. Choose the one with system and user1, or your emulator's sdmc folder.";
     return zip ? base + (es ? " Si tu partida está en un .zip, descomprímelo primero." : " If your save is in a .zip, unzip it first.") : base;
 }
 
@@ -1294,11 +1294,11 @@ void CheckDlc(Title& t, const std::string& game, bool es) {
         else if (first.empty() && k.state != "missing") first = k.state;
     }
     const std::string low = t.Low();
-    if (low != "00126300" && low != "00126100")
-        t.problem = es ? "El DLC " + t.Id() + " no es de Monster Hunter 4 Ultimate." : "The DLC " + t.Id() + " is not Monster Hunter 4 Ultimate's.";
+    if (low != "0011d700")
+        t.problem = es ? "El DLC " + t.Id() + " no es de Monster Hunter 4G (japonés): solo sirve el DLC del juego japonés."
+                       : "The DLC " + t.Id() + " is not Monster Hunter 4G's (Japanese): only the Japanese game's DLC works.";
     else if (low != game)
-        t.problem = es ? std::string("Ese DLC es de la versión ") + (low == "00126100" ? "europea" : "de EE. UU.") + " y tu juego es de la otra: solo sirve el de la misma región."
-                       : std::string("That DLC is for the ") + (low == "00126100" ? "European" : "USA") + " game and yours is the other one: only the same region's works.";
+        t.problem = es ? "Ese DLC es del juego japonés y tu juego es otro." : "That DLC is for the Japanese game and yours is another one.";
     else if (t.readable == 0)
         t.problem = (es ? "El DLC " : "The DLC ") + t.Id() + " " + Why(first.empty() ? "missing" : first, es);
     else if (!first.empty())
@@ -1391,6 +1391,7 @@ std::string QuestTitleOf(const fs::path& dir) {
         const std::string n = Lower(Name(d));
         if (n == "00001263" || n.find("0x01263") != std::string::npos) return "00126300";
         if (n == "00001261" || n.find("0x01261") != std::string::npos) return "00126100";
+        if (n == "000011d7" || n.find("0x011d7") != std::string::npos) return "0011d700";
         if (d == d.parent_path()) break;
     }
     return "";
@@ -1413,7 +1414,7 @@ bool FindQuests(const fs::path& dir, int depth, Quests* out) {
         bool any = false;
         for (const fs::path& id0 : Kids(n3ds, true))
             for (const fs::path& id1 : Kids(id0, true))
-                for (const char* ext : {"00001263", "00001261"})
+                for (const char* ext : {"000011D7", "000011d7", "00001263", "00001261"})
                     if (Quests q; FindQuests(id1 / "extdata" / "00000000" / ext, 3, &q) && (!any || q.files.size() > best.files.size()))
                         best = q, any = true;
         if (any) {
@@ -1440,8 +1441,8 @@ void ImportExtra(const std::string& picked) {
     std::vector<Title> dlc = FindDlc(dir);
     std::string wrong;
     if (!quests && dlc.empty())
-        wrong = es ? "En esa carpeta no hay misiones de evento ni DLC de MH4U. Elige la que tiene quest1, quest2... o el .cia del DLC, o la de tu emulador (la que tiene sdmc)."
-                   : "There are no MH4U event quests or DLC in that folder. Choose the one with quest1, quest2... or the DLC's .cia, or your emulator's (the one with sdmc).";
+        wrong = es ? "En esa carpeta no hay misiones de evento ni DLC de MH4G. Elige la que tiene quest1, quest2... o el .cia del DLC, o la de tu emulador (la que tiene sdmc)."
+                   : "There are no MH4G event quests or DLC in that folder. Choose the one with quest1, quest2... or the DLC's .cia, or your emulator's (the one with sdmc).";
     uint64_t need = 0;
     for (Title& t : dlc) {
         if (!wrong.empty()) break;
@@ -1460,8 +1461,8 @@ void ImportExtra(const std::string& picked) {
     }
     if (wrong.empty() && quests) {
         if (!q.title.empty() && q.title != game)
-            wrong = es ? std::string("Esas misiones son de la versión ") + (q.title == "00126100" ? "europea" : "de EE. UU.") + " y tu juego es de la otra: solo sirven las de la misma región."
-                       : std::string("Those quests are for the ") + (q.title == "00126100" ? "European" : "USA") + " game and yours is the other one: only the same region's work.";
+            wrong = es ? std::string("Esas misiones son de Monster Hunter 4 Ultimate (") + (q.title == "00126100" ? "versión europea" : "versión de EE. UU.") + ") y tu juego es MH4G (japonés): solo sirven las del juego japonés."
+                       : std::string("Those quests are for Monster Hunter 4 Ultimate (") + (q.title == "00126100" ? "European" : "USA") + ") and yours is MH4G (Japanese): only the Japanese game's work.";
         for (const fs::path& f : q.files) {
             if (!wrong.empty()) break;
             const uint64_t n = SizeOf(f);

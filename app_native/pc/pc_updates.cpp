@@ -1,4 +1,4 @@
-// MH4U for PC: the update notice, as Android's (android/.../Notices.java): at most once a day, on a thread of its own, one
+// MH4G Gear for PC: the update notice, as Android's (android/.../Notices.java): at most once a day, on a thread of its own, one
 // plain GET of GitHub's latest release of the repository (no other data is sent: the request names itself by the
 // repository's name, the same for every PC), its tag kept in the home's notices.txt; a newer tag than this version is
 // shown before the game starts, at most once a day: View opens the release page, Later goes on. F1, System, Check for
@@ -35,10 +35,10 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr const char* kRepo = "4u-native";
+constexpr const char* kRepo = "mh4g-gear";
 constexpr const wchar_t* kHost = L"api.github.com";
-constexpr const wchar_t* kPath = L"/repos/khorne-hub/4u-native/releases/latest";
-constexpr const char* kPage = "https://github.com/khorne-hub/4u-native/releases/latest";
+constexpr const wchar_t* kPath = L"/repos/LeoFYF/mh4g-gear/releases/latest";
+constexpr const char* kPage = "https://github.com/LeoFYF/mh4g-gear/releases/latest";
 constexpr long long kDay = 24LL * 60 * 60;
 
 std::mutex g_lock;  // (notices.txt: the check's thread and the start's notice)

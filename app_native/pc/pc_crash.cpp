@@ -267,8 +267,8 @@ bool CodeModsOff() {
     for (const std::string& name : ModFolders()) {
         std::error_code ec;
         const fs::path d = ModsDir() / P(name);
-        if (!fs::is_directory(d / "exefs", ec) && !fs::is_directory(d / "0004000000126300" / "exefs", ec) &&
-            !fs::is_directory(d / "0004000E00126300" / "exefs", ec))
+        if (!fs::is_directory(d / "exefs", ec) && !fs::is_directory(d / "000400000011D700" / "exefs", ec) &&
+            !fs::is_directory(d / "0004000E0011D700" / "exefs", ec))
             continue;
         n++;
         bool listed = false;

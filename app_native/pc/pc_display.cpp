@@ -1,4 +1,4 @@
-// MH4U for PC: the window and its display (pc_display.h).
+// MH4G Gear for PC: the window and its display (pc_display.h).
 #include "pc_display.h"
 
 #include <algorithm>

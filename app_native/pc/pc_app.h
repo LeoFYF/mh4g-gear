@@ -1,4 +1,4 @@
-// MH4U for PC: the PC program's own parts (pc/*.cpp), between its main (pc_main.cpp), the game folder screen
+// MH4G for PC: the PC program's own parts (pc/*.cpp), between its main (pc_main.cpp), the game folder screen
 // (pc_launcher.cpp) and what the Android app's Java side does (pc_platform.cpp).
 //
 // The program's folders. Its home, MH4U_HOME or else the folder MH4U.exe is in (as MHGU for PC's), holds what Android
@@ -22,7 +22,7 @@ struct PcPaths {
     std::string game_files;   // <home>/game
     std::string user;         // <home>/user
     std::string save_folder;  // the folder that holds sdmc/ (the game's own or the one chosen)
-    std::string own_saves;    // the game's own save folder (%APPDATA%/MH4U)
+    std::string own_saves;    // the game's own save folder (%APPDATA%/MH4G)
     std::string backups;      // save_backups (in the game's own save folder)
 };
 const PcPaths& pc_paths();
@@ -32,11 +32,11 @@ void pc_paths_reload_saves();
 std::string pc_game_folder();
 
 // The code library this program runs with (pc.cmake's MH4U_PC_CODE_ID: mh4n tools/build_game.py --print-id --pc)
-constexpr const char* kPcLibrary = "mh4u_code_native.dll";
-constexpr const char* kPcLibraryId = "mh4u_code_native.id";
+constexpr const char* kPcLibrary = "mh4g_code_native.dll";
+constexpr const char* kPcLibraryId = "mh4g_code_native.id";
 
-// A game folder as the player made it: the game (.3ds, .cci or .cxi) and its 1.3.0 update (.cia), both decrypted, the
-// code library (mh4u_code_native.dll and its .id) and, if wanted, mods/ and textures/. What is in it, and what is wrong.
+// A game folder as the player made it: the game (.3ds, .cci or .cxi) and its 1.2 Chinese update (.cia), both decrypted, the
+// code library (mh4g_code_native.dll and its .id) and, if wanted, mods/ and textures/. What is in it, and what is wrong.
 struct PcGameFolder {
     std::string folder;              // UTF-8, as chosen
     std::string base, update;        // the game and its update ("" when missing)

@@ -1,6 +1,6 @@
-// MH4U for PC: the game's code library made inside MH4U.exe (pc_builder.h), the Android app's on-phone builder for
+// MH4G for PC: the game's code library made inside MH4U.exe (pc_builder.h), the Android app's on-phone builder for
 // Windows, as MHGU for PC's runtime/pc_builder.c (whose downloads, unpacking, job and resume this follows). The player's
-// own game and update in the game folder become mh4u_code_native.dll and its .id beside them, with no Python or compiler
+// own game and update in the game folder become mh4g_code_native.dll and its .id beside them, with no Python or compiler
 // of their own: the first time, it downloads them from their official sources and checks each one against its SHA-256
 // (python.org's embeddable Python for Windows; Zig, a C compiler, from PyPI's ziglang wheel, or from ziglang.org when PyPI
 // can't be reached) and keeps them in builder\ beside the settings. Never anything of the game. Then mh4n's
@@ -1125,7 +1125,7 @@ namespace {
 // A mod folder (a title folder in it, or exefs) with a code patch or a whole code.bin (BuilderActivity.hasCode)
 bool has_code(const std::filesystem::path& dir) {
     std::error_code ec;
-    for (const char* t : {"", "0004000000126300", "0004000E00126300", "0004000e00126300", "0004000000126100", "0004000E00126100"})
+    for (const char* t : {"", "000400000011D700", "0004000E0011D700", "0004000e0011d700"})
         for (const char* f : {"exefs/code.ips", "exefs/code.bps", "exefs/code.bin", "code.ips", "code.bps", "code.bin"})
             if (std::filesystem::is_regular_file(dir / t / f, ec)) return true;
     return false;
@@ -1156,7 +1156,7 @@ std::vector<PcbMods> pcb_mod_choices(const std::string& folder, const std::strin
     std::vector<PcbMods> out;
     const std::filesystem::path from = u8path(folder) / "mods";
     std::string in_folder = code_mods(from);
-    if (has_code(from)) in_folder = "0004000000126300" + std::string(in_folder.empty() ? "" : ", ") + in_folder;
+    if (has_code(from)) in_folder = "000400000011D700" + std::string(in_folder.empty() ? "" : ", ") + in_folder;
     if (!in_folder.empty()) out.push_back({"--game-mods", folder + "/mods", in_folder});
     if (const std::string added = code_mods(u8path(user) / "load" / "mods"); !added.empty())
         out.push_back({"--user-mods", user, added});

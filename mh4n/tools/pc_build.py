@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the game's code library for PC INSIDE MH4U.exe (the game folder screen's "Build the game code on this PC", and
+"""Builds the game's code library (MH4G Japanese 1.2 Chinese-patch, mh4g_code_native.dll) for PC INSIDE MH4U.exe (the game folder screen's "Build the game code on this PC", and
 F1, System, Game code): the same tools/build_game.py a player runs by hand (--pc), with Zig's C compiler instead of
 llvm-mingw (--cc: the program's zigcc.exe, which runs `zig cc` for Windows) and a work folder that is kept (--work), so
 that a run cut short goes on from where it stopped. The PC's counterpart of tools/android/phone_build.py, whose "@@"
@@ -118,7 +118,7 @@ def install(lib: str, dest_dir: str) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--update", required=True, help="the decrypted update .cia")
+    ap.add_argument("--update", required=True, help="the decrypted MH4G Japanese 1.2 Chinese-patch update .cia")
     ap.add_argument("--game", help="the base game's decrypted .3ds/.cci: its geometry shaders go into the library")
     mods_from = ap.add_mutually_exclusive_group()
     mods_from.add_argument("--game-mods", help="the game folder's mods/: its code mods, as the game runs them")
@@ -141,6 +141,13 @@ def main(argv=None) -> int:
         return 1
     try:
         os.makedirs(args.work, exist_ok=True)
+        args.mod = None
+        # the MH4G profile (phone_build's checks and files): any other game or update is refused
+        profile = pb.mh4g_profile_options(args)
+        if not profile:
+            raise SystemExit("This build is for MH4G (Japanese) with its 1.2 Chinese-patch update (title 0004000E0011D700); "
+                             "the files chosen are for another game or version.")
+        key, patches, options = pb.mh4g_selection(args, lib_id)
         free = shutil.disk_usage(args.work).free
         out = os.path.join(args.work, "game")
         recomp = os.path.join(out, "recomp")
@@ -156,12 +163,7 @@ def main(argv=None) -> int:
             return 1
 
         # the stages before the compile: kept from the last run if they were made from the same files and tools
-        if args.game_mods:
-            mods = f"game-mods {args.game_mods} {pb.mods_digest(args.game_mods)}"
-        elif args.user_mods:
-            mods = f"user-mods {args.user_mods} {pb.mods_digest(os.path.join(args.user_mods, 'load', 'mods'))}"
-        else:
-            mods = "mods none"
+        mods = f"mh4g IPS variant {key}"
         lines = [f"tools {lib_id} {pb.tools_digest()}", "python " + " ".join(sys.version.split()),
                  f"update {args.update} {pb.any_digest(args.update)}", f"game {args.game} {pb.any_digest(args.game)}", mods]
         inputs = pb.stamp_hash(lines)
@@ -177,14 +179,11 @@ def main(argv=None) -> int:
         cmd = ["--pc", "--dump", args.update, "--cc", args.cc, "--out", out, "-j", str(args.jobs)]
         if args.game:
             cmd += ["--romfs", args.game]
-        if args.game_mods and os.path.isdir(args.game_mods):
-            cmd += ["--game-mods", args.game_mods]
+        cmd += profile + options
+        if args.game_mods:
             print(f"code mods of {args.game_mods}")
-        elif args.user_mods and os.path.isdir(os.path.join(args.user_mods, "load", "mods")):
-            cmd += ["--mods", args.user_mods]
+        elif args.user_mods:
             print(f"code mods that are on in {os.path.join(args.user_mods, 'load', 'mods')}")
-        else:
-            cmd += ["--no-mods"]
         tap.set("extract")
         if reuse:
             cmd += ["--compile-only"]
@@ -220,6 +219,8 @@ def main(argv=None) -> int:
             sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
         lib = os.path.join(recomp, "pc", LIBRARY)
         tap.set("install")
+        if pb.mh4g_selection(args, lib_id)[0] != key:
+            raise SystemExit("The game or active IPS patches changed during the build. Try again.")
         placed = install(lib, args.dest)
         if args.clean:
             shutil.rmtree(args.work, ignore_errors=True)

@@ -1,4 +1,4 @@
-// MH4U for PC: the game folder screen (pc_app.h), Android's GameFolderActivity as MHGU for PC's launcher shows it: a
+// MH4G for PC: the game folder screen (pc_app.h), Android's GameFolderActivity as MHGU for PC's launcher shows it: a
 // window of its own before the game's, in the settings' Hunter look (wine, bronze, gold), worked with the mouse, the
 // keyboard or a controller. It says what the folder needs, lets the player choose it (the system's folder dialog), checks
 // it (pc_look_at_folder: the game and its update by what they are, not by their names; the code library and its id) and
@@ -33,7 +33,7 @@ namespace {
 
 // ---- what is in a folder -------------------------------------------------------------------------
 
-constexpr unsigned long long kUsa = 0x00126300ull, kEur = 0x00126100ull, kMh4g = 0x0011D700ull;
+constexpr unsigned long long kMh4g = 0x0011D700ull;  // MH4G Japanese (the 1.2 Chinese-patch update); MH4U's ids are no longer built
 
 // "game", "update" or "" for a file: by the title in it (an NCSD's partition 0, a CIA's content 0), as Dump.describe
 std::string Describe(const std::string& path) {
@@ -43,7 +43,7 @@ std::string Describe(const std::string& path) {
     mh4n::fs::dump::Ncch n;
     if (!mh4n::fs::dump::FindNcch(*file, &n, &error)) return "";
     const unsigned long long unique = n.program_id & 0xFFFFFFFFull, high = n.program_id >> 32;
-    const bool ours = unique == kUsa || unique == kEur || unique == kMh4g;
+    const bool ours = unique == kMh4g;
     if (high == 0x00040000ull && ours) return "game";
     if (high == 0x0004000Eull && ours) return "update";
     return "";
@@ -159,9 +159,9 @@ PcGameFolder pc_look_at_folder(const std::string& folder, bool es) {
         if (fs::is_regular_file(mh4n::utf8::PathFromUtf8(lib), ec)) f.library = lib;
     }
     if (f.base.empty() && f.update.empty()) {
-        f.problem = say("No game here: the folder needs your game (.3ds or .cci) and its 1.3.0 update (.cia), both "
+        f.problem = say("No game here: the folder needs your game (.3ds or .cci) and its 1.2 Chinese-patch update (MH4G) (.cia), both "
                         "decrypted.",
-                        "Aquí no hay juego: la carpeta necesita tu juego (.3ds o .cci) y su actualización 1.3.0 (.cia), "
+                        "Aquí no hay juego: la carpeta necesita tu juego (.3ds o .cci) y su actualización 1.2 de la traducción china (MH4G) (.cia), "
                         "los dos descifrados.");
         return f;
     }
@@ -171,16 +171,16 @@ PcGameFolder pc_look_at_folder(const std::string& folder, bool es) {
         return f;
     }
     if (f.update.empty()) {
-        f.problem = say("The 1.3.0 update (.cia, decrypted) is missing, beside the game.",
-                        "Falta la actualización 1.3.0 (.cia, descifrada), al lado del juego.");
+        f.problem = say("The 1.2 Chinese-patch update (MH4G) (.cia, decrypted) is missing, beside the game.",
+                        "Falta la actualización 1.2 de la traducción china (MH4G) (.cia, descifrada), al lado del juego.");
         return f;
     }
     const std::string how = say(" Build the game code on this PC makes it from your own copy.",
                                 " Crear el código del juego en esta PC la hace con tu propia copia.");
     if (f.library.empty()) {
         f.library_problem = true;
-        f.problem = say("The game's code library (mh4u_code_native.dll) isn't in the folder.",
-                        "La librería de código del juego (mh4u_code_native.dll) no está en la carpeta.") + how;
+        f.problem = say("The game's code library (mh4g_code_native.dll) isn't in the folder.",
+                        "La librería de código del juego (mh4g_code_native.dll) no está en la carpeta.") + how;
         return f;
     }
     fs::path id_file = mh4n::utf8::PathFromUtf8(f.library);
@@ -189,19 +189,19 @@ PcGameFolder pc_look_at_folder(const std::string& folder, bool es) {
     f.library_id = inside.empty() ? beside : inside;
     if (!inside.empty() && !beside.empty() && inside != beside) {
         f.library_problem = true;
-        f.problem = say("The mh4u_code_native.dll and the mh4u_code_native.id beside it come from different builds (copied "
+        f.problem = say("The mh4g_code_native.dll and the mh4g_code_native.id beside it come from different builds (copied "
                         "from two places). Copy both files of the same build together.",
-                        "La mh4u_code_native.dll y el mh4u_code_native.id que tiene al lado son de armados distintos "
+                        "La mh4g_code_native.dll y el mh4g_code_native.id que tiene al lado son de armados distintos "
                         "(copiados de dos lugares). Copia juntos los dos archivos de un mismo armado.") + how;
         return f;
     }
     if (f.library_id != MH4U_PC_CODE_ID) {
         f.library_problem = true;
         f.problem = (f.library_id.empty()
-                         ? say("This mh4u_code_native.dll has no id: it was made with an older version of the tool.",
-                               "Esta mh4u_code_native.dll no tiene id: se hizo con una versión anterior de la herramienta.")
-                         : say("This mh4u_code_native.dll is for another version of MH4U for PC (or for Android).",
-                               "Esta mh4u_code_native.dll es de otra versión de MH4U para PC (o de Android).")) + how;
+                         ? say("This mh4g_code_native.dll has no id: it was made with an older version of the tool.",
+                               "Esta mh4g_code_native.dll no tiene id: se hizo con una versión anterior de la herramienta.")
+                         : say("This mh4g_code_native.dll is for another version of MH4G for PC (or for Android).",
+                               "Esta mh4g_code_native.dll es de otra versión de MH4U para PC (o de Android).")) + how;
         std::fprintf(stderr, "[app] code library %s: id '%s', this program wants '%s'\n", f.library.c_str(),
                      f.library_id.c_str(), MH4U_PC_CODE_ID);
         return f;
@@ -377,9 +377,9 @@ const char* FailureText(const char* stage) {
                  "No se puede escribir en la carpeta del juego. Elige una carpeta en la que puedas escribir (no dentro de "
                  "Archivos de programa).");
     if (s == "extract" || s == "version" || s == "mods")
-        return T("Your game files aren't the ones needed: the game (.3ds or .cci) and its 1.3.0 update (.cia), both "
+        return T("Your game files aren't the ones needed: the game (.3ds or .cci) and its 1.2 Chinese-patch update (MH4G) (.cia), both "
                  "decrypted, from your own copy. A code mod in the folder's mods may not fit this version.",
-                 "Tus archivos del juego no son los que hacen falta: el juego (.3ds o .cci) y su actualización 1.3.0 (.cia), "
+                 "Tus archivos del juego no son los que hacen falta: el juego (.3ds o .cci) y su actualización 1.2 de la traducción china (MH4G) (.cia), "
                  "los dos descifrados, de tu propia copia. Un mod de código en la carpeta mods puede no servir para esta "
                  "versión.");
     if (s == "memory")
@@ -450,7 +450,7 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
     pcb_init();
     float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (scale < 1.f) scale = 1.f;
-    SDL_Window* win = SDL_CreateWindow(T("MH4U - Game folder", "MH4U - Carpeta del juego"), static_cast<int>(940 * scale),
+    SDL_Window* win = SDL_CreateWindow(T("MH4G - Game folder", "MH4G - Carpeta del juego"), static_cast<int>(940 * scale),
                                        static_cast<int>(660 * scale), SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE);
     if (win == nullptr) {
         std::fprintf(stderr, "[app] the game folder screen: no window (%s)\n", SDL_GetError());
@@ -643,19 +643,19 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
         dl->AddRectFilled(ImVec2(vp->Pos.x, vp->Pos.y + band + 3 * scale), ImVec2(vp->Pos.x + W, vp->Pos.y + band + 5 * scale),
                           GREEN_RULE);
         dl->AddText(ImVec2(vp->Pos.x + pad, vp->Pos.y + (band - fsz) * .5f), GOLD,
-                    page ? T("MH4U: BUILD THE GAME CODE", "MH4U: CREAR EL CÓDIGO DEL JUEGO")
-                         : T("MH4U: YOUR GAME FOLDER", "MH4U: TU CARPETA DEL JUEGO"));
+                    page ? T("MH4G: BUILD THE GAME CODE", "MH4G: CREAR EL CÓDIGO DEL JUEGO")
+                         : T("MH4G: YOUR GAME FOLDER", "MH4G: TU CARPETA DEL JUEGO"));
         const float bh = fsz * 2.2f, by = vp->Size.y - pad - bh;
         if (!page) {
             ImGui::SetCursorPos(ImVec2(pad, band + pad));
             ImGui::PushTextWrapPos(pad + w);
             Wrapped(T("Choose the folder with your own copy of the game. It needs:",
                       "Elige la carpeta con tu propia copia del juego. Necesita:"), TEXT);
-            Wrapped(T("  - the game (.3ds or .cci) and its 1.3.0 update (.cia), both decrypted;",
-                      "  - el juego (.3ds o .cci) y su actualización 1.3.0 (.cia), los dos descifrados;"), DIM);
-            Wrapped(T("  - the game's code library, mh4u_code_native.dll with its .id, made once on this PC from your game "
+            Wrapped(T("  - the game (.3ds or .cci) and its 1.2 Chinese-patch update (MH4G) (.cia), both decrypted;",
+                      "  - el juego (.3ds o .cci) y su actualización 1.2 de la traducción china (MH4G) (.cia), los dos descifrados;"), DIM);
+            Wrapped(T("  - the game's code library, mh4g_code_native.dll with its .id, made once on this PC from your game "
                       "(Build the game code on this PC);",
-                      "  - la librería de código del juego, mh4u_code_native.dll con su .id, que se crea una vez en esta PC con "
+                      "  - la librería de código del juego, mh4g_code_native.dll con su .id, que se crea una vez en esta PC con "
                       "tu juego (Crear el código del juego en esta PC);"), DIM);
             Wrapped(T("  - and, if you want, mods/ and textures/.", "  - y, si quieres, mods/ y textures/."), DIM);
             ImGui::Spacing();
@@ -729,7 +729,7 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
             Line(T("Folder:", "Carpeta:"), f.folder, true);
             Line(T("Game:", "Juego:"), f.base.empty() ? T("missing", "falta") : FileName(f.base), !f.base.empty());
             Line(T("Update:", "Actualización:"), f.update.empty() ? T("missing", "falta") : FileName(f.update), !f.update.empty());
-            Line(T("Makes:", "Crea:"), T("mh4u_code_native.dll (+ .id), in the folder", "mh4u_code_native.dll (+ .id), en la carpeta"),
+            Line(T("Makes:", "Crea:"), T("mh4g_code_native.dll (+ .id), in the folder", "mh4g_code_native.dll (+ .id), en la carpeta"),
                  true);
             Line(T("Now:", "Ahora:"),
                  f.library.empty()                      ? std::string(T("no game code yet", "todavía sin código del juego"))

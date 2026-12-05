@@ -1,40 +1,30 @@
-MH4U for PC (Windows)
-=====================
+MH4G Gear for PC (Windows)
+==========================
 
-Play your own copy of Monster Hunter 4 Ultimate on a Windows PC, natively. This folder has the program only: no game
-code, game files, ROMs or keys. You need your own copy of the game.
+（中文）
+在电脑上用 Windows 原生运行你自己的日版 Monster Hunter 4G 汉化版。本文件夹只包含程序：不含游戏代码、游戏文件、ROM 或密钥。
+你需要自己的游戏：
+- 日版 MH4G 本体（.3ds 或 .cci，已解密）；
+- 1.2 中文补丁更新（.cia，已解密）。
+
+1. 把整个 zip 解压到你自己的文件夹，例如 C:\Games（不要放在 Program Files，也不要在 zip 里面直接运行）。
+2. 打开 MH4G.exe。Windows 可能提示未知程序（因为未签名）：更多信息 → 仍要运行。
+3. 选择放有游戏本体和 1.2 更新的文件夹。
+4. 第一次使用时，点击“在本电脑上构建游戏代码”，再点“构建”：程序会用你自己的游戏副本生成游戏代码，只需一次。之后点“开始游戏”。
+存档保存在 %APPDATA%\MH4G。项目：https://github.com/LeoFYF/mh4g-gear
+
+（English）
+Play your own copy of the Japanese Monster Hunter 4G (with the 1.2 Chinese patch) on Windows, natively. This folder has
+the program only: no game code, game files, ROMs or keys. You need your own copy of the game:
+- the Japanese MH4G base game (.3ds or .cci, decrypted);
+- its 1.2 Chinese update (.cia, decrypted).
 
 1. Unzip all of this zip into a folder of your own, such as C:\Games (not Program Files, and not from inside the zip).
-2. Open MH4U.exe. Windows may say it doesn't know the program, because it isn't signed: More info, Run anyway.
-3. Choose your game folder: the one with your game (.3ds or .cci) and its 1.3.0 update (.cia), both decrypted.
+2. Open MH4G.exe. Windows may say it doesn't know the program, because it isn't signed: More info, Run anyway.
+3. Choose the folder with your base game and its 1.2 update.
 4. The first time, press "Build the game code on this PC", then Build: the program makes the game code from your own
-   copy, once (about 90 MB of tools the first time, then 10 to 40 minutes). Then Play.
+   copy, once. Then Play.
 
-F1 opens the settings, F2 the list of the controls, F11 or Alt+Enter switches between full screen and a window.
-Your saves are kept in %APPDATA%\MH4U. The full guide, with saves, mods, multiplayer and what to do if something goes
-wrong: https://github.com/khorne-hub/4u-native#pc-windows
-
-Only the links khorne-hub gives are official: https://github.com/khorne-hub/4u-native/releases
+Saves are kept in %APPDATA%\MH4G. Project: https://github.com/LeoFYF/mh4g-gear
+Built from khorne-hub's 4u-native (MH4U for PC), GPL-3.0: https://github.com/khorne-hub/4u-native
 The licenses are in the licenses folder (Windows.txt says what each file is).
-
----------------------------------------------------------------------------------------------------------------------
-
-MH4U para PC (Windows)
-======================
-
-Juega tu propia copia de Monster Hunter 4 Ultimate en una PC con Windows, de forma nativa. Esta carpeta trae solo el
-programa: nada de código del juego, archivos del juego, ROMs ni claves. Necesitas tu propia copia del juego.
-
-1. Descomprime todo este zip en una carpeta tuya, como C:\Juegos (no en Archivos de programa, y no desde dentro del zip).
-2. Abre MH4U.exe. Windows puede decir que no conoce el programa, porque no está firmado: Más información, Ejecutar de
-   todas formas.
-3. Elige tu carpeta del juego: la que tiene tu juego (.3ds o .cci) y su actualización 1.3.0 (.cia), los dos descifrados.
-4. La primera vez, toca "Crear el código del juego en esta PC" y después Crear: el programa arma el código del juego con
-   tu propia copia, una sola vez (unos 90 MB de herramientas la primera vez, y después de 10 a 40 minutos). Luego, Jugar.
-
-F1 abre los ajustes, F2 la lista de los controles, F11 o Alt+Enter cambia entre pantalla completa y ventana.
-Tus partidas se guardan en %APPDATA%\MH4U. La guía completa, con partidas, mods, multijugador y qué hacer si algo falla:
-https://github.com/khorne-hub/4u-native/blob/main/README.es.md#pc-windows
-
-Solo los enlaces que da khorne-hub son oficiales: https://github.com/khorne-hub/4u-native/releases
-Las licencias están en la carpeta licenses (Windows.txt dice qué es cada archivo).

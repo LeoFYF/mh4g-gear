@@ -1,4 +1,4 @@
-// MH4U for PC (MH4U.exe, Windows x64): the program's main, the PC's android_main.cpp. SDL3 gives the window, the events,
+// MH4G Gear for PC (MH4G.exe, Windows x64): the program's main, the PC's android_main.cpp. SDL3 gives the window, the events,
 // the controllers and the sound; the game runs on the native runtime (mh4n) on a thread of its own, with the native
 // renderer, and its two screens come back here as pixels that this file draws in the window (pc_screens.cpp) with the
 // app's interface over them (ui.cpp: the settings, the controllers and the keyboard). The game folder is chosen on the
@@ -191,7 +191,7 @@ void ReloadSaves() {
         g_paths.own_saves = g_paths.home + "/user";
         g_paths.backups = g_paths.home + "/save_backups";
     } else {
-        g_paths.own_saves = Trimmed(appdata.empty() ? g_paths.home : appdata) + "/MH4U";
+        g_paths.own_saves = Trimmed(appdata.empty() ? g_paths.home : appdata) + "/MH4G";
         g_paths.backups = g_paths.own_saves + "/save_backups";
     }
     std::string saves = Env("MH4U_SAVE_FOLDER");
@@ -855,7 +855,7 @@ void OpenTouchWindow(SDL_Window* main) {
     }
     pc_screens_make_current();
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-    t.window = SDL_CreateWindow(settings_spanish() ? "MH4U: pantalla táctil" : "MH4U: touch screen", w, h,
+    t.window = SDL_CreateWindow(settings_spanish() ? "MH4G: pantalla táctil" : "MH4G: touch screen", w, h,
                                 SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_OPENGL);
     if (t.window != nullptr) t.renderer = SDL_CreateRenderer(t.window, "opengl");
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
@@ -1031,7 +1031,7 @@ int main(int argc, char* argv[]) {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     const long long main_ms = MsSinceProcessStart();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO | SDL_INIT_EVENTS)) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MH4U", SDL_GetError(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MH4G Gear", SDL_GetError(), nullptr);
         return 1;
     }
     FindPaths();
@@ -1043,7 +1043,7 @@ int main(int argc, char* argv[]) {
             return status;
         }
     OpenLog();
-    std::fprintf(stderr, "[Info] App: MH4U for PC %s\n", MH4U_APP_VERSION);
+    std::fprintf(stderr, "[Info] App: MH4G Gear for PC %s\n", MH4U_APP_VERSION);
     diag_log_env();
     Logf("home %s, saves in %s", g_paths.home.c_str(), g_paths.save_folder.c_str());
     Logf("the start: main %lld ms after the process was made, the log at %lld ms (SDL's start between)", main_ms,
@@ -1123,7 +1123,7 @@ int main(int argc, char* argv[]) {
     if (const std::string own = Env("MH4U_PIPELINE_DIR"); !own.empty()) {
         pipeline_root = own;
     } else if (Env("MH4U_HOME").empty()) {
-        if (const std::string local = Env("LOCALAPPDATA"); !local.empty()) pipeline_root = local + "/MH4U";
+        if (const std::string local = Env("LOCALAPPDATA"); !local.empty()) pipeline_root = local + "/MH4G";
     }
     MakeDirs(pipeline_root + "/cache");
     cache_clear_start(pipeline_root);  // (<root>/cache/pipelines: the settings' Clear shader cache works on it there)
@@ -1189,11 +1189,11 @@ int main(int argc, char* argv[]) {
     // OpenGL draws the window's picture (pc_screens.cpp: the renderer's buffers with no copy, the colour filter, PS1
     // style, frame generation); SDL's default renderer (Direct3D 11) if a GL context can't be had (MH4U_RENDERER=<SDL's
     // name of one>: that one, a test)
-    SDL_Window* window = pc_display_create_window("MH4U", start_display, SDL_WINDOW_OPENGL);
+    SDL_Window* window = pc_display_create_window("MH4G Gear", start_display, SDL_WINDOW_OPENGL);
     Logf("the start: the window at %lld ms", MsSinceProcessStart());
     if (window == nullptr) {
         Logf("SDL_CreateWindow: %s", SDL_GetError());
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MH4U", SDL_GetError(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MH4G Gear", SDL_GetError(), nullptr);
         return 1;
     }
     const std::string renderer_named = Env("MH4U_RENDERER");
@@ -1204,7 +1204,7 @@ int main(int argc, char* argv[]) {
     }
     if (renderer == nullptr) {
         Logf("SDL_CreateRenderer: %s", SDL_GetError());
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MH4U", SDL_GetError(), window);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MH4G Gear", SDL_GetError(), window);
         return 1;
     }
     SDL_SetRenderVSync(renderer, pc_display_vsync() ? 1 : 0);
@@ -1844,7 +1844,7 @@ int main(int argc, char* argv[]) {
             // it is on its way, in the menus' gold on their dark wine, rather than a black window
             SDL_SetRenderDrawColor(renderer, 0x2A, 0x0A, 0x10, 255);
             SDL_RenderFillRect(renderer, nullptr);
-            const char* title = "MH4U";
+            const char* title = "MH4G Gear";
             const char* line = settings_spanish() ? "Iniciando el juego..." : "Starting the game...";
             const float big = std::max(2.0f, std::floor(win_h / 120.0f)), small = std::max(1.0f, std::floor(win_h / 360.0f));
             SDL_SetRenderDrawColor(renderer, 0xD4, 0xAF, 0x37, 255);

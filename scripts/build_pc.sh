@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds MH4U for PC from this tree: MH4U.exe (Windows x64) with llvm-mingw, its builder's zigcc.exe, and the program's
-# folder as a player unpacks it, build/pc/MH4U (app_native/pc/make_folder.sh); with PACK=1 also the release's zip,
-# build/pc/MH4U-PC-<version>.zip, and its .sha256. SDL 3.4.18 is built from its release the first time (build/sdl3-win).
+# Builds MH4G for PC from this tree: MH4G.exe (Windows x64) with llvm-mingw, its builder's zigcc.exe, and the program's
+# folder as a player unpacks it, build/pc/MH4G (app_native/pc/make_folder.sh); with PACK=1 also the release's zip,
+# build/pc/MH4G-PC-<version>.zip, and its .sha256. SDL 3.4.18 is built from its release the first time (build/sdl3-win).
 #
 #   bash scripts/build_pc.sh            (in Git Bash on Windows)
 #   PACK=1 bash scripts/build_pc.sh
@@ -70,5 +70,5 @@ MAP="-ffile-prefix-map=$(m "$ROOT")/= -ffile-prefix-map=$(m "$TC")=llvm-mingw"
     -DCMAKE_C_FLAGS="$MAP" -DCMAKE_CXX_FLAGS="$MAP" -DCMAKE_BUILD_TYPE=$TYPE \
     "-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG" "-DCMAKE_EXE_LINKER_FLAGS_RELEASE=-s" \
     -DMH4N_DIR="$(m "$ROOT/mh4n")" -DSDL3_DIR="$(m "$SDL3")/lib/cmake/SDL3" -DMH4U_PC_CODE_ID=$ID
-"$CMAKE" --build "$(m "$B")" --target MH4U zigcc --parallel
+"$CMAKE" --build "$(m "$B")" --target MH4G zigcc --parallel
 B="$B" ROOT="$ROOT" MH4N="$ROOT/mh4n" TC="$TC" SDL3="$SDL3" PY="$PYTHON" ID="$ID" bash "$ROOT/app_native/pc/make_folder.sh"

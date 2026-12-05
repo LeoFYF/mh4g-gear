@@ -30,8 +30,8 @@ starts the game, so that a library made with another version is found before it 
 --print-id prints that id and does nothing else (the app's build puts it in the APK).
 
 --pc builds the library for the port's PC app (MH4U.exe, Windows x64) instead, for the native runtime (it implies
---native), in <out>/recomp/pc/: mh4u_code_native.dll (_native_det with --deterministic), with its id beside it
-(mh4u_code_native.id). The PC app's id is its own (code_library_id with pc: PC_TARGET hashed in), so the Android app's
+--native), in <out>/recomp/pc/: mh4g_code_native.dll (_native_det with --deterministic), with its id beside it
+(mh4g_code_native.id). The PC app's id is its own (code_library_id with pc: PC_TARGET hashed in), so the Android app's
 never changes for it; --print-id --pc prints it (MH4U.exe's build puts it in the program). Copy both files into the game
 folder, beside the game and its update.
 
@@ -119,11 +119,11 @@ def code_library_id(native: bool = True, deterministic: bool = False, root: str 
 # The PC app's library (--pc, MH4U.exe on Windows x64): what it is built for, hashed into its id (a change here makes every
 # player build theirs again, as a change to ID_FILES does), and its name, the one MH4U.exe looks for in the game folder.
 PC_TARGET = "windows-x86_64"
-PC_LIBRARY = "mh4u_code_native"
+PC_LIBRARY = "mh4g_code_native"
 
 
 def pc_library_name(deterministic: bool = False) -> str:
-    """The PC app's library: mh4u_code_native.dll (mh4u_code_native_det.dll with --deterministic)."""
+    """The PC app's library: mh4g_code_native.dll (mh4g_code_native_det.dll with --deterministic)."""
     return PC_LIBRARY + ("_det" if deterministic else "") + ".dll"
 
 
@@ -447,7 +447,7 @@ def main(argv=None) -> int:
                          "--native, for the native app (libmh4g_code_native.so)")
     ap.add_argument("--pc", action="store_true",
                     help="build the library for the port's PC app (MH4U.exe, Windows x64; implies --native): "
-                         "mh4u_code_native.dll and its .id, in <out>/recomp/pc/; with --print-id, print the PC app's id")
+                         "mh4g_code_native.dll and its .id, in <out>/recomp/pc/; with --print-id, print the PC app's id")
     ap.add_argument("--any-version", action="store_true", help="don't insist on a known code.bin")
     ap.add_argument("--mods", metavar="AZAHAR_USER_DIR",
                     help="apply the code mods in AZAHAR_USER_DIR/load/mods/<program id>/ (default: the "
