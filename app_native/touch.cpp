@@ -2838,6 +2838,8 @@ void window_size(State &s) {  // (the fingers' pixels: the window's, as android_
 // 0.1.9.3), then as the click: that finger landed on the game's picture, where no control is (the camera's ground)
 // (controls.cpp captures the mouse only for such a click; one on the touch screen or a control stays a tap there)
 bool g_mouse_tap_picture = false;
+// (the PC's front end: this mouse click is a plain touch as before the menu mouse, not on a list entry of the top screen)
+bool g_fe_plain = false;
 Uint64 g_mouse_tap_ns = 0;  // (when that finger came: the click follows at once)
 
 // (1.0.2, T10, as the MHGU port's: the touch controls gone in the middle of a game) The controls hidden because something
@@ -2913,7 +2915,7 @@ bool finger_event(const SDL_Event &e) {
             f->kind = F_CAMERA;  // (hidden: a drag still turns the camera)
             g_mouse_tap_picture = e.tfinger.touchID == SDL_MOUSE_TOUCHID;
 #ifndef __ANDROID__
-            if (g_mouse_tap_picture && controls_menu_mouse_engaged()) f->kind = F_NONE;  // (the menu mouse's: no camera)
+            if (g_mouse_tap_picture && controls_menu_mouse_engaged() && !g_fe_plain) f->kind = F_NONE;  // (the menu mouse's: no camera)
 #endif
             return true;
         }
@@ -2985,7 +2987,7 @@ bool finger_event(const SDL_Event &e) {
             f->kind = F_CAMERA;
             g_mouse_tap_picture = e.tfinger.touchID == SDL_MOUSE_TOUCHID;
 #ifndef __ANDROID__
-            if (g_mouse_tap_picture && controls_menu_mouse_engaged()) f->kind = F_NONE;  // (the menu mouse's: no camera)
+            if (g_mouse_tap_picture && controls_menu_mouse_engaged() && !g_fe_plain) f->kind = F_NONE;  // (the menu mouse's: no camera)
 #endif
         }
         recompute_held(s);
@@ -5470,7 +5472,25 @@ bool touch_event(const SDL_Event &e, const UiScreens &screens) {
     // before
 #ifndef __ANDROID__
     // (the PC's menu mouse: a left click is a tap on the entry under it, as it goes down; touch_menu_mouse_motion)
-    const bool menu_mouse = e.tfinger.touchID == SDL_MOUSE_TOUCHID && controls_menu_mouse_engaged() && !g_s.edit;
+    const bool engaged = e.tfinger.touchID == SDL_MOUSE_TOUCHID && controls_menu_mouse_engaged() && !g_s.edit;
+    if (engaged && e.type == SDL_EVENT_FINGER_DOWN) {
+        // (the front end - the title, the save's choice: a click that is on no list entry of the top screen is a touch,
+        // as before the menu mouse; the touch screen's own too)
+        g_fe_plain = false;
+        if (Port::Hooks::CurrentGameState().front_end == 1) {
+            set_screens(screens);
+            update_shift(g_s);
+            const float x = e.tfinger.x * g_s.w, y = e.tfinger.y * g_s.h;
+            float tx = 0, ty = 0;
+            Port::Hooks::ProjectedTouch pt;
+            g_fe_plain = menu_mouse_on_bottom(x, y) || !Port::Hooks::Mh4gMenus() || !top_point(x, y, &tx, &ty) ||
+                         !(Port::Hooks::Mh4gProjectedTouchAt(tx, ty, &pt) || Port::Hooks::Mh4gMenuClick(tx, ty).entry >= 0);
+            if (g_fe_plain) fprintf(stderr, "[touch] menu mouse: a click in the front end on no list: a touch\n");
+        }
+    } else if (!engaged) {
+        g_fe_plain = false;
+    }
+    const bool menu_mouse = engaged && !g_fe_plain;
     if (g_stylus.on && !g_stylus.up && e.tfinger.touchID == SDL_MOUSE_TOUCHID && e.type != SDL_EVENT_FINGER_DOWN) {
         // (the menu mouse's stylus on a projected group: the drag through that group's projection, the release)
         if (e.type == SDL_EVENT_FINGER_MOTION && g_top.w > 0 && g_top.h > 0) {
@@ -5599,6 +5619,12 @@ bool touch_camera_free() {
 }
 
 bool touch_mouse_click_on_picture(Uint64 click_ns) {
+#ifndef __ANDROID__
+    if (g_fe_plain) {  // (a plain touch, not A: touch.cpp's)
+        g_mouse_tap_picture = false;
+        return false;
+    }
+#endif
     const bool on = g_mouse_tap_picture && click_ns >= g_mouse_tap_ns && click_ns - g_mouse_tap_ns < 100 * MS;
     g_mouse_tap_picture = false;  // (one click's)
     return on;

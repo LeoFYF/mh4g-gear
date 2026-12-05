@@ -507,7 +507,7 @@ bool r_code_ok(int b, int code) {
 // front end) it is A (confirm). The context is latched as the key goes down, so its release is the same button's
 int g_space_latch = 0;  // 0 none, 1 B (hunt), 2 A (out of a hunt): while Space is held
 bool space_to_a_now() {
-    if (g_space_latch) return g_space_latch == 2;
+    if (g_space_latch && g_keys[SDL_SCANCODE_SPACE]) return g_space_latch == 2;  // (held: the latched context)
     return mouse_ctx() != MouseCtx::Hunt;
 }
 bool space_in_b() {
@@ -1374,7 +1374,11 @@ bool controls_event(const SDL_Event& e) {
 #endif
 #ifndef __ANDROID__
             if (sc == SDL_SCANCODE_SPACE && e.key.down && !e.key.repeat && !g_keys[sc])
+            {
+                g_space_latch = 0;  // (a new press: the context now, not the last press's)
                 g_space_latch = space_to_a_now() ? 2 : 1;
+            }
+            if (sc == SDL_SCANCODE_SPACE && !e.key.down) g_space_latch = 0;
 #endif
             if (e.key.down && !e.key.repeat && !g_keys[e.key.scancode]) code_down(e.key.scancode);
             g_keys[e.key.scancode] = e.key.down;

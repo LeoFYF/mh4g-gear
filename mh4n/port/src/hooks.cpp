@@ -4321,6 +4321,8 @@ std::string DumpText();          // (with the menu mouse, below)
 /// (the PC's fast menu cursor, below with the menu mouse) Each frame's end, under game_state_mutex: the list under the
 /// pointer read, its cursor variable learned, a jump written and checked.
 void FastCursorFrame(RCtx* ctx, bool loading);
+/// (with the menu mouse, below) Each frame's end, after the groups swap: which list group has the input focus.
+void UpdateActiveList();
 
 /// `n` bytes of the game's memory at `a` (little-endian words), if it is data; zeros otherwise.
 bool ReadRaw(RCtx* ctx, u32 a, u8* out, u32 n) {
@@ -4583,6 +4585,7 @@ void FrameState(RCtx* ctx) {
     groups_shown.swap(groups_seen), panes_shown.swap(panes_seen);
     groups_seen.clear(), panes_seen.clear();
     panes_wanted = menu == 1 || front == 1;  // (the next frame's groups: their panes while a menu is open)
+    UpdateActiveList();
     FastCursorFrame(ctx, loading);
     if (dumping) {  // (the frame dumped: its groups are groups_shown now)
         dumping = false;
@@ -5451,6 +5454,17 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
 u32 watch_hash = 0;
 float watch_x = 0, watch_y = 0;
 
+// The list with the input focus: the newest list group shown (a submenu opened over its parent: the parent keeps being
+// shown, but it was there before). Each shown group has the order it appeared in (group_seq, by hash; one that is not
+// shown the next frame is forgotten); the active list is the list group (a list with a cursor) of the highest order.
+struct GroupSeq {
+    u32 hash;
+    u64 seq;
+};
+std::vector<GroupSeq> group_seq;
+u64 group_seq_counter = 0;
+u32 active_list = 0;  // the hash of the list group with the focus (0: none known)
+
 /// Mh4gMenuClick's, under game_state_mutex (`quiet`: no log line).
 MenuClick MenuClickLocked(float x, float y, bool quiet) {
     MenuClick r;
@@ -5460,6 +5474,7 @@ MenuClick MenuClickLocked(float x, float y, bool quiet) {
     for (int gi = static_cast<int>(G.size()) - 1; gi >= 0; --gi) {
         const GroupNote& g = G[gi];
         if (g.from_touch || !(g.x1 > g.x0) || !OnTop(g, g.x0, g.y0, g.x1, g.y1).in(x, y, 1.0f)) continue;
+        if (active_list != 0 && g.hash != active_list) continue;  // (a parent under a submenu: no focus, no hover or click)
         List l;
         if (!FindList(g, x, y, &l)) {
             if (unread < 0) unread = gi, why = "no entries (repeated panes) under the pointer";
@@ -6154,6 +6169,44 @@ u32 Signature(const List& l, int cursor) {
     return h;
 }
 }  // namespace fast_cursor
+
+void UpdateActiveList() {
+    using namespace menu_mouse;
+    const auto& G = groups_shown;
+    std::vector<GroupSeq> now;
+    for (const GroupNote& g : G) {
+        bool dup = false;
+        for (const GroupSeq& n : now) dup |= n.hash == g.hash;
+        if (dup) continue;
+        u64 seq = 0;
+        for (const GroupSeq& o : group_seq) {
+            if (o.hash == g.hash) seq = o.seq;
+        }
+        now.push_back({g.hash, seq ? seq : ++group_seq_counter});
+    }
+    group_seq.swap(now);
+    u32 best = 0;
+    if (panes_wanted) {
+        u64 best_seq = 0;
+        for (int gi = 0; gi < static_cast<int>(G.size()); ++gi) {
+            const GroupNote& g = G[gi];
+            if (g.from_touch || !(g.x1 > g.x0)) continue;
+            u64 seq = 0;
+            for (const GroupSeq& o : group_seq) {
+                if (o.hash == g.hash) seq = o.seq;
+            }
+            if (seq <= best_seq) continue;
+            List l;
+            const char* how = "";
+            if (!FindList(g, 0, 0, &l, false) || FindCursor(gi, l, &how) < 0) continue;
+            best = g.hash, best_seq = seq;
+        }
+    }
+    if (best != active_list) {
+        active_list = best;
+        if (best) LogInfo("menu mouse: active list {:08X}", best);
+    }
+}
 
 void FastCursorFrame(RCtx* ctx, bool loading) {
     using namespace fast_cursor;
