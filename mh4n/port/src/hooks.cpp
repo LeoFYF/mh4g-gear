@@ -5767,7 +5767,7 @@ void SaveFile() {
         LogInfo("fast menu cursor: could not write {}", file_path);
         return;
     }
-    f << "# MH4U for PC: the menu lists' cursor variables the menu mouse learned (the fast menu cursor). One a line:\n"
+    f << "# MH4G Gear (PC): the menu lists' cursor variables the menu mouse learned (the fast menu cursor). One a line:\n"
          "# group hash, rows, columns, anchor (static: the address; pointer: [base] + offset; group: offset after a\n"
          "# pointer to the group's object; heap: the address), base, offset, width (bytes), value (0 index, 1 index + 1,\n"
          "# 2 row, 3 row + 1), ok or bad (bad: never used, never learned again). Delete a line to learn it again.\n";
