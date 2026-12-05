@@ -155,6 +155,10 @@ bool controls_menu_presses(int down, int right, bool then_a);
 // (the hover) D-pad moves only, no A: replaces the hover's own moves waiting; false (nothing queued) when a click's, the
 // wheel's or a held press is there
 bool controls_menu_hover_presses(int down, int right);
+// The hover's presses waiting, not started (the one held not counted), as a sum of down (< 0 up) and right (< 0 left)
+void controls_menu_hover_pending(int *down, int *right);
+// No press held or waiting, and `frames` game frames since the last was let go (the cursor read is then the game's)
+bool controls_menu_hover_settled(int frames);
 // Presses of the menu mouse's (the wheel's, a click's) waiting or held
 bool controls_menu_presses_busy();
 #endif

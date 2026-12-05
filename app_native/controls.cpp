@@ -531,6 +531,8 @@ u32 g_menu_wheel[kMenuPressMax] = {};  // (the menu mouse) the presses waiting, 
 int g_menu_wheel_n = 0;                // Down), a click's on a menu's entry (the D-pad's way to it, then A: touch.cpp)
 unsigned char g_menu_kind[kMenuPressMax] = {};  // each waiting press's origin: 0 the wheel, 1 a click, 2 the hover
 u32 g_menu_wheel_hold = 0;        // the press held now (let go after its time)
+unsigned char g_menu_hold_kind = 0;  // the held press's origin (as g_menu_kind)
+u32 g_menu_release_frame = 0;        // the game's frame counter as the last press was let go
 const int kMoveBinds[4] = {BIND_MOVE_UP, BIND_MOVE_DOWN, BIND_MOVE_LEFT, BIND_MOVE_RIGHT};
 const u32 kMoveDpad[4] = {mh4n::kPadUp, mh4n::kPadDown, mh4n::kPadLeft, mh4n::kPadRight};
 #endif
@@ -1488,20 +1490,21 @@ ControlsInput controls_input(std::uint32_t game_frame) {
             std::fprintf(stderr, "[Info] Controls: menu mouse %s\n", engaged ? "engaged (game menu open)" : "off (no menu)");
             was_engaged = engaged ? 1 : 0;
         }
-        // (and in time as well: held at least 100 ms, let go at least 60 ms, about as long as a key tapped by hand,
-        // which the game's menus take; the frame counter alone may not move with the game's own input reads)
+        // (the cadence: held at least 2 game frames and 30 ms, let go at least 2 frames, so each step is both pressed and
+        // released across a 30 Hz logic tick: about 4 frames a step, no slack beyond that)
         static Uint64 since_ms = 0;
         const u32 now = Port::Hooks::CurrentGameState().frame;
         const Uint64 ms = SDL_GetTicks();
         if (!engaged) g_menu_wheel_n = 0, g_menu_wheel_hold = 0;
         else if (g_menu_wheel_hold) {
-            if (now - since >= 2 && ms - since_ms >= 34) {
+            if (now - since >= 2 && ms - since_ms >= 30) {
                 std::fprintf(stderr, "[Info] Controls: menu wheel let go (frames %u, %llu ms)\n", now - since,
                              static_cast<unsigned long long>(ms - since_ms));
-                g_menu_wheel_hold = 0, since = now, since_ms = ms;
+                g_menu_wheel_hold = 0, since = now, since_ms = ms, g_menu_release_frame = now;
             }
-        } else if (g_menu_wheel_n > 0 && now - since >= 1 && ms - since_ms >= 17) {
+        } else if (g_menu_wheel_n > 0 && now - since >= 2) {
             g_menu_wheel_hold = g_menu_wheel[0];
+            g_menu_hold_kind = g_menu_kind[0];
             for (int k = 1; k < g_menu_wheel_n; k++) g_menu_wheel[k - 1] = g_menu_wheel[k], g_menu_kind[k - 1] = g_menu_kind[k];
             g_menu_wheel_n--;
             since = now, since_ms = ms;
@@ -1803,17 +1806,30 @@ bool controls_menu_presses(int down, int right, bool then_a) {
     return true;
 }
 bool controls_menu_hover_presses(int down, int right) {
-    if (!controls_menu_mouse_engaged() || g_menu_wheel_hold) return false;
+    if (!controls_menu_mouse_engaged() || (g_menu_wheel_hold && g_menu_hold_kind != 2)) return false;
     for (int k = 0; k < g_menu_wheel_n; k++)
         if (g_menu_kind[k] != 2) return false;  // (a click's or the wheel's presses wait: they first)
-    g_menu_wheel_n = 0;                          // (the hover's before: replaced)
     const int n = std::abs(down) + std::abs(right);
-    if (n == 0 || n > kMenuPressMax) return false;
+    if (n > kMenuPressMax) return false;
+    g_menu_wheel_n = 0;  // (the hover's waiting, not started: cancelled; the one held goes on)
     for (int k = 0; k < std::abs(down); k++)
         g_menu_kind[g_menu_wheel_n] = 2, g_menu_wheel[g_menu_wheel_n++] = down > 0 ? mh4n::kPadDown : mh4n::kPadUp;
     for (int k = 0; k < std::abs(right); k++)
         g_menu_kind[g_menu_wheel_n] = 2, g_menu_wheel[g_menu_wheel_n++] = right > 0 ? mh4n::kPadRight : mh4n::kPadLeft;
     return true;
+}
+void controls_menu_hover_pending(int *down, int *right) {
+    *down = *right = 0;
+    for (int k = 0; k < g_menu_wheel_n; k++) {
+        if (g_menu_kind[k] != 2) continue;
+        const u32 b = g_menu_wheel[k];
+        *down += b == mh4n::kPadDown ? 1 : b == mh4n::kPadUp ? -1 : 0;
+        *right += b == mh4n::kPadRight ? 1 : b == mh4n::kPadLeft ? -1 : 0;
+    }
+}
+bool controls_menu_hover_settled(int frames) {
+    if (g_menu_wheel_hold || g_menu_wheel_n > 0) return false;
+    return static_cast<int>(Port::Hooks::CurrentGameState().frame - g_menu_release_frame) >= frames;
 }
 bool controls_menu_presses_busy() { return g_menu_wheel_n > 0 || g_menu_wheel_hold != 0; }
 bool controls_menu_mouse_engaged() {

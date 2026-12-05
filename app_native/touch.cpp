@@ -5096,6 +5096,12 @@ struct MenuTarget {
     std::uint32_t group = 0;
     int entry = -1;
 } g_menu_target, g_hover_target;  // the entry the presses waiting go to; the one the hover's moves went to last
+struct HoverExpected {
+    bool valid = false;
+    std::uint32_t group = 0;
+    int cols = 0, row = 0, col = 0;
+} g_hover_exp;                 // where the cursor will be once the hover's presses sent are done (our own track)
+unsigned g_app_frame = 0, g_hover_frame = ~0u;  // (the hover is read once for each app frame)
 bool top_point(float x, float y, float *tx, float *ty) {
     if (g_top.w <= 0 || g_top.h <= 0) return false;
     *tx = 400 * (x - g_top.x) / g_top.w, *ty = 240 * (y - g_top.y) / g_top.h;
@@ -5164,30 +5170,44 @@ void touch_menu_stylus_end() {
 }
 
 void touch_menu_mouse_motion(float x, float y) {
-    // (the hover: the game's cursor follows the pointer over a top-screen entry, by D-pad moves, never A)
-    static Uint64 last = 0, last_log = 0;
-    const Uint64 now = SDL_GetTicks();
-    if (!controls_menu_mouse_engaged()) { g_hover_target = {}; return; }
-    if (g_s.edit || ui_settings_open() || SDL_GetMouseState(nullptr, nullptr) != 0 || now - last < 50) return;
+    // (the hover: the game's cursor follows the pointer over a top-screen entry, by D-pad moves, never A. While moves are
+    // in flight the cursor is tracked here, not read: the game draws it a frame or two late)
+    if (!controls_menu_mouse_engaged()) { g_hover_target = {}; g_hover_exp = {}; return; }
+    if (g_s.edit || ui_settings_open() || SDL_GetMouseState(nullptr, nullptr) != 0 || g_hover_frame == g_app_frame) return;
     float tx = 0, ty = 0;
     if (!Port::Hooks::Mh4gMenus() || !top_point(x, y, &tx, &ty) || g_stylus.on) return;
-    last = now;
+    g_hover_frame = g_app_frame;
     const Port::Hooks::MenuClick c = Port::Hooks::Mh4gMenuClick(tx, ty);
-    if (c.entry < 0 || c.kind == Port::Hooks::CLICK_A) return;
+    if (c.entry < 0 || c.kind == Port::Hooks::CLICK_A || c.cols <= 0) return;
     const MenuTarget t{c.group, c.entry};
-    if (t.group == g_hover_target.group && t.entry == g_hover_target.entry) return;  // (already going there)
-    if (c.kind == Port::Hooks::CLICK_CHOOSE) {
-        g_hover_target = t;
-        g_menu_target = {};
-        return;
+    const int tr = c.entry / c.cols, tc = c.entry % c.cols;
+    const bool tracked = g_hover_exp.valid && g_hover_exp.group == c.group && g_hover_exp.cols == c.cols;
+    int er = 0, ec = 0, pd = 0, pr = 0;
+    if (controls_menu_hover_settled(3)) {  // (nothing held or waiting for 3 frames: the cursor read is true)
+        if (c.cursor < 0) return;
+        er = c.cursor / c.cols, ec = c.cursor % c.cols;
+        if (tracked && (g_hover_exp.row != er || g_hover_exp.col != ec))
+            fprintf(stderr, "[Info] Controls: hover re-sync: expected row %d col %d, the cursor is on row %d col %d\n",
+                    g_hover_exp.row, g_hover_exp.col, er, ec);
+        g_hover_exp = {true, c.group, c.cols, er, ec};
+        if (tr == er && tc == ec) {  // (the cursor is on it: a click chooses)
+            g_hover_target = t;
+            g_menu_target = {};
+            return;
+        }
+    } else {
+        if (!tracked) return;  // (a click's or the wheel's presses are going: the cursor unknown till they are done)
+        controls_menu_hover_pending(&pd, &pr);
+        if (tr == g_hover_exp.row && tc == g_hover_exp.col) return;  // (already going there)
+        er = g_hover_exp.row - pd, ec = g_hover_exp.col - pr;  // (what is waiting is cancelled: not counted)
     }
-    if (c.kind != Port::Hooks::CLICK_MOVE || !controls_menu_hover_presses(c.down, c.right)) return;
+    const int down = tr - er, right = tc - ec;  // (straight: no wrap-around is assumed)
+    if (!controls_menu_hover_presses(down, right)) return;
+    g_hover_exp = {true, c.group, c.cols, tr, tc};
     g_hover_target = g_menu_target = t;
-    if (now - last_log >= 100) {
-        last_log = now;
-        fprintf(stderr, "[Info] Controls: hover -> row %d col %d (down %+d right %+d)\n",
-                c.cols > 0 ? c.entry / c.cols : 0, c.cols > 0 ? c.entry % c.cols : c.entry, c.down, c.right);
-    }
+    if (down != 0 || right != 0)
+        fprintf(stderr, "[Info] Controls: hover from row %d to row %d (%d steps, expected)\n", er, tr,
+                std::abs(down) + std::abs(right));
 }
 
 // ---- (the PC's DumpMenu key, F8) The open game menu's layouts (Port::Hooks::Mh4gRequestMenuDump) to menu_dump_<n>.txt
@@ -5346,6 +5366,7 @@ bool touch_take_menu_tap(int *x, int *y) {
 
 void touch_frame(int width, int height, const UiScreens &screens, bool controller, UiInput &out) {
     State &s = g_s;
+    g_app_frame++;
     ensure_loaded(s);
     if (width <= 0 || height <= 0) return;
     if ((s.w != width || s.h != height) && s.w > 0) {  // (the window turned or changed: the fingers start over)
