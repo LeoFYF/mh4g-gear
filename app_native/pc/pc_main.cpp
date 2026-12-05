@@ -67,6 +67,7 @@
 #include "services/fs/dump_source.h"
 #include "settings_panel.h"
 #include "shared_screens.h"
+#include "pc_cursor.h"
 #include "touch.h"  // (touch_menu_mouse_motion: the menu mouse's hover)
 #include "town.h"
 #include "ui.h"
@@ -1214,6 +1215,7 @@ int main(int argc, char* argv[]) {
     }
     SDL_SetRenderVSync(renderer, pc_display_vsync() ? 1 : 0);
     pc_set_window(window);
+    pc_cursor_init(window);  // (the hunter's pointer, drawn in code: pc_cursor.h)
     pc_vsync_start(window);  // (with VSync on, the game's VBlank held to the display's vsync: pc_vsync.h)
     pc_vsync_lock(pc_display_vsync());
     perf_hint_thread(PERF_RENDER);
@@ -1914,6 +1916,7 @@ int main(int argc, char* argv[]) {
             }
             had_events = true;
             last_input_ms = SDL_GetTicks();
+            pc_cursor_event(e);
             // F1: the settings (Android's gear or START + SELECT), and F1 again closes them; F11 or Alt+Enter: full screen
             // or a window (a modifier held with them is a shortcut's: no tap of its keybind, controls.cpp)
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
@@ -2017,6 +2020,7 @@ int main(int argc, char* argv[]) {
                 break;
             }
         }
+        pc_cursor_update();  // ([Mouse] CursorStyle changed in the settings, the display's scale)
         frame_once(false);
     }
 
@@ -2036,6 +2040,7 @@ int main(int argc, char* argv[]) {
     if (game_thread.joinable()) game_thread.join();
     if (!quitting && g_game_status.load() != 0) pc_crash_open("error");  // (the error screen: pc_crash.cpp)
     for (int i = 0; i < 100 && g_pngs_pending.load() > 0; ++i) SDL_Delay(30);  // (test shots still being written)
+    pc_cursor_shutdown();
     ui_shutdown();
     pc_hdr_shutdown();
     pc_display_remember(window);

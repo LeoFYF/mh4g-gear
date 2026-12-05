@@ -42,6 +42,22 @@ void pc_mouse_rows(std::vector<Row>& r) {
         row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.mouse_capture = v; }); };
         r.push_back(std::move(row));
     }
+    {
+        const std::vector<std::string> names = {en_es("Hunter", "Cazador"), en_es("System", "Sistema")};
+        Row row;
+        row.id = "mouse.cursor", row.title = en_es("Cursor style", "Estilo del cursor"), row.key = "CursorStyle";
+        const int sel = std::clamp(s.draft.cursor_style, 0, 1);
+        row.value = names[sel];
+        row.adjust = [sel](int) { s.draft.cursor_style = (sel + 1) % 2; };
+        row.help = en_es("Hunter: the game's own pointer, a blade's tip in leather and gold (it darkens and brightens while a "
+                         "button is held). System: Windows' arrow.",
+                         "Cazador: el puntero propio del juego, la punta de una hoja en cuero y oro (cambia mientras se "
+                         "mantiene un botón). Sistema: la flecha de Windows.");
+        Row copy = row;
+        row.menu = true;
+        row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.cursor_style = v; }); };
+        r.push_back(std::move(row));
+    }
     add("mouse.menu", "Menu mouse", "Ratón en los menús", &s.draft.menu_mouse, "MenuMouse",
         "In the game's menus the pointer stays free: the wheel moves up and down, a left click confirms (A) and a right "
         "click goes back (B). A left click on the touch screen is still a tap there.",
@@ -65,6 +81,7 @@ void reset_pc_mouse() {
     s.draft.mouse_inv_x = f.mouse_inv_x, s.draft.mouse_inv_y = f.mouse_inv_y;
     s.draft.mouse_capture = f.mouse_capture;
     s.draft.menu_mouse = f.menu_mouse;
+    s.draft.cursor_style = f.cursor_style;
 }
 [[maybe_unused]] const bool pc_menu_mouse = menu_entry("controls/keys", 20, pc_mouse_rows, reset_pc_mouse, controls_keyboard_mouse);
 
