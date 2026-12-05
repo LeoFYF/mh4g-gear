@@ -56,12 +56,8 @@ void pc_mouse_rows(std::vector<Row>& r) {
                           "Cada tecla, botón del ratón y botón del mando y lo que hace, sobre el juego. F2 también la muestra, "
                           "y F2, Esc o un clic la ocultan.");
     note(r, "pc.mouse.note",
-         en_es("Left click attacks (X). The right click is A only with the weapon out or in a talk (in the game's menus it is B): it never talks, "
-               "gathers or carves by mistake (F does). Modifier keys (Ctrl, Alt) press their button when tapped alone, so "
-               "Alt+Tab and Alt+Enter don't lock on.",
-               "El clic izquierdo ataca (X). El clic derecho es A solo con el arma afuera o en una charla (en los menús del juego es B): nunca "
-               "habla, recolecta ni talla sin querer (F sí). Las teclas modificadoras (Ctrl, Alt) presionan su botón al "
-               "tocarlas solas, así Alt+Tab y Alt+Enter no fijan el objetivo."),
+         en_es("In a hunt the left click is X and the right click is A. In the villages, the Gathering Hall and the game's menus the left click is A and the right click is B (a left click on the touch screen is still a tap there); in menus the wheel moves up and down. Modifier keys (Ctrl, Alt) press their button when tapped alone, so Alt+Tab and Alt+Enter don't lock on.",
+               "En una cacería el clic izquierdo es X y el derecho es A. En las aldeas, el Gremio y los menús del juego el clic izquierdo es A y el derecho es B (un clic izquierdo en la pantalla táctil sigue siendo un toque); en los menús la rueda sube y baja. Las teclas modificadoras (Ctrl, Alt) presionan su botón al tocarlas solas, así Alt+Tab y Alt+Enter no fijan el objetivo."),
          touch_look().dim);
 }
 void reset_pc_mouse() {

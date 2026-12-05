@@ -473,9 +473,23 @@ Uint64 g_wheel_until[2] = {};    // a notch up, down on a button's keybind: pres
 // (the PC, as the MHGU port's desktop) A mouse button (or a wheel notch) on A presses it only with the weapon out, in a
 // menu or a talk of the game's, or out of the towns and the quests (the title, the save's choice): by default A is F,
 // O and the right click, and the right click attacks then - it never talks, opens the item box, gathers or carves by
-// mistake (F does). g_mouse_a: allowed now (mouse_a_ok, each turn)
+// mistake (F does). g_mouse_a: allowed now (mouse_a_ok, each turn). Not the left and right clicks: those are the mouse
+// context's (mouse_ctx), whatever the X, A and B keybinds say
 bool g_mouse_a = true;
 bool is_mouse_code(int code) { return code > kKeyMouse && code <= kKeyWheelDown; }
+bool is_ctx_click(int code) { return code == kKeyMouse + SDL_BUTTON_LEFT || code == kKeyMouse + SDL_BUTTON_RIGHT; }
+bool is_ctx_bind(int b) { return b == BIND_A || b == BIND_B || b == BIND_X; }
+// The mouse context: what the left and right clicks are. A menu of the game's (the menu mouse on): left A, right B; out
+// of a quest (the villages, the Gathering Hall, the title...): left A, right B; a hunt: left X, right A
+enum class MouseCtx { Menu, Town, Hunt };
+MouseCtx mouse_ctx() {
+    if (controls_menu_mouse_engaged()) return MouseCtx::Menu;
+    return Port::Hooks::CurrentGameState().place == Port::Hooks::GameState::PLACE_QUEST ? MouseCtx::Hunt : MouseCtx::Town;
+}
+u32 mouse_ctx_bits(int button) {
+    const bool hunt = mouse_ctx() == MouseCtx::Hunt;
+    return button == SDL_BUTTON_LEFT ? (hunt ? mh4n::kPadX : mh4n::kPadA) : button == SDL_BUTTON_RIGHT ? (hunt ? mh4n::kPadA : mh4n::kPadB) : 0;
+}
 bool mouse_a_ok() {
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
     if (g.weapon_drawn == 1 || g.menu == 1 || g.front_end == 1) return true;
@@ -500,7 +514,7 @@ void mods_spend() {  // (another key or button went down: the modifiers held are
 // Circle Pad: the game's cursor moves with the D-pad in its menus (the pause menu, the pouch, the item box, a shop, the
 // quest board), not with the Circle Pad, as MHGU for PC's WASD (g_keys_menu: each controls_input)
 bool g_keys_menu = false;
-bool g_menu_a_click = false;      // (the menu mouse) a left click on the top screen holds A, until it is let go
+u32 g_click_pad[2] = {};          // (the mouse context) the pad button a left, a right click took as it went down, held until it is let go
 int g_menu_wheel[8] = {};         // (the menu mouse) the wheel's notches waiting: D-pad Up (+1) or Down (-1), one press each
 int g_menu_wheel_n = 0;
 u32 g_menu_wheel_hold = 0;        // the D-pad press held this frame (let go on the next)
@@ -523,6 +537,7 @@ bool bind_held(int b) {
         const int code = g_set.binds.keys[b][k];
         if (!code) continue;
         if (b == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;
+        if (is_ctx_bind(b) && is_ctx_click(code)) continue;  // (the mouse context's)
         if (bind_taps(b) && is_tap_mod(code)) {
             if (SDL_GetTicks() < g_mod_until[code - SDL_SCANCODE_LCTRL]) return true;
             continue;
@@ -545,7 +560,8 @@ u32 code_bits(int code) {
     for (int i = 0; i < BINDS; i++) {
         if (!bind_has(i, code)) continue;
 #ifndef __ANDROID__
-        if (i == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;  // (the right click with the weapon sheathed)
+        if (i == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;  // (another button with the weapon sheathed)
+        if (is_ctx_bind(i) && is_ctx_click(code)) continue;  // (the left and right clicks: the mouse context's)
         for (int k = 0; k < 4; k++)  // (a menu's: the movement keys are the D-pad)
             if (g_keys_menu && i == kMoveBinds[k]) b |= kMoveDpad[k];
 #endif
@@ -574,7 +590,7 @@ u32 keys_held() {
 #ifndef __ANDROID__
     for (int k = 0; k < 4; k++)  // (a menu's: the movement keys are the D-pad)
         if (g_keys_menu && bind_held(kMoveBinds[k])) b |= kMoveDpad[k];
-    if (g_menu_a_click) b |= mh4n::kPadA;      // (the menu mouse's left click)
+    b |= g_click_pad[0] | g_click_pad[1];      // (the mouse context's clicks, as they went down)
     b |= g_menu_wheel_hold;                    // (and its wheel's press)
 #endif
     return b;
@@ -883,18 +899,23 @@ bool mouse_event(const SDL_Event& e) {
         bool take = g_mouse_captured;
 #ifndef __ANDROID__
         if (!take && weapon_tree_is_open()) return false;  // (1.0.2: a click on the Smithy's weapon tree is its finger, no capture)
-        // (the hunt's capture: a click on the picture takes the mouse only in a hunt; a town's and a menu's clicks are taps)
-        // (the menu mouse: in a menu of the game's no click captures it; the right click is B, its hunt keybind nothing)
-        if (!take && controls_menu_mouse_engaged()) {
+        // (the mouse context: out of a hunt a click is A (left, on the top screen) or B (right), not a capture, unless
+        // [Mouse] hunt only is off; in a menu it never captures)
+        const MouseCtx ctx = mouse_ctx();
+        auto latch = [&](int btn) {  // (the click's pad button: held until this button comes up, whatever the context is then)
+            const u32 bits = mouse_ctx_bits(btn);
+            g_click_pad[btn == SDL_BUTTON_LEFT ? 0 : 1] = bits;
+            pressed(bits);
+        };
+        if (!take && ctx != MouseCtx::Hunt && (ctx == MouseCtx::Menu || g_set.mouse_hunt)) {
             if (ui_settings_open() || typing()) return false;
             if (b == SDL_BUTTON_LEFT && picture && !g_pointer_on_touch) {  // (the top screen: A, anywhere on it)
-                g_menu_a_click = true;
-                pressed(mh4n::kPadA);
+                latch(b);
                 touch_menu_mouse_forget("A");
                 return true;
             }
             if (b != SDL_BUTTON_RIGHT) return false;  // (the touch screen's left click is the stylus's, touch.cpp)
-            pressed(mh4n::kPadB);
+            latch(b);
             touch_menu_mouse_forget("B");
             return true;
         }
@@ -918,13 +939,17 @@ bool mouse_event(const SDL_Event& e) {
 #endif
             g_mouse_held |= 1u << b;
             code_down(kKeyMouse + b);
+#ifndef __ANDROID__
+            if (is_ctx_click(kKeyMouse + b)) latch(b);
+#endif
             return true;
         }
         return false;
     }
     case SDL_EVENT_MOUSE_BUTTON_UP:
 #ifndef __ANDROID__
-        if (e.button.button == SDL_BUTTON_LEFT) g_menu_a_click = false;
+        if (e.button.button == SDL_BUTTON_LEFT) g_click_pad[0] = 0;
+        if (e.button.button == SDL_BUTTON_RIGHT) g_click_pad[1] = 0;
 #endif
         if (e.button.button >= 1 && e.button.button <= SDL_BUTTON_X2) g_mouse_held &= ~(1u << e.button.button);
         return g_mouse_captured;
@@ -1400,12 +1425,12 @@ ControlsInput controls_input(std::uint32_t game_frame) {
         g_mouse_a = mouse_a_ok();
         if (g_mouse_a && !was)
             for (int k = 0; k < kBindKeys; k++)
-                if (is_mouse_code(g_set.binds.keys[BIND_A][k]) && code_held(g_set.binds.keys[BIND_A][k])) pressed(mh4n::kPadA);
+                if (is_mouse_code(g_set.binds.keys[BIND_A][k]) && !is_ctx_click(g_set.binds.keys[BIND_A][k]) && code_held(g_set.binds.keys[BIND_A][k])) pressed(mh4n::kPadA);
     }
 #endif
 #ifndef __ANDROID__
     {  // (the menu mouse: one wheel notch a press, let go on the next frame; nothing once the menu is not engaged)
-        if (!controls_menu_mouse_engaged()) g_menu_a_click = false, g_menu_wheel_n = 0, g_menu_wheel_hold = 0;
+        if (!controls_menu_mouse_engaged()) g_menu_wheel_n = 0, g_menu_wheel_hold = 0;
         else if (g_menu_wheel_hold) g_menu_wheel_hold = 0;
         else if (g_menu_wheel_n > 0) {
             g_menu_wheel_hold = g_menu_wheel[0] > 0 ? mh4n::kPadUp : mh4n::kPadDown;

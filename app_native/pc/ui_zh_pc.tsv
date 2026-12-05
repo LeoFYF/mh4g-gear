@@ -199,7 +199,6 @@ The right button, as on the 3DS	右键,与 3DS 上一样
 the mouse turns the camera	鼠标转动视角
 lets the mouse go	释放鼠标
 uses that item	使用该道具
-(weapon out)	(已拔刀)
 (already here)	(已在此处)
 Item shortcuts (touch screen)	道具快捷键(下屏)
 Weapon tree (in the Smithy)	武器树(在铁匠铺)
@@ -226,3 +225,4 @@ Swap the screens	交换屏幕
 The program, the mouse and the touch screen	程序、鼠标和触摸屏
 Lets go of the captured mouse, so it can reach the touch screen and the menus, or takes it again. Esc lets it go too.	释放已捕获的鼠标,以便操作触摸屏和菜单,或再次捕获。Esc 也可释放。
 Swaps the top and the touch screen's places in the layout (above and below, left and right, or the corner at the other side). Not kept for the next start.	在布局中交换上屏与触摸屏的位置(上下、左右,或角落换到另一侧)。下次启动时不保留。
+In a hunt the left click is X and the right click is A. In the villages, the Gathering Hall and the game's menus the left click is A and the right click is B (a left click on the touch screen is still a tap there); in menus the wheel moves up and down. Modifier keys (Ctrl, Alt) press their button when tapped alone, so Alt+Tab and Alt+Enter don't lock on.	在狩猎中,左键为 X,右键为 A。在村庄、集会所和游戏菜单中,左键为 A,右键为 B(在下屏上左键仍是轻触);在菜单中滚轮上下移动。修饰键(Ctrl、Alt)单独轻按时按下其按钮,因此 Alt+Tab 和 Alt+Enter 不会锁定目标。

@@ -75,7 +75,6 @@ std::string keys_of(const Keybinds& b, int bind, const char* sep = ", ") {
         const int code = b.keys[bind][k];
         if (!code) continue;
         std::string n = key_label(code);
-        if (code == kKeyMouse + SDL_BUTTON_RIGHT && bind == BIND_A) n += L(" (weapon out)", " (arma afuera)");
         if (!n.empty() && std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
     }
     std::string t;
