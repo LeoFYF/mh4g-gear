@@ -558,9 +558,24 @@ int town_touch(int* x, int* y) {
     static std::uint32_t tap_frame = 0;
     static std::uint64_t tap_ns = 0;
     int tx = 0, ty = 0;
+#ifndef __ANDROID__
+    // (the PC's menu mouse: a tap that comes while one is held, its hover's, waits for it to end and a frame up - two taps,
+    // not a slide of the stylus; the last one waiting wins)
+    static bool next_on = false;
+    static int next_x = 0, next_y = 0;
+    static std::uint32_t up_frame = 0;
+    if (touch_take_menu_tap(&tx, &ty)) next_on = true, next_x = tx, next_y = ty;
+    if (tap_on && (own == 1 || g_frame - tap_frame >= (std::uint32_t)TAP_FRAMES || SDL_GetTicksNS() - tap_ns > 300000000ull))
+        tap_on = false, up_frame = g_frame;
+    if (!tap_on && next_on && own != 1 && g_frame != up_frame) {
+        next_on = false;
+        tap_on = true, tap_x = next_x, tap_y = next_y, tap_frame = g_frame, tap_ns = SDL_GetTicksNS();
+    }
+#else
     if (touch_take_menu_tap(&tx, &ty)) tap_on = true, tap_x = tx, tap_y = ty, tap_frame = g_frame, tap_ns = SDL_GetTicksNS();
     if (tap_on && (own == 1 || g_frame - tap_frame >= (std::uint32_t)TAP_FRAMES || SDL_GetTicksNS() - tap_ns > 300000000ull))
         tap_on = false;
+#endif
     if (tap_on) {
         *x = tap_x, *y = tap_y;
         return 1;

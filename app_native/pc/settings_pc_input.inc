@@ -42,6 +42,12 @@ void pc_mouse_rows(std::vector<Row>& r) {
         row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.mouse_capture = v; }); };
         r.push_back(std::move(row));
     }
+    add("mouse.menu", "Menu mouse", "Ratón en los menús", &s.draft.menu_mouse, "MenuMouse",
+        "In the game's menus the pointer stays free: over an entry it selects it, a left click chooses it (a tap there) and "
+        "a right click goes back (B). A click on no entry does nothing. As MHGU for PC's MenuMouse.",
+        "En los menús del juego el puntero queda libre: sobre una opción la selecciona, un clic izquierdo la elige (un "
+        "toque ahí) y un clic derecho vuelve atrás (B). Un clic fuera de las opciones no hace nada. Como MenuMouse de MHGU "
+        "para PC.");
     action(r, "pc.controls", en_es("List of the controls", "Lista de los controles"), []() {
         close_menu(g_open);
         pc_help_show();
@@ -63,6 +69,7 @@ void reset_pc_mouse() {
     Draft f = defaults();
     s.draft.mouse_inv_x = f.mouse_inv_x, s.draft.mouse_inv_y = f.mouse_inv_y;
     s.draft.mouse_capture = f.mouse_capture;
+    s.draft.menu_mouse = f.menu_mouse;
 }
 [[maybe_unused]] const bool pc_menu_mouse = menu_entry("controls/keys", 20, pc_mouse_rows, reset_pc_mouse, controls_keyboard_mouse);
 

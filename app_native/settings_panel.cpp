@@ -268,6 +268,7 @@ struct Draft {
     bool mouse_inv_x = false, mouse_inv_y = false;  // (the PC) [Mouse] InvertX, InvertY
     int button_icons = 0;                           // (the PC) [Controls] ButtonIcons, ICON_KEYS' index
     int mouse_capture = 0;                          // (the PC) [Mouse] Capture: 0 hunt (in a hunt only, by itself), 1 click
+    bool menu_mouse = true;                         // (the PC) [Mouse] MenuMouse (controls.h controls_menu_mouse)
 #endif
     int combo_pad[kCombos] = {};  // and a controller's button for each: [Controls] Combo<n>Pad (controls.h)
     // mh4u-app.ini's [Network] (net_rooms.h): no room comes with the app; the lobby: empty the default (lobby_url); the
@@ -1005,6 +1006,7 @@ Draft load() {
     d.mouse_inv_x = app_setting_bool("Mouse", "InvertX", false), d.mouse_inv_y = app_setting_bool("Mouse", "InvertY", false);
     d.button_icons = std::max(0, index_of(ICON_KEYS, app_setting("Controls", "ButtonIcons", "auto")));
     d.mouse_capture = SDL_strcasecmp(app_setting("Mouse", "Capture", "hunt").c_str(), "click") == 0 ? 1 : 0;
+    d.menu_mouse = app_setting_bool("Mouse", "MenuMouse", true);
 #endif
     d.language = std::max(0, index_of(LANGUAGE_KEYS, app_setting("Interface", "Language", LANGUAGE_DEFAULT)));
     d.theme = std::max(0, index_of(THEME_KEYS, app_setting("Interface", "Theme", "hunter")));
@@ -1255,6 +1257,7 @@ bool save() {
     if (d.mouse_inv_y != o.mouse_inv_y) app_setting_set("Mouse", "InvertY", d.mouse_inv_y ? "on" : "off");
     if (d.button_icons != o.button_icons) app_setting_set("Controls", "ButtonIcons", ICON_KEYS[d.button_icons]);
     if (d.mouse_capture != o.mouse_capture) app_setting_set("Mouse", "Capture", d.mouse_capture ? "click" : "hunt");
+    if (d.menu_mouse != o.menu_mouse) app_setting_set("Mouse", "MenuMouse", d.menu_mouse ? "on" : "off");
 #endif
     app_setting_set("Interface", "Language", LANGUAGE_KEYS[d.language]);
     app_setting_set("Interface", "Theme", THEME_KEYS[d.theme]);

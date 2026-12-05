@@ -278,6 +278,19 @@ bool Mh4gMenus();
 /// top screen this frame, the place of that tap on the touch screen (320 x 240) in `touch_x`, `touch_y`, and true.
 bool Mh4gTopTap(float x, float y, int* touch_x, int* touch_y);
 
+/// (the PC's menu mouse) An entry of one of the touch screen's menus under the pointer.
+struct MenuHit {
+    int group = -1;              // the menu group's index (hooks.cpp's MENU_GROUPS)
+    int cell = -1;               // the entry in it (row by row), -1: the group's entries are not known (its grid)
+    bool button = false;         // ui006's buttons: a tap presses it (no selection: no hover)
+    int touch_x = 0, touch_y = 0;  // where the stylus goes on the touch screen (320 x 240): the cell's middle if known
+};
+/// While a menu is open, the menu entry at (x, y): screen 0 the top screen's 400 x 240 pixels (a touch-screen menu moved
+/// there by single-screen mode), 1 the touch screen's 320 x 240 (a menu the game draws there). Ui006's buttons, the
+/// quest lists and the other navigable menus (the boxes, the shops, the Smithy, the canteen, the equipment sets), as
+/// drawn the last frame; false on none (a point on a known grid but on no cell is none too).
+bool Mh4gMenuAt(int screen, float x, float y, MenuHit* hit);
+
 /// (keep_lobby_player_panel) The Gathering Hall's player list is kept on the touch screen now (single-screen mode): the
 /// app closes the touch screen's corner over the picture while it is (ui.h's ui_bottom_wanted_lobby).
 bool Mh4gRosterVisible();

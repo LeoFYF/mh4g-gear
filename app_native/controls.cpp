@@ -71,6 +71,7 @@ struct Settings {
 #ifndef __ANDROID__
     bool mouse_inv_x = false, mouse_inv_y = false;  // (the PC) [Mouse] InvertX, InvertY: the camera turned the other way
     bool mouse_hunt = true;                         // (the PC) [Mouse] Capture hunt (the default) or click
+    bool menu_mouse = true;                         // (the PC) [Mouse] MenuMouse (controls_menu_mouse)
 #endif
 };
 Settings g_set;
@@ -133,6 +134,7 @@ void read_settings() {
     s.mouse_inv_x = app_setting_bool("Mouse", "InvertX", false);
     s.mouse_inv_y = app_setting_bool("Mouse", "InvertY", false);
     s.mouse_hunt = SDL_strcasecmp(app_setting("Mouse", "Capture", "hunt").c_str(), "click") != 0;
+    s.menu_mouse = app_setting_bool("Mouse", "MenuMouse", true);
 #endif
     static bool read_once = false;  // (the first read: no change to say)
     if (read_once && !(s.binds == g_set.binds)) std::fprintf(stderr, "[Info] Controls: the keybinds changed\n");
@@ -876,6 +878,13 @@ bool mouse_event(const SDL_Event& e) {
 #ifndef __ANDROID__
         if (!take && weapon_tree_is_open()) return false;  // (1.0.2: a click on the Smithy's weapon tree is its finger, no capture)
         // (the hunt's capture: a click on the picture takes the mouse only in a hunt; a town's and a menu's clicks are taps)
+        // (the menu mouse: in a menu of the game's no click captures it; the right click is B, its hunt keybind nothing)
+        if (!take && controls_menu_mouse_engaged()) {
+            if (b != SDL_BUTTON_RIGHT || ui_settings_open() || typing()) return false;
+            pressed(mh4n::kPadB);
+            touch_menu_mouse_forget("B");
+            return true;
+        }
         const bool may = !g_set.mouse_hunt || touch_camera_free();
 #else
         const bool may = true;
@@ -937,7 +946,10 @@ void mouse_capture(bool settings_open) {
             g_mouse_grab = true, std::fprintf(stderr, "[input] capturing the mouse (a hunt)\n");
     }
 #endif
-    const bool want = g_mouse_grab && !settings_open && !typing() && controls_keyboard_mouse();
+    bool want = g_mouse_grab && !settings_open && !typing() && controls_keyboard_mouse();
+#ifndef __ANDROID__
+    if (controls_menu_mouse_engaged()) want = false;  // (a menu of the game's: the pointer its, until it closes)
+#endif
     if (g_mouse_grab && !controls_keyboard_mouse()) mouse_let_go("no keyboard and mouse connected");
     if (want == g_mouse_captured) return;
     SDL_Window* w = SDL_GetKeyboardFocus();
@@ -1429,6 +1441,20 @@ ControlsInput controls_input(std::uint32_t game_frame) {
         said = bits;
     }
     out.buttons = bits & 0xfff;
+#ifndef __ANDROID__
+    {  // (the menu mouse: the cursor moved by the keys or a controller - the entry it is on is not the pointer's any more)
+        static u32 was = 0;
+        const u32 moves = mh4n::kPadUp | mh4n::kPadDown | mh4n::kPadLeft | mh4n::kPadRight | mh4n::kPadA | mh4n::kPadB |
+                          mh4n::kPadL | mh4n::kPadR;
+        if (bits & ~was & moves) touch_menu_mouse_forget("a key or a controller's button");
+        was = bits;
+        static bool was_menu = false;
+        if (const bool menu = controls_menu_mouse_engaged(); menu != was_menu) {
+            was_menu = menu;
+            touch_menu_mouse_forget(menu ? "a menu opened" : "the menu closed");
+        }
+    }
+#endif
     out.zl = (bits & ZL_BIT) != 0;
     out.zr = (bits & ZR_BIT) != 0;
     // the sticks: the controller's and the keys', added
@@ -1621,6 +1647,12 @@ void controls_mouse_toggle_free() {
     std::fprintf(stderr, "[input] the Free mouse key: the mouse is the game's again\n");
 }
 void controls_shortcut_used() { mods_spend(); }
+bool controls_menu_mouse() { return g_set.menu_mouse; }
+bool controls_menu_mouse_engaged() {
+    if (!g_set.menu_mouse) return false;
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    return g.menu == 1 && g.front_end != 1;
+}
 #endif
 
 void controls_capture(bool on, bool mouse) {

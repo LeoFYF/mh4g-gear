@@ -67,6 +67,7 @@
 #include "services/fs/dump_source.h"
 #include "settings_panel.h"
 #include "shared_screens.h"
+#include "touch.h"  // (touch_menu_mouse_motion: the menu mouse's hover)
 #include "town.h"
 #include "ui.h"
 #include "verify_files.h"
@@ -1943,6 +1944,9 @@ int main(int argc, char* argv[]) {
                         const float px = e.type == SDL_EVENT_MOUSE_MOTION ? c.motion.x : c.button.x;
                         const float py = e.type == SDL_EVENT_MOUSE_MOTION ? c.motion.y : c.button.y;
                         controls_pointer_on_touch_screen(inside_bottom(px, py));
+                        // (the menu mouse: the pointer's hover over a game menu's entry selects it, touch.h)
+                        if (e.type == SDL_EVENT_MOUSE_MOTION && controls_menu_mouse_engaged())
+                            touch_menu_mouse_motion(px, py);
                     }
                 }
             }

@@ -143,6 +143,11 @@ void controls_mouse_toggle_free();
 int controls_last_device();
 // A key the program took for itself went down (F1, F11, Alt+Enter): a modifier held with it is a shortcut's, no tap
 void controls_shortcut_used();
+// [Mouse] MenuMouse (on by default, as MHGU for PC's MenuMouse=On): in the game's menus the pointer stays free, its
+// hover selects an entry, a left click is a tap on it (touch.cpp's menu mouse) and a right click B. Engaged: the option on
+// and a menu of the game's open now (no capture then)
+bool controls_menu_mouse();
+bool controls_menu_mouse_engaged();
 #endif
 // [Controls] Combo<n>Pad's values, by their index (the settings' Controller button of a combined button; the first
 // eleven as up to 1.0.1.1, the rest 1.0.2's), and how many combined buttons there are. A raw button i of the controller

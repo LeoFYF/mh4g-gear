@@ -2911,6 +2911,9 @@ bool finger_event(const SDL_Event &e) {
             pad_hidden_tap(s, now);  // (T10: hidden by a controller, the game tapped: say why, once)
             f->kind = F_CAMERA;  // (hidden: a drag still turns the camera)
             g_mouse_tap_picture = e.tfinger.touchID == SDL_MOUSE_TOUCHID;
+#ifndef __ANDROID__
+            if (g_mouse_tap_picture && controls_menu_mouse_engaged()) f->kind = F_NONE;  // (the menu mouse's: no camera)
+#endif
             return true;
         }
         Rect item = item_zone(s.menu);
@@ -2980,6 +2983,9 @@ bool finger_event(const SDL_Event &e) {
         } else {
             f->kind = F_CAMERA;
             g_mouse_tap_picture = e.tfinger.touchID == SDL_MOUSE_TOUCHID;
+#ifndef __ANDROID__
+            if (g_mouse_tap_picture && controls_menu_mouse_engaged()) f->kind = F_NONE;  // (the menu mouse's: no camera)
+#endif
         }
         recompute_held(s);
         if (g_set.debug)
@@ -5038,6 +5044,68 @@ void touch_init(SDL_Renderer *renderer, const std::string &data_dir) {
     g_title_font = io.Fonts->Fonts.Size > 1 ? io.Fonts->Fonts[1] : nullptr;  // (ui.cpp: the serif second)
 }
 
+#ifndef __ANDROID__
+// ---- (MH4G) the PC's menu mouse ([Mouse] MenuMouse, MHGU for PC's MenuMouse=On): while a menu of the game's is open the
+// pointer is free (controls.cpp captures nothing then). Over an entry of a touch-screen menu (Port::Hooks::Mh4gMenuAt:
+// on the touch screen where the game draws it, or on the top screen where single-screen mode moved it, through the
+// screens' places in the window's layout, whichever it is) a left click is the stylus's tap there, as it is on the
+// touch screen; the right click is B (controls.cpp). The hover selects: on a menu whose entries are known (their grid),
+// the pointer onto another entry of the list whose cursor's entry is known is a tap on it (the game's tap selects an
+// entry, a second one chooses it, so no hover taps the entry the cursor is on). The cursor's entry is known from the
+// last tap (a click or a hover) and forgotten by a key, a controller's button, B, or the menu closing. A click on no entry
+// does nothing (no camera)
+namespace {
+struct MenuMouse {
+    bool known = false;     // the cursor's entry: group, cell
+    int group = -1, cell = -1;
+} g_mm;
+
+// The menu entry at the window's (x, y), if any: the top screen's picture first, then the touch screen's
+bool menu_mouse_hit(float x, float y, Port::Hooks::MenuHit *h) {
+    if (!Port::Hooks::Mh4gMenus()) return false;
+    if (g_bottom.ok && x >= g_bottom.x0 && x < g_bottom.x1 && y >= g_bottom.y0 && y < g_bottom.y1)
+        return Port::Hooks::Mh4gMenuAt(1, 320 * (x - g_bottom.x0) / (g_bottom.x1 - g_bottom.x0),
+                                       240 * (y - g_bottom.y0) / (g_bottom.y1 - g_bottom.y0), h);
+    if (g_top.w > 0 && g_top.h > 0 && x >= g_top.x && x < g_top.x + g_top.w && y >= g_top.y && y < g_top.y + g_top.h)
+        return Port::Hooks::Mh4gMenuAt(0, 400 * (x - g_top.x) / g_top.w, 240 * (y - g_top.y) / g_top.h, h);
+    return false;
+}
+bool menu_mouse_on_bottom(float x, float y) {
+    return g_bottom.ok && x >= g_bottom.x0 && x < g_bottom.x1 && y >= g_bottom.y0 && y < g_bottom.y1;
+}
+// The stylus's tap at the touch screen's (x, y) (town_touch gives it to the game), and its entry the cursor's now
+void menu_mouse_tap(const Port::Hooks::MenuHit &h, bool give) {
+    if (give) g_menu_tap_x = h.touch_x, g_menu_tap_y = h.touch_y, g_menu_tap = true;
+    g_mm.known = !h.button && h.cell >= 0, g_mm.group = h.group, g_mm.cell = h.cell;
+    if (g_set.debug)
+        fprintf(stderr, "[touch] menu mouse: %s group %d entry %d at %d,%d\n", give ? "tap" : "click", h.group, h.cell,
+                h.touch_x, h.touch_y);
+}
+void menu_mouse_click(float x, float y) {
+    Port::Hooks::MenuHit h;
+    if (!menu_mouse_hit(x, y, &h)) return;
+    // (a click on the cursor's entry chooses it: what the cursor is on after is not known)
+    const bool chooses = g_mm.known && h.group == g_mm.group && h.cell == g_mm.cell;
+    // (on the touch screen the click is the stylus already, pc_main.cpp's: only its entry noted)
+    menu_mouse_tap(h, !menu_mouse_on_bottom(x, y));
+    if (chooses) touch_menu_mouse_forget("an entry chosen");
+}
+}  // namespace
+
+void touch_menu_mouse_forget(const char *why) {
+    if (g_mm.known && g_set.debug) fprintf(stderr, "[touch] menu mouse: the cursor's entry forgotten (%s)\n", why);
+    g_mm.known = false;
+}
+
+void touch_menu_mouse_motion(float x, float y) {
+    if (!controls_menu_mouse_engaged() || g_s.edit || ui_settings_open() || SDL_GetMouseState(nullptr, nullptr) != 0) return;  // (not while dragging)
+    Port::Hooks::MenuHit h;
+    if (!menu_mouse_hit(x, y, &h) || h.button || h.cell < 0) return;
+    if (!g_mm.known || h.group != g_mm.group || h.cell == g_mm.cell) return;
+    menu_mouse_tap(h, true);
+}
+#endif
+
 bool touch_event(const SDL_Event &e, const UiScreens &screens) {
     if (e.type != SDL_EVENT_FINGER_DOWN && e.type != SDL_EVENT_FINGER_MOTION && e.type != SDL_EVENT_FINGER_UP &&
         e.type != SDL_EVENT_FINGER_CANCELED)
@@ -5058,7 +5126,23 @@ bool touch_event(const SDL_Event &e, const UiScreens &screens) {
     // control's, no swipe) over a quest list or ui006's buttons projected onto the top screen while a menu is open is
     // the stylus's on that place of the touch screen (town_touch gives it to the game); the finger is the camera's as
     // before
+#ifndef __ANDROID__
+    // (the PC's menu mouse: a left click is a tap on the entry under it, as it goes down; touch_menu_mouse_motion)
+    const bool menu_mouse = e.tfinger.touchID == SDL_MOUSE_TOUCHID && controls_menu_mouse_engaged() && !g_s.edit;
+    if (menu_mouse && e.type == SDL_EVENT_FINGER_DOWN) {
+        // (on the game's picture only, after the touch controls had their say: a click on one of them is its own)
+        set_screens(screens);
+        update_shift(g_s);
+        g_mouse_tap_picture = false;
+        const float x = e.tfinger.x * g_s.w, y = e.tfinger.y * g_s.h;
+        const bool taken = finger_event(e);
+        if (g_mouse_tap_picture || menu_mouse_on_bottom(x, y)) menu_mouse_click(x, y);
+        return taken;
+    }
+    if (!menu_mouse && e.type == SDL_EVENT_FINGER_UP && g_one_screen && Port::Hooks::Mh4gMenus()) {
+#else
     if (e.type == SDL_EVENT_FINGER_UP && g_one_screen && Port::Hooks::Mh4gMenus()) {
+#endif
         const Finger *f = finger(g_s, e.tfinger.fingerID);
         if (f && f->kind == F_CAMERA && !f->moved && !f->done && SDL_GetTicksNS() - f->t0 < 300 * MS && g_top.w > 0 &&
             g_top.h > 0) {
@@ -5075,7 +5159,11 @@ bool touch_event(const SDL_Event &e, const UiScreens &screens) {
 bool touch_take_menu_tap(int *x, int *y) {
     if (!g_menu_tap) return false;
     g_menu_tap = false;
+#ifndef __ANDROID__
+    if (!Port::Hooks::Mh4gMenus()) return false;  // (the menu mouse's taps: on the touch screen too)
+#else
     if (!g_one_screen || !Port::Hooks::Mh4gMenus()) return false;
+#endif
     *x = g_menu_tap_x, *y = g_menu_tap_y;
     return true;
 }

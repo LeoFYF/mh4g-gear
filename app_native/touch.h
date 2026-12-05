@@ -37,8 +37,9 @@ bool touch_bottom_wanted();
 // (MH4G) The same, with the screens' layout (`overlay`: the touch screen over the picture): the corner closes while the
 // Gathering Hall's player list is kept on the touch screen (Port::Hooks::Mh4gRosterVisible), and comes back after
 bool touch_bottom_wanted_lobby(bool overlay);
-// (MH4G) A tap on the top screen that selects in a touch-screen menu projected there (single-screen mode), not given to
-// the game yet: its place on the touch screen (320 x 240), once
+// (MH4G) A tap on the top screen that selects in a touch-screen menu projected there (single-screen mode), or (the PC's
+// menu mouse) the pointer's hover over a menu's entry, not given to the game yet: its place on the touch screen (320 x
+// 240), once
 bool touch_take_menu_tap(int* x, int* y);
 // the touch controls are on the screen (or the settings button alone): the chat's button shows with them (chat_app.cpp)
 bool touch_controls_shown();
@@ -48,6 +49,15 @@ bool touch_game_menu();
 // (the PC's mouse capture, [Mouse] Capture hunt) the hunter is played in a quest with the camera under the player's control:
 // no menu of the game's, no cutscene, no town
 bool touch_camera_free();
+#ifndef __ANDROID__
+// (MH4G, the PC's menu mouse: controls.h controls_menu_mouse) The free pointer at (x, y), the window's render pixels
+// (pc_main.cpp, each motion while not captured): over an entry of a touch-screen menu (on the touch screen, or on the top
+// screen in single-screen mode) it selects it with a tap of the stylus there, once the entry the game's cursor is on is
+// known (the last one the pointer tapped or clicked); never a tap on the entry the cursor is already on (that chooses it)
+void touch_menu_mouse_motion(float x, float y);
+// The cursor's entry is not known any more (a key, a controller's button, the right click's B, the menu closed)
+void touch_menu_mouse_forget(const char* why);
+#endif
 void touch_toggle_bottom();
 // Whether the touch screen's corner starts shown (the single-screen mod puts the game's touch menus on the top
 // screen: the corner starts hidden, and the touch-screen button still brings it back).

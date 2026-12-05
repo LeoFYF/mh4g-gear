@@ -4095,6 +4095,44 @@ struct Move {
 };
 Move drawn[5];               // the tap groups' moves this frame (MoveDrawn)
 Move visible[5];             // the last frame's, for the app (under game_state_mutex)
+// (the PC's menu mouse, Mh4gMenuAt) The touch screen's menu groups the pointer selects and taps in, wherever the game
+// draws them: on the touch screen as the game has them, or on the top screen moved there by single-screen mode (their
+// move, as TAP_GROUPS'). In this order: ui006's three buttons first (they lie over the lists), then the lists whose
+// bounds are known, then the other navigable menus (NAVIGATION_GROUPS) with the whole touch screen for bounds: a tap
+// there is the game's to place (the stylus on that point of the touch screen). A group with a grid (first cell's
+// top-left x0, y0, the pitch dx, dy, cols x rows) has entries: a point outside its cells is no entry, and the pointer over
+// a new cell selects it (MenuHit::cell). TODO(in-game data): the grids are not known yet (0: none): measure each list's
+// first row and its pitch in the touch screen's 320 x 240 (the layouts' row panes, e.g. tools/onescreen_table.py's
+// measures of ui409_list's and ui413_questboad's row panes, ui400_boxwaku00's cells, ui407's shop rows), and fill them in.
+// TODO(in-game data): the quantity picker (the box's and the shops' number windows) is not in the table: a click there
+// should press A.
+enum : u8 { MENU_LIST = 0, MENU_BUTTON = 1 };  // a tap on a list's entry selects it (again: chooses it); on a button presses it
+struct MenuGroup {
+    u32 hash;
+    u8 kind;
+    float bounds[4];             // in the touch screen's 320 x 240
+    float x0, y0, dx, dy;        // the grid (dx, dy 0: none known)
+    u8 cols, rows;
+};
+constexpr MenuGroup MENU_GROUPS[] = {
+    {0x5547dcd4, MENU_BUTTON, {262, 170, 318, 203}, 262, 170, 56, 33, 1, 1},  // ui006_button00
+    {0x2240ec42, MENU_BUTTON, {262, 205, 318, 238}, 262, 205, 56, 33, 1, 1},  // ui006_button01
+    {0xbb49bdf8, MENU_BUTTON, {262, 135, 318, 168}, 262, 135, 56, 33, 1, 1},  // ui006_button02
+    {0xa98b3f04, MENU_LIST, {1, 28, 239, 240}, 0, 0, 0, 0, 1, 0},   // ui409_list: the quest counter (TODO: its rows)
+    {0x3138bb2e, MENU_LIST, {0, 22, 277, 240}, 0, 0, 0, 0, 1, 0},   // ui413_questboad: the quest board (TODO: its rows)
+    {0x351037a0, MENU_LIST, {0, 0, 320, 240}, 0, 0, 0, 0, 1, 0},    // ui409_q_menu: the quest counter's choices (TODO)
+    {0xddcef529, MENU_LIST, {0, 0, 320, 240}, 0, 0, 0, 0, 0, 0},    // ui400_boxwaku00: the item / equipment box (TODO: cells)
+    {0x8696a9f5, MENU_LIST, {0, 0, 320, 240}, 0, 0, 0, 0, 1, 0},    // ui401_koumoku_carsor: the box's actions (TODO)
+    {0x1d91c604, MENU_LIST, {0, 0, 320, 240}, 0, 0, 0, 0, 1, 0},    // ui417_p_cursor: the equipment sets (TODO)
+    {0x046ce912, MENU_LIST, {0, 0, 320, 240}, 0, 0, 0, 0, 1, 0},    // ui407_cursor00: a shop's list (TODO: its rows)
+    {0x8ff0bc5d, MENU_LIST, {0, 0, 320, 240}, 0, 0, 0, 0, 1, 0},    // ui405_l_topmenu: the Smithy's actions (TODO)
+    {0xa4eef02d, MENU_LIST, {0, 0, 320, 240}, 0, 0, 0, 0, 1, 0},    // ui419_l_list: the canteen's choices (TODO)
+};
+constexpr int MENU_GROUP_COUNT = static_cast<int>(std::size(MENU_GROUPS));
+constexpr int MENU_BUTTONS = 3;  // (MENU_GROUPS' first: ui006's)
+Move menu_drawn[MENU_GROUP_COUNT];    // the menu groups' moves on the top screen this frame (MoveDrawn)
+Move menu_visible[MENU_GROUP_COUNT];  // the last frame's (under game_state_mutex)
+u32 menu_touch_drawn = 0, menu_touch_visible = 0;  // the menu groups drawn on the touch screen (bit: index), as those
 bool navigation_drawn = false, item_bar_drawn = false;  // this frame's (NoteLayout)
 bool town_from_subpanel = false, town_busy_stale = false;
 u32 item_info_open = 0;      // the item info whose "open" bit these set (ItemInput)
@@ -4106,6 +4144,9 @@ void MoveDrawn(RCtx* ctx, u32 object, float scale, float tx, float ty) {
     for (int i = 0; i < 5; ++i) {
         if (hash == TAP_GROUPS[i]) drawn[i] = Move{scale, tx, ty};
     }
+    for (int i = 0; i < MENU_GROUP_COUNT; ++i) {
+        if (hash == MENU_GROUPS[i].hash) menu_drawn[i] = Move{scale, tx, ty};
+    }
 }
 
 /// (jpn_note_layout) An object drawn on `screen`: the item bar on the top screen, a navigable menu's group on either.
@@ -4115,6 +4156,11 @@ void NoteLayout(RCtx* ctx, u32 object, u32 screen) {
     if (!(rd32(ctx, object + 0x44) & 0x400)) return;  // (the group's flags: shown)
     for (const u32 h : NAVIGATION_GROUPS) {
         if (hash == h) navigation_drawn = true;
+    }
+    if (screen != 0) {  // (on the touch screen, where the game has it: no move)
+        for (int i = 0; i < MENU_GROUP_COUNT; ++i) {
+            if (hash == MENU_GROUPS[i].hash) menu_touch_drawn |= 1u << i;
+        }
     }
 }
 
@@ -4261,6 +4307,12 @@ void FrameState(RCtx* ctx) {
         visible[i] = drawn[i];
         drawn[i].scale = 0;
     }
+    for (int i = 0; i < MENU_GROUP_COUNT; ++i) {
+        menu_visible[i] = menu_drawn[i];
+        menu_drawn[i].scale = 0;
+    }
+    menu_touch_visible = menu_touch_drawn;
+    menu_touch_drawn = 0;
     item_bar_drawn = navigation_drawn = false;
 }
 }  // namespace mh4g
@@ -4307,6 +4359,8 @@ std::vector<std::string> Install(const RCodeInfo& info) {
     // (MH4G: the menus' moves on the top screen, for the taps there: Mh4gTopTap)
     OneScreen::SetMoveObserver(japanese_controls ? mh4g::MoveDrawn : nullptr);
     for (int i = 0; i < 5; ++i) mh4g::drawn[i] = mh4g::visible[i] = {};
+    for (int i = 0; i < mh4g::MENU_GROUP_COUNT; ++i) mh4g::menu_drawn[i] = mh4g::menu_visible[i] = {};
+    mh4g::menu_touch_drawn = mh4g::menu_touch_visible = 0;
     mh4g::navigation_drawn = mh4g::item_bar_drawn = mh4g::town_from_subpanel = mh4g::town_busy_stale = false;
     mh4g::item_info_open = 0;
     mh4g::roster_visible = false;
@@ -4590,6 +4644,56 @@ bool Mh4gTopTap(float x, float y, int* touch_x, int* touch_y) {
             *touch_y = static_cast<int>(by);
             return true;
         }
+    }
+    return false;
+}
+
+bool Mh4gMenuAt(int screen, float x, float y, MenuHit* hit) {
+    if (!japanese_controls || hit == nullptr) return false;
+    const float width = screen == 0 ? 400.0f : 320.0f;
+    if (!(x >= 0 && x < width && y >= 0 && y < 240)) return false;
+    std::lock_guard lock(game_state_mutex);
+    if (game_state.menu != 1) return false;
+    // (a group's point on the touch screen, b: on the top screen p = scale * (b - centre) + centre + (tx, ty), as
+    // Mh4gTopTap's; on the touch screen b = p)
+    auto touch_point = [&](int i, float* bx, float* by) {
+        if (screen == 0) {
+            const mh4g::Move& m = mh4g::menu_visible[i];
+            if (m.scale <= 0) return false;
+            *bx = 160 + (x - 200 - m.tx) / m.scale;
+            *by = 120 + (y - 120 - m.ty) / m.scale;
+            return true;
+        }
+        if (!(mh4g::menu_touch_visible >> i & 1)) return false;
+        *bx = x, *by = y;
+        return true;
+    };
+    bool buttons = false;  // (ui006's, when one is drawn on this screen, go before the lists under them)
+    for (int i = 0; i < mh4g::MENU_BUTTONS; ++i) {
+        float bx = 0, by = 0;
+        buttons |= touch_point(i, &bx, &by);
+    }
+    for (int i = 0; i < mh4g::MENU_GROUP_COUNT; ++i) {
+        if (buttons && i >= mh4g::MENU_BUTTONS) break;
+        const mh4g::MenuGroup& g = mh4g::MENU_GROUPS[i];
+        float bx = 0, by = 0;
+        if (!touch_point(i, &bx, &by)) continue;
+        if (!(bx >= g.bounds[0] && bx < g.bounds[2] && by >= g.bounds[1] && by < g.bounds[3])) continue;
+        MenuHit h;
+        h.group = i;
+        h.button = g.kind == mh4g::MENU_BUTTON;
+        h.touch_x = static_cast<int>(bx), h.touch_y = static_cast<int>(by);
+        if (g.dx > 0 || g.dy > 0) {  // (a grid: its cell, and the tap at the cell's middle)
+            const int col = g.dx > 0 ? static_cast<int>(std::floor((bx - g.x0) / g.dx)) : 0;
+            const int row = g.dy > 0 ? static_cast<int>(std::floor((by - g.y0) / g.dy)) : 0;
+            if (col < 0 || row < 0 || col >= std::max<int>(g.cols, 1) || (g.rows > 0 && row >= g.rows)) return false;
+            h.cell = row * std::max<int>(g.cols, 1) + col;
+            h.touch_x = static_cast<int>(g.x0 + (g.dx > 0 ? (col + .5f) * g.dx : bx - g.x0));
+            h.touch_y = static_cast<int>(g.y0 + (g.dy > 0 ? (row + .5f) * g.dy : by - g.y0));
+        }
+        h.touch_x = std::clamp(h.touch_x, 0, 319), h.touch_y = std::clamp(h.touch_y, 0, 239);
+        *hit = h;
+        return true;
     }
     return false;
 }
