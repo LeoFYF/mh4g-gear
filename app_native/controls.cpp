@@ -503,6 +503,18 @@ bool r_code_ok(int b, int code) {
     const bool out = Port::Hooks::CurrentGameState().weapon_drawn == 1;
     return is_r_shift(code) ? !out : out;
 }
+// Space on B (the default): in a hunt it is B (roll, evade); out of one (the villages, the Gathering Hall, a menu, the
+// front end) it is A (confirm). The context is latched as the key goes down, so its release is the same button's
+int g_space_latch = 0;  // 0 none, 1 B (hunt), 2 A (out of a hunt): while Space is held
+bool space_to_a_now() {
+    if (g_space_latch) return g_space_latch == 2;
+    return mouse_ctx() != MouseCtx::Hunt;
+}
+bool space_in_b() {
+    for (int k = 0; k < kBindKeys; k++)
+        if (g_set.binds.keys[BIND_B][k] == SDL_SCANCODE_SPACE) return true;
+    return false;
+}
 bool mouse_a_ok() {
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
     if (g.weapon_drawn == 1 || g.menu == 1 || g.front_end == 1) return true;
@@ -556,12 +568,14 @@ bool bind_held(int b) {
         if (b == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;
         if (is_ctx_bind(b) && is_ctx_click(code)) continue;  // (the mouse context's)
         if (!r_code_ok(b, code)) continue;  // (R: Shift sheathed, a side button weapon out)
+        if (b == BIND_B && code == SDL_SCANCODE_SPACE && space_to_a_now()) continue;  // (out of a hunt: A)
         if (bind_taps(b) && is_tap_mod(code)) {
             if (SDL_GetTicks() < g_mod_until[code - SDL_SCANCODE_LCTRL]) return true;
             continue;
         }
         if (code_held(code)) return true;
     }
+    if (b == BIND_A && g_keys[SDL_SCANCODE_SPACE] && space_in_b() && space_to_a_now()) return true;  // (Space on B: A out of a hunt)
     return false;
 #endif
 }
@@ -581,6 +595,10 @@ u32 code_bits(int code) {
         if (i == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;  // (another button with the weapon sheathed)
         if (is_ctx_bind(i) && is_ctx_click(code)) continue;  // (the left and right clicks: the mouse context's)
         if (!r_code_ok(i, code)) continue;  // (R: Shift sheathed, a side button weapon out)
+        if (i == BIND_B && code == SDL_SCANCODE_SPACE && space_to_a_now()) {  // (Space on B: A out of a hunt)
+            b |= BIND_BITS[BIND_A];
+            continue;
+        }
         for (int k = 0; k < 4; k++)  // (a menu's: the movement keys are the D-pad)
             if (g_keys_menu && i == kMoveBinds[k]) b |= kMoveDpad[k];
 #endif
@@ -981,9 +999,9 @@ bool mouse_event(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_WHEEL: {
 #ifndef __ANDROID__
         if (!g_mouse_captured && controls_menu_mouse_engaged() && !ui_settings_open() && !typing()) {
-            // (the menu mouse: a notch is one D-pad press, up or down; the queue is the frames' to let each be seen)
+            // (the menu mouse: a notch is one L (up) or R (down) press, the pages and tabs; the queue is the frames' to let each be seen)
             const int d = static_cast<int>(e.wheel.integer_y) * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1);
-            const u32 bit = d > 0 ? mh4n::kPadUp : mh4n::kPadDown;
+            const u32 bit = d > 0 ? mh4n::kPadL : mh4n::kPadR;
             int queued = 0, last_wheel = -1;  // (the wheel's presses waiting, and the last one's place)
             for (int k = 0; k < g_menu_wheel_n; k++)
                 if (g_menu_kind[k] == 0) queued++, last_wheel = k;
@@ -1340,6 +1358,10 @@ bool controls_event(const SDL_Event& e) {
                 g_keys[sc] = e.key.down;
                 return false;
             }
+#endif
+#ifndef __ANDROID__
+            if (sc == SDL_SCANCODE_SPACE && e.key.down && !e.key.repeat && !g_keys[sc])
+                g_space_latch = space_to_a_now() ? 2 : 1;
 #endif
             if (e.key.down && !e.key.repeat && !g_keys[e.key.scancode]) code_down(e.key.scancode);
             g_keys[e.key.scancode] = e.key.down;
@@ -1839,7 +1861,7 @@ bool controls_menu_presses_busy() { return g_menu_wheel_n > 0 || g_menu_wheel_ho
 bool controls_menu_mouse_engaged() {
     if (!g_set.menu_mouse) return false;
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
-    return g.menu == 1 && g.front_end != 1;
+    return g.menu == 1 || g.front_end == 1;
 }
 #endif
 

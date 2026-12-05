@@ -4571,7 +4571,7 @@ void FrameState(RCtx* ctx) {
 #ifndef __ANDROID__
     groups_shown.swap(groups_seen), panes_shown.swap(panes_seen);
     groups_seen.clear(), panes_seen.clear();
-    panes_wanted = menu == 1;  // (the next frame's groups: their panes while a menu is open)
+    panes_wanted = menu == 1 || front == 1;  // (the next frame's groups: their panes while a menu is open)
     FastCursorFrame(ctx, loading);
     if (dumping) {  // (the frame dumped: its groups are groups_shown now)
         dumping = false;
@@ -4911,7 +4911,7 @@ bool Mh4gMenus() {
 bool Mh4gTopTap(float x, float y, int* touch_x, int* touch_y) {
     if (!japanese_controls || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return false;
     std::lock_guard lock(game_state_mutex);
-    if (game_state.menu != 1) return false;
+    if ((game_state.menu != 1 && game_state.front_end != 1)) return false;
     const mh4g::Move* v = mh4g::visible;
     // (ui006's buttons, when one is drawn, go before the lists under them)
     const int first = v[2].scale > 0 || v[3].scale > 0 || v[4].scale > 0 ? 2 : 0;
@@ -4936,7 +4936,7 @@ bool Mh4gMenuAt(int screen, float x, float y, MenuHit* hit) {
     const float width = screen == 0 ? 400.0f : 320.0f;
     if (!(x >= 0 && x < width && y >= 0 && y < 240)) return false;
     std::lock_guard lock(game_state_mutex);
-    if (game_state.menu != 1) return false;
+    if ((game_state.menu != 1 && game_state.front_end != 1)) return false;
     // (a group's point on the touch screen, b: on the top screen p = scale * (b - centre) + centre + (tx, ty), as
     // Mh4gTopTap's; on the touch screen b = p)
     auto touch_point = [&](int i, float* bx, float* by) {
@@ -6329,7 +6329,7 @@ std::string DumpText() {
 bool Mh4gProjectedTouchAt(float x, float y, ProjectedTouch* hit) {
     if (!japanese_controls || hit == nullptr || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return false;
     std::lock_guard lock(game_state_mutex);
-    if (game_state.menu != 1) return false;
+    if ((game_state.menu != 1 && game_state.front_end != 1)) return false;
     return menu_mouse::ProjectedTouchLocked(x, y, hit, false);
 }
 
@@ -6342,7 +6342,7 @@ void Mh4gProjectedToTouch(const ProjectedTouch& p, float x, float y, int* touch_
 MenuClick Mh4gMenuClick(float x, float y) {
     if (!japanese_controls || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return {};
     std::lock_guard lock(game_state_mutex);
-    if (game_state.menu != 1) return {};
+    if ((game_state.menu != 1 && game_state.front_end != 1)) return {};
     return menu_mouse::MenuClickLocked(x, y, false);
 }
 
@@ -6417,7 +6417,7 @@ bool Mh4gRequestMenuDump(float x, float y) {
     if (!japanese_controls) return false;
     {
         std::lock_guard lock(game_state_mutex);
-        if (game_state.menu != 1) return false;
+        if ((game_state.menu != 1 && game_state.front_end != 1)) return false;
         mh4g::dump_x = x >= 0 && x < 400 && y >= 0 && y < 240 ? x : NAN;
         mh4g::dump_y = std::isfinite(mh4g::dump_x) ? y : NAN;
         mh4g::dump_ready = false, mh4g::dump_text.clear();
