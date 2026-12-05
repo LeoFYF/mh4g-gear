@@ -38,4 +38,10 @@ void SetMoveObserver(MoveObserver observer);
 /// (ui500_PL_list), shown in a town, was kept on the touch screen by the last Frame (MH4G's layout only).
 bool LobbyRosterKept();
 
+#ifndef __ANDROID__
+/// (MH4G, the PC's menu mouse) Whether `object` is a touch-screen group this frame's arrangement sends to the top screen
+/// (the game had it on the touch screen: its pixels there are the top screen's 40 to the left, before its move).
+bool FromTouchScreen(std::uint32_t object);
+#endif
+
 }  // namespace Port::OneScreen

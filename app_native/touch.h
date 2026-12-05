@@ -57,6 +57,12 @@ bool touch_camera_free();
 void touch_menu_mouse_motion(float x, float y);
 // The cursor's entry is not known any more (a key, a controller's button, the right click's B, the menu closed)
 void touch_menu_mouse_forget(const char* why);
+// (the PC's menu mouse) The stylus a left click put on the touch screen's content single-screen mode drew on the top
+// screen (Port::Hooks::Mh4gProjectedTouchAt): true while it is on, at the touch screen's (x, y), following the drag;
+// `released` the click let go (town_touch keeps it down a tap's length, then touch_menu_stylus_end), `down_ns` as it went
+// down (SDL_GetTicksNS)
+bool touch_menu_stylus(int* x, int* y, bool* released, std::uint64_t* down_ns);
+void touch_menu_stylus_end();
 #endif
 void touch_toggle_bottom();
 // Whether the touch screen's corner starts shown (the single-screen mod puts the game's touch menus on the top

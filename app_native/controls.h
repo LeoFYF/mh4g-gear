@@ -148,6 +148,12 @@ void controls_shortcut_used();
 // and a menu of the game's open now (no capture then)
 bool controls_menu_mouse();
 bool controls_menu_mouse_engaged();
+// (the menu mouse: a left click on a top-screen menu's entry, touch.cpp) The D-pad presses that take the menu's cursor
+// there, queued as the wheel's notches are (one at a time, each held about 100 ms): `down` down (< 0 up), `right` right
+// (< 0 left), then A if `then_a`. False when nothing was queued (no menu engaged, nothing to press, the queue full)
+bool controls_menu_presses(int down, int right, bool then_a);
+// Presses of the menu mouse's (the wheel's, a click's) waiting or held
+bool controls_menu_presses_busy();
 #endif
 // [Controls] Combo<n>Pad's values, by their index (the settings' Controller button of a combined button; the first
 // eleven as up to 1.0.1.1, the rest 1.0.2's), and how many combined buttons there are. A raw button i of the controller

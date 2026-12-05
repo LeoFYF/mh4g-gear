@@ -291,6 +291,36 @@ struct MenuHit {
 /// drawn the last frame; false on none (a point on a known grid but on no cell is none too).
 bool Mh4gMenuAt(int screen, float x, float y, MenuHit* hit);
 
+#ifndef __ANDROID__
+/// (the PC's menu mouse, the free pointer on the top screen) A touch-screen group single-screen mode drew on the top
+/// screen the last frame (moved or not), under the top screen's (x, y) (400 x 240): the stylus's place on the touch
+/// screen (320 x 240) through that group's own projection, inverted. `scale`, `tx`, `ty` are that projection (a drag
+/// goes on through it: touch = 160 + (x - 200 - tx) / scale, 120 + (y - 120 - ty) / scale, Mh4gProjectedToTouch).
+struct ProjectedTouch {
+    std::uint32_t group = 0;     // the group's name hash
+    int touch_x = 0, touch_y = 0;
+    float scale = 1, tx = 0, ty = 0;
+};
+bool Mh4gProjectedTouchAt(float x, float y, ProjectedTouch* hit);
+/// A point of the top screen to the touch screen through a ProjectedTouch's projection (clamped to 320 x 240).
+void Mh4gProjectedToTouch(const ProjectedTouch& p, float x, float y, int* touch_x, int* touch_y);
+
+/// (the PC's menu mouse) A left click at the top screen's (x, y) on a menu the game draws there: its entries (the
+/// repeated row or cell panes of the list under the pointer) and the cursor's (the highlight pane over one of them, or the
+/// one entry that shows a pane the others hide), read from the panes drawn the last frame. kind: CLICK_A (no entry under
+/// the pointer, or the menu could not be read: press A, as before; the group's panes go to the log once), CLICK_CHOOSE (the
+/// entry the cursor is on: A), CLICK_MOVE (another entry: `down` D-pad presses down (< 0 up), `right` right (< 0 left)).
+enum : int { CLICK_A = 0, CLICK_CHOOSE = 1, CLICK_MOVE = 2 };
+struct MenuClick {
+    int kind = CLICK_A;
+    int down = 0, right = 0;
+    std::uint32_t group = 0;     // the list's group (name hash), 0: none
+    int entry = -1, cursor = -1; // row by row
+    int rows = 0, cols = 0;
+};
+MenuClick Mh4gMenuClick(float x, float y);
+#endif
+
 /// (keep_lobby_player_panel) The Gathering Hall's player list is kept on the touch screen now (single-screen mode): the
 /// app closes the touch screen's corner over the picture while it is (ui.h's ui_bottom_wanted_lobby).
 bool Mh4gRosterVisible();

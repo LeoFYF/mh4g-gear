@@ -526,9 +526,10 @@ void mods_spend() {  // (another key or button went down: the modifiers held are
 // quest board), not with the Circle Pad, as MHGU for PC's WASD (g_keys_menu: each controls_input)
 bool g_keys_menu = false;
 u32 g_click_pad[2] = {};          // (the mouse context) the pad button a left, a right click took as it went down, held until it is let go
-int g_menu_wheel[8] = {};         // (the menu mouse) the wheel's notches waiting: D-pad Up (+1) or Down (-1), one press each
-int g_menu_wheel_n = 0;
-u32 g_menu_wheel_hold = 0;        // the D-pad press held this frame (let go on the next)
+constexpr int kMenuPressMax = 48;
+u32 g_menu_wheel[kMenuPressMax] = {};  // (the menu mouse) the presses waiting, one each: the wheel's notches (D-pad Up,
+int g_menu_wheel_n = 0;                // Down), a click's on a menu's entry (the D-pad's way to it, then A: touch.cpp)
+u32 g_menu_wheel_hold = 0;        // the press held now (let go after its time)
 const int kMoveBinds[4] = {BIND_MOVE_UP, BIND_MOVE_DOWN, BIND_MOVE_LEFT, BIND_MOVE_RIGHT};
 const u32 kMoveDpad[4] = {mh4n::kPadUp, mh4n::kPadDown, mh4n::kPadLeft, mh4n::kPadRight};
 #endif
@@ -922,7 +923,9 @@ bool mouse_event(const SDL_Event& e) {
         };
         if (!take && ctx != MouseCtx::Hunt && (ctx == MouseCtx::Menu || g_set.mouse_hunt)) {
             if (ui_settings_open() || typing()) return false;
-            if (b == SDL_BUTTON_LEFT && picture && !g_pointer_on_touch) {  // (the top screen: A, anywhere on it)
+            // (the top screen: A, but where touch.cpp took the click: the stylus on a projected touch-screen group, the
+            // D-pad to a top-screen menu's entry; it then says no picture)
+            if (b == SDL_BUTTON_LEFT && picture && !g_pointer_on_touch) {
                 latch(b);
                 touch_menu_mouse_forget("A");
                 return true;
@@ -975,7 +978,8 @@ bool mouse_event(const SDL_Event& e) {
         if (!g_mouse_captured && controls_menu_mouse_engaged() && !ui_settings_open() && !typing()) {
             // (the menu mouse: a notch is one D-pad press, up or down; the queue is the frames' to let each be seen)
             const int d = static_cast<int>(e.wheel.integer_y) * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1);
-            for (int k = 0; k < std::min(std::abs(d), 8) && g_menu_wheel_n < 8; k++) g_menu_wheel[g_menu_wheel_n++] = d > 0 ? 1 : -1;
+            for (int k = 0; k < std::min(std::abs(d), 8) && g_menu_wheel_n < 8; k++)
+                g_menu_wheel[g_menu_wheel_n++] = d > 0 ? mh4n::kPadUp : mh4n::kPadDown;
             std::fprintf(stderr, "[Info] Controls: menu wheel %+d (queued %d)\n", d, g_menu_wheel_n);
             return true;
         }
@@ -1486,12 +1490,14 @@ ControlsInput controls_input(std::uint32_t game_frame) {
                 g_menu_wheel_hold = 0, since = now, since_ms = ms;
             }
         } else if (g_menu_wheel_n > 0 && now - since >= 2 && ms - since_ms >= 60) {
-            g_menu_wheel_hold = g_menu_wheel[0] > 0 ? mh4n::kPadUp : mh4n::kPadDown;
+            g_menu_wheel_hold = g_menu_wheel[0];
             for (int k = 1; k < g_menu_wheel_n; k++) g_menu_wheel[k - 1] = g_menu_wheel[k];
             g_menu_wheel_n--;
             since = now, since_ms = ms;
+            const u32 h = g_menu_wheel_hold;
             std::fprintf(stderr, "[Info] Controls: menu wheel press %s (game frame %u)\n",
-                         g_menu_wheel_hold == mh4n::kPadUp ? "Up" : "Down", now);
+                         h == mh4n::kPadUp ? "Up" : h == mh4n::kPadDown ? "Down" : h == mh4n::kPadLeft ? "Left"
+                         : h == mh4n::kPadRight ? "Right" : h == mh4n::kPadA ? "A" : "?", now);
             pressed(g_menu_wheel_hold);
         }
     }
@@ -1765,6 +1771,18 @@ void controls_mouse_toggle_free() {
 }
 void controls_shortcut_used() { mods_spend(); }
 bool controls_menu_mouse() { return g_set.menu_mouse; }
+bool controls_menu_presses(int down, int right, bool then_a) {
+    if (!controls_menu_mouse_engaged()) return false;
+    const int n = std::abs(down) + std::abs(right) + (then_a ? 1 : 0);
+    if (n == 0 || g_menu_wheel_n + n > kMenuPressMax) return false;
+    for (int k = 0; k < std::abs(down); k++) g_menu_wheel[g_menu_wheel_n++] = down > 0 ? mh4n::kPadDown : mh4n::kPadUp;
+    for (int k = 0; k < std::abs(right); k++) g_menu_wheel[g_menu_wheel_n++] = right > 0 ? mh4n::kPadRight : mh4n::kPadLeft;
+    if (then_a) g_menu_wheel[g_menu_wheel_n++] = mh4n::kPadA;
+    std::fprintf(stderr, "[Info] Controls: menu click: %+d down, %+d right%s (queued %d)\n", down, right,
+                 then_a ? ", then A" : "", g_menu_wheel_n);
+    return true;
+}
+bool controls_menu_presses_busy() { return g_menu_wheel_n > 0 || g_menu_wheel_hold != 0; }
 bool controls_menu_mouse_engaged() {
     if (!g_set.menu_mouse) return false;
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();

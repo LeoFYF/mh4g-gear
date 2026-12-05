@@ -695,6 +695,14 @@ bool LobbyRosterKept() {
     return roster_kept;
 }
 
+#ifndef __ANDROID__
+bool FromTouchScreen(u32 object) {
+    const auto it = notes.find(object);
+    return it != notes.end() && it->second.view && it->second.game_view == VIEW_TOUCH &&
+           it->second.written_view == VIEW_TOP;
+}
+#endif
+
 bool Placed(u32 object) {
     return moves.count(object) != 0;
 }

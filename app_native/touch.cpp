@@ -5081,6 +5081,59 @@ void menu_mouse_tap(const Port::Hooks::MenuHit &h, bool give) {
         fprintf(stderr, "[touch] menu mouse: %s group %d entry %d at %d,%d\n", give ? "tap" : "click", h.group, h.cell,
                 h.touch_x, h.touch_y);
 }
+// (a left click on the top screen) The touch screen's content single-screen mode drew there: the stylus on it (down
+// with the click, along its drag, up with it: town_touch). A list the game draws there: the D-pad presses that take its
+// cursor to the entry clicked (controls.cpp's queue), A on the cursor's entry; while presses wait, a click on the same
+// entry or on the cursor's goes after them as A (a double click: the entry chosen). Elsewhere, and on a menu that could
+// not be read (the hooks log its panes), A as before (controls.cpp's: the click on the picture)
+struct MenuStylus {
+    bool on = false, up = false;
+    Port::Hooks::ProjectedTouch p;
+    int x = 0, y = 0;
+    Uint64 down_ns = 0;
+} g_stylus;
+struct MenuTarget {
+    std::uint32_t group = 0;
+    int entry = -1;
+} g_menu_target;  // the entry the presses waiting go to
+bool top_point(float x, float y, float *tx, float *ty) {
+    if (g_top.w <= 0 || g_top.h <= 0) return false;
+    *tx = 400 * (x - g_top.x) / g_top.w, *ty = 240 * (y - g_top.y) / g_top.h;
+    return *tx >= 0 && *tx < 400 && *ty >= 0 && *ty < 240;
+}
+void menu_mouse_top_click(float x, float y) {
+    float tx = 0, ty = 0;
+    if (!Port::Hooks::Mh4gMenus() || !top_point(x, y, &tx, &ty)) return;
+    Port::Hooks::ProjectedTouch p;
+    if (Port::Hooks::Mh4gProjectedTouchAt(tx, ty, &p)) {
+        g_stylus = {true, false, p, p.touch_x, p.touch_y, SDL_GetTicksNS()};
+        g_mouse_tap_picture = false;  // (no A: the click is the stylus's)
+        fprintf(stderr, "[touch] menu mouse: the stylus on group %08X at %d,%d (the top screen's %.0f,%.0f)\n", p.group,
+                p.touch_x, p.touch_y, tx, ty);
+        return;
+    }
+    const Port::Hooks::MenuClick c = Port::Hooks::Mh4gMenuClick(tx, ty);
+    const bool busy = controls_menu_presses_busy();
+    if (busy) {
+        // (the presses before still going: the cursor read is where it was. The same entry again, or a click on the
+        // cursor's: A after them; anything else waits for them)
+        const bool same = c.kind != Port::Hooks::CLICK_A && c.group == g_menu_target.group && c.entry == g_menu_target.entry;
+        if ((same || c.kind == Port::Hooks::CLICK_CHOOSE) && controls_menu_presses(0, 0, true)) g_menu_target = {};
+        else fprintf(stderr, "[touch] menu mouse: a click while the cursor moves: nothing\n");
+        g_mouse_tap_picture = false;
+        return;
+    }
+    if (c.kind == Port::Hooks::CLICK_MOVE && controls_menu_presses(c.down, c.right, false)) {
+        g_mouse_tap_picture = false;  // (no A: the D-pad's)
+        g_menu_target = {c.group, c.entry};
+        fprintf(stderr, "[touch] menu mouse: group %08X entry %d of %dx%d, the cursor on %d: %+d down, %+d right\n", c.group,
+                c.entry, c.rows, c.cols, c.cursor, c.down, c.right);
+        return;
+    }
+    if (c.kind == Port::Hooks::CLICK_CHOOSE)
+        fprintf(stderr, "[touch] menu mouse: group %08X entry %d, the cursor's: A\n", c.group, c.entry);
+    // (A: controls.cpp's, the click on the picture)
+}
 void menu_mouse_click(float x, float y) {
     Port::Hooks::MenuHit h;
     if (!menu_mouse_hit(x, y, &h)) return;
@@ -5095,6 +5148,18 @@ void menu_mouse_click(float x, float y) {
 void touch_menu_mouse_forget(const char *why) {
     if (g_mm.known && g_set.debug) fprintf(stderr, "[touch] menu mouse: the cursor's entry forgotten (%s)\n", why);
     g_mm.known = false;
+}
+
+bool touch_menu_stylus(int *x, int *y, bool *released, std::uint64_t *down_ns) {
+    if (!g_stylus.on) return false;
+    if (!controls_menu_mouse_engaged()) g_stylus.up = true;  // (the menu closed: let go after its tap)
+    *x = g_stylus.x, *y = g_stylus.y, *released = g_stylus.up, *down_ns = g_stylus.down_ns;
+    return true;
+}
+
+void touch_menu_stylus_end() {
+    if (g_stylus.on) fprintf(stderr, "[touch] menu mouse: the stylus up at %d,%d\n", g_stylus.x, g_stylus.y);
+    g_stylus = {};
 }
 
 void touch_menu_mouse_motion(float x, float y) {
@@ -5131,6 +5196,16 @@ bool touch_event(const SDL_Event &e, const UiScreens &screens) {
 #ifndef __ANDROID__
     // (the PC's menu mouse: a left click is a tap on the entry under it, as it goes down; touch_menu_mouse_motion)
     const bool menu_mouse = e.tfinger.touchID == SDL_MOUSE_TOUCHID && controls_menu_mouse_engaged() && !g_s.edit;
+    if (g_stylus.on && !g_stylus.up && e.tfinger.touchID == SDL_MOUSE_TOUCHID && e.type != SDL_EVENT_FINGER_DOWN) {
+        // (the menu mouse's stylus on a projected group: the drag through that group's projection, the release)
+        if (e.type == SDL_EVENT_FINGER_MOTION && g_top.w > 0 && g_top.h > 0) {
+            const float x = e.tfinger.x * g_s.w, y = e.tfinger.y * g_s.h;
+            Port::Hooks::Mh4gProjectedToTouch(g_stylus.p, 400 * (x - g_top.x) / g_top.w, 240 * (y - g_top.y) / g_top.h,
+                                              &g_stylus.x, &g_stylus.y);
+        } else if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) {
+            g_stylus.up = true;
+        }
+    }
     if (menu_mouse && e.type == SDL_EVENT_FINGER_DOWN) {
         // (on the game's picture only, after the touch controls had their say: a click on one of them is its own)
         set_screens(screens);
@@ -5138,8 +5213,13 @@ bool touch_event(const SDL_Event &e, const UiScreens &screens) {
         g_mouse_tap_picture = false;
         const float x = e.tfinger.x * g_s.w, y = e.tfinger.y * g_s.h;
         const bool taken = finger_event(e);
-        // (the top screen's left click is A, controls.cpp: no entry-tap there; the touch screen's click is the stylus, as before)
+        // (the touch screen's click is the stylus, as before; the top screen's: menu_mouse_top_click, else A, controls.cpp)
         if (menu_mouse_on_bottom(x, y)) menu_mouse_click(x, y);
+        else if (g_mouse_tap_picture) {
+            if (g_stylus.on && g_stylus.up && SDL_GetTicksNS() - g_stylus.down_ns > 1000 * MS) touch_menu_stylus_end();
+            if (!g_stylus.on) menu_mouse_top_click(x, y);
+            else g_mouse_tap_picture = false;  // (the last click's stylus not up yet: this one waits for nothing, no A)
+        }
         return taken;
     }
     if (!menu_mouse && e.type == SDL_EVENT_FINGER_UP && g_one_screen && Port::Hooks::Mh4gMenus()) {

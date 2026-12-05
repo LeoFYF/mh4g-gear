@@ -548,6 +548,26 @@ static int town_touch_module(int* x, int* y) {
 }
 
 int town_touch(int* x, int* y) {
+#ifndef __ANDROID__
+    {  // (the PC's menu mouse: a left click's stylus on the touch screen's content drawn on the top screen, touch.h; held
+       // while the click is, and at least 3 of the game's frames and 100 ms, so the game sees a tap however short)
+        static bool stylus_on = false;
+        static std::uint32_t stylus_frame = 0;
+        int sx = 0, sy = 0;
+        bool released = false;
+        std::uint64_t down_ns = 0;
+        if (touch_menu_stylus(&sx, &sy, &released, &down_ns)) {
+            if (!stylus_on) stylus_on = true, stylus_frame = g_frame;
+            const std::uint64_t held = SDL_GetTicksNS() - down_ns;
+            if (!released || ((g_frame - stylus_frame < 3 || held < 100000000ull) && held < 1000000000ull)) {
+                *x = sx, *y = sy;
+                return 1;
+            }
+            touch_menu_stylus_end();
+        }
+        stylus_on = false;
+    }
+#endif
     const int own = town_touch_module(x, y);
     // (MH4G: scripts/gear_jpn_touch.c's jpn_town_touch) a tap on the top screen in a projected menu (touch.h): the
     // stylus there, unless the module's own is down. Held a tap's length of the game's frames, as the module's own taps
