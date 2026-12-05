@@ -7,20 +7,26 @@ import android.content.Intent;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.Locale;
 
 final class GameImports {
     private static final int FIRST_PICK = 31;
     private static final String[] KEYS = {"base", "update", "library"};
     private static final String[] FILES = {"base.cci", "update.cia", GameFolderActivity.LIBRARY};
     private static final String[] LABELS = {"导入游戏本体", "导入补丁", "导入游戏库"};
+    private static final String[] ITEMS = {"游戏本体", "补丁", "游戏库"};
+    private static final int MAX_UPDATE_EXEFS = 32 << 20;
 
     private GameImports() {}
 
@@ -55,48 +61,108 @@ final class GameImports {
 
     static void show(GameFolderActivity a) {
         File folder = folder(a, a.saved());
-        File[] files = a.contents(folder);
+        boolean access = ImportCenter.hasStorageAccess(a);
         LinearLayout content = ImportCenter.page(a, "游戏文件");
+        ImportCenter.storageSection(a, content);
+        TextView pageStatus = Look.text(a, "", 14, Look.GOLD, false);
+        a.status = pageStatus;
+        content.addView(pageStatus);
+        TextView[] checks = new TextView[LABELS.length];
         for (int i = 0; i < LABELS.length; ++i) {
             final int kind = i;
             LinearLayout row = ImportCenter.row(a, content);
-            ImportCenter.button(a, row, LABELS[i], () -> pick(a, kind));
+            Button select = ImportCenter.button(a, row, LABELS[i], () -> pick(a, kind));
+            ImportCenter.available(select, access && !a.importBusy);
             if (i == 2) {
-                a.buildHere = ImportCenter.button(a, row, "创建游戏库", () -> build(a, folder, files));
-                a.buildHere.setEnabled(readable(files[0]) && readable(files[1]));
+                a.buildHere = ImportCenter.button(a, row, "创建游戏库", () -> build(a, folder));
+                ImportCenter.available(a.buildHere, false);
             }
-            String name = prefs(a).getString(KEYS[i] + "_name", "");
-            content.addView(Look.text(a, readable(files[i]) ? (name.isEmpty() ? files[i].getName() : name) : "尚未选择",
-                    13, Look.CREAM, false));
+            checks[i] = Look.text(a, "", 13, Look.CREAM, false);
+            if (access) checks[i].setText("正在检测" + ITEMS[i] + "…");
+            else ImportCenter.feedback(checks[i], false, "尚未检测" + ITEMS[i] + "。请先授予共享存储权限");
+            content.addView(checks[i]);
         }
-        a.status = Look.text(a, "", 14, Look.GOLD, false);
-        content.addView(a.status);
         LinearLayout actions = ImportCenter.row(a, content);
         a.pick = ImportCenter.button(a, actions, a.change ? "检查并应用" : "开始游戏", () -> {
-            if (!folder.isDirectory() && !folder.mkdirs()) {
-                message(a, "无法创建游戏目录");
+            if (!canAct(a)) return;
+            if (BuilderService.busy()) {
+                error(a, "请等当前游戏库构建结束");
                 return;
             }
-            if (a.importBusy) return;
-            a.importBusy = true;
+            if (!folder.isDirectory() && !folder.mkdirs()) {
+                error(a, "无法创建游戏目录");
+                return;
+            }
+            begin(a);
             a.verify(folder);
         });
-        a.pick.setEnabled(readable(files[0]) && readable(files[1]) && readable(files[2]));
-        ImportCenter.button(a, actions, "存档管理", () -> ImportCenter.open(a, ImportCenter.SAVES));
-        ImportCenter.button(a, actions, "自定义材质", () -> ImportCenter.open(a, ImportCenter.TEXTURES));
-        LinearLayout options = ImportCenter.row(a, content);
-        if (!a.hasAccess()) ImportCenter.button(a, options, "共享存储权限", () -> ImportCenter.storagePermission(a));
+        ImportCenter.available(a.pick, false);
+        for (int mode : new int[]{ImportCenter.SAVES, ImportCenter.TEXTURES}) {
+            Button link = ImportCenter.button(a, actions, mode == ImportCenter.SAVES ? "存档管理" : "自定义材质", () -> {
+                if (canAct(a)) ImportCenter.open(a, mode);
+            });
+            ImportCenter.available(link, access && !a.importBusy);
+        }
+        if (!access) return;
+        new Thread(() -> {
+            File[] files = a.contents(folder);
+            String[] problems = problems(a, folder, files);
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed() || a.status != pageStatus) return;
+                if (!ImportCenter.hasStorageAccess(a)) {
+                    resume(a);
+                    return;
+                }
+                for (int i = 0; i < KEYS.length; ++i) {
+                    String name = prefs(a).getString(KEYS[i] + "_name", "");
+                    boolean valid = problems[i] == null;
+                    ImportCenter.feedback(checks[i], valid, valid ? "已检测到" + ITEMS[i] + "：" +
+                            (name.isEmpty() ? files[i].getName() : name) : problems[i]);
+                }
+                boolean buildable = problems[0] == null && problems[1] == null;
+                ImportCenter.available(a.buildHere, !a.importBusy && buildable);
+                ImportCenter.available(a.pick, !a.importBusy && buildable && problems[2] == null);
+            });
+        }, "check-game-files").start();
     }
 
-    private static boolean readable(File file) {
-        return file != null && file.isFile() && file.canRead();
+    static void resume(GameFolderActivity a) {
+        if (a.status == null) return;
+        CharSequence message = a.status.getText();
+        int color = a.status.getCurrentTextColor();
+        android.widget.ScrollView previous = (android.widget.ScrollView) a.status.getParent().getParent();
+        int scrollY = previous.getScrollY();
+        show(a);
+        a.status.setText(message);
+        a.status.setTextColor(color);
+        android.widget.ScrollView scroll = (android.widget.ScrollView) a.status.getParent().getParent();
+        if (scrollY != 0 && ImportCenter.hasStorageAccess(a)) scroll.post(() -> scroll.scrollTo(0, scrollY));
     }
 
-    private static void build(GameFolderActivity a, File folder, File[] files) {
-        if (a.importBusy) return;
-        if (!readable(files[0]) || !readable(files[1])) return;
+    static boolean canLaunch(GameFolderActivity a) {
+        if (ImportCenter.hasStorageAccess(a)) return true;
+        a.importBusy = false;
+        show(a);
+        return false;
+    }
+
+    private static boolean canAct(GameFolderActivity a) {
+        if (a.importBusy) return false;
+        if (ImportCenter.hasStorageAccess(a)) return true;
+        resume(a);
+        return false;
+    }
+
+    private static void begin(GameFolderActivity a) {
+        a.importBusy = true;
+        ImportCenter.available(a.pick, false);
+        ImportCenter.available(a.buildHere, false);
+    }
+
+    private static void build(GameFolderActivity a, File folder) {
+        if (!canAct(a)) return;
         if (!folder.isDirectory() && !folder.mkdirs()) {
-            message(a, "无法创建构建目录");
+            error(a, "无法创建构建目录");
             return;
         }
         a.buildFolder = folder;
@@ -112,14 +178,32 @@ final class GameImports {
         }
     }
 
-    static void verified(GameFolderActivity a) {
+    static void finishVerification(GameFolderActivity a, File folder, String problem) {
         a.importBusy = false;
+        if (a.isFinishing() || a.isDestroyed()) return;
+        show(a);
+        if (!ImportCenter.hasStorageAccess(a)) return;
+        if (problem != null) error(a, problem);
+        else a.accept(folder);
+    }
+
+    static boolean checkLaunchInputs(GameFolderActivity a, File folder, File[] files) {
+        if (ImportCenter.hasStorageAccess(a)) {
+            for (String problem : problems(a, folder, files)) {
+                if (problem == null) continue;
+                a.runOnUiThread(() -> finishVerification(a, folder, problem));
+                return false;
+            }
+            return true;
+        }
+        a.runOnUiThread(() -> finishVerification(a, folder, "共享存储权限已撤销"));
+        return false;
     }
 
     private static void pick(GameFolderActivity a, int kind) {
-        if (a.importBusy) return;
+        if (!canAct(a)) return;
         if (BuilderService.busy()) {
-            message(a, "请等当前 SO 构建结束后再更换文件");
+            error(a, "请等当前 SO 构建结束后再更换文件");
             return;
         }
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -128,7 +212,7 @@ final class GameImports {
         try {
             a.startActivityForResult(intent, FIRST_PICK + kind);
         } catch (android.content.ActivityNotFoundException e) {
-            message(a, "找不到文件选择器");
+            error(a, "找不到文件选择器");
         }
     }
 
@@ -136,27 +220,26 @@ final class GameImports {
         int kind = request - FIRST_PICK;
         if (kind < 0 || kind >= KEYS.length) return false;
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return true;
-        if (a.importBusy) return true;
-        a.importBusy = true;
-        a.pick.setEnabled(false);
-        a.buildHere.setEnabled(false);
+        if (a.status == null) show(a);
+        if (!canAct(a)) return true;
+        begin(a);
+        a.status.setTextColor(Look.GOLD);
         a.status.setText("正在检查所选文件…");
         Uri uri = data.getData();
         new Thread(() -> {
-            String outcome;
+            String error = null;
             try {
                 select(a, kind, uri);
-                outcome = "已选择" + LABELS[kind].substring(2);
             } catch (Exception e) {
                 android.util.Log.w("MH4G", "Cannot import " + KEYS[kind], e);
-                outcome = "无法导入。 " + e.getMessage();
+                error = "无法导入" + ITEMS[kind] + "。" + e.getMessage();
             }
-            String status = outcome;
+            String failure = error;
             a.runOnUiThread(() -> {
                 if (!a.isFinishing() && !a.isDestroyed()) {
                     a.importBusy = false;
                     show(a);
-                    message(a, status);
+                    if (failure != null) error(a, failure);
                 }
             });
         }, "game-import").start();
@@ -169,7 +252,7 @@ final class GameImports {
         if (!managed.isDirectory() && !managed.mkdirs()) throw new IOException("无法创建导入目录");
         File staging = null;
         try {
-            if (!readable(path)) {
+            if (path == null || !path.isFile() || !path.canRead()) {
                 staging = File.createTempFile("picked-", ".part", managed);
                 try (InputStream input = a.getContentResolver().openInputStream(uri)) {
                     if (input == null) throw new IOException("无法读取所选文件");
@@ -177,13 +260,9 @@ final class GameImports {
                 }
                 path = staging;
             }
-            if (kind == 2) {
-                if (!GameFolderActivity.looksLikeLibrary(path)) throw new IOException("请选择 Android ARM64 游戏库");
-                String problem = a.libraryVersionProblem(path);
-                if (problem != null) throw new IOException("游戏库不兼容。请导入此版本构建的游戏库，或点「创建游戏库」。");
-            } else {
-                validateInput(path, kind == 1);
-            }
+            String problem = problem(a, kind, path);
+            if (problem != null) throw new IOException(problem);
+            if (!ImportCenter.hasStorageAccess(a)) throw new IOException("共享存储权限已撤销");
             String name = displayName(a, uri);
             if (staging != null) {
                 File target = new File(managed, staging.getName() + "-" + FILES[kind]);
@@ -200,25 +279,143 @@ final class GameImports {
         }
     }
 
-    private static void validateInput(File path, boolean update) throws IOException {
-        try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(path, "r")) {
-            Dump.Ncch dump = new Dump(false).find(file);
-            long expected = update ? 0x0004000E0011D700L : 0x000400000011D700L;
-            if (dump.programId != expected || !dump.noCrypto
-                    || (update && (!dump.cia || dump.ciaTitleId != expected || dump.ciaVersion != 4096))) {
-                throw new IOException(update ? "请选择已解密的日版 MH4G 1.2 更新 CIA" : "请选择已解密的日版 MH4G 本体");
+    static String[] problems(GameFolderActivity a, File folder, File[] files) {
+        String[] problems = new String[KEYS.length];
+        File[] candidates = folder.listFiles(File::isFile);
+        for (int i = 0; i < KEYS.length; i++) {
+            problems[i] = problem(a, i, files[i]);
+            if (files[i] != null || i == 2) continue;
+            if (folder.exists() && candidates == null) {
+                problems[i] = "无法读取游戏目录";
+            } else if (candidates != null) {
+                for (File candidate : candidates) {
+                    if (candidate.equals(files[1 - i])) continue;
+                    String name = candidate.getName().toLowerCase(Locale.ROOT);
+                    if (i == 1 ? !name.endsWith(".cia") : !name.matches(".*\\.(3ds|cci|cxi)")) continue;
+                    String issue = problem(a, i, candidate);
+                    if (issue != null) problems[i] = candidate.getName() + "：" + issue;
+                    break;
+                }
             }
-        } catch (Dump.Problem e) {
-            throw new IOException(e.getMessage(), e);
+        }
+        return problems;
+    }
+
+    private static String problem(GameFolderActivity a, int kind, File path) {
+        String label = ITEMS[kind];
+        if (path == null) return "未检测到" + label;
+        try {
+            if (!Files.readAttributes(path.toPath(), java.nio.file.attribute.BasicFileAttributes.class).isRegularFile())
+                return label + "格式不正确：所选路径不是文件";
+        } catch (java.nio.file.NoSuchFileException e) {
+            return "未检测到" + label + "：" + path.getName();
+        } catch (IOException | SecurityException e) {
+            return "无法读取" + label + "：" + path.getName();
+        }
+        try (RandomAccessFile file = new RandomAccessFile(path, "r")) {
+            if (kind == 2) {
+                if (!isArm64Library(file)) return "游戏库格式不正确：需要 Android ARM64 的 .so 文件";
+                return a.libraryVersionProblem(path) == null ? null :
+                        "游戏库不兼容。请导入匹配的游戏库，或点「创建游戏库」";
+            }
+            validateInput(file, kind == 1);
+            return null;
+        } catch (Dump.Problem | IllegalArgumentException | IndexOutOfBoundsException e) {
+            return label + "格式不正确：" + (e instanceof Dump.Problem ? e.getMessage() : "文件头损坏");
+        } catch (IOException | SecurityException e) {
+            return "无法读取" + label + "：" + e.getMessage();
         }
     }
 
-    static boolean ready(Context c, File[] files) {
-        File game = new File(c.getFilesDir(), "game");
+    private static boolean isArm64Library(RandomAccessFile file) throws IOException {
+        if (file.length() < 64) return false;
+        byte[] header = new byte[20];
+        file.readFully(header);
+        return header[0] == 0x7f && header[1] == 'E' && header[2] == 'L' && header[3] == 'F'
+                && header[4] == 2 && header[5] == 1 && header[16] == 3 && header[17] == 0
+                && (header[18] & 0xff) == 183 && header[19] == 0;
+    }
+
+    private static void validateInput(RandomAccessFile file, boolean update) throws Dump.Problem, IOException {
+        Dump reader = new Dump(false);
+        Dump.Ncch dump = reader.find(file);
+        long expected = update ? 0x0004000E0011D700L : 0x000400000011D700L;
+        if (dump.programId != expected)
+            throw new Dump.Problem(update ? "不是日版 MH4G 更新" : "不是日版 MH4G 本体");
+        if (!dump.noCrypto) throw new Dump.Problem("文件已加密，请使用已解密副本");
+        if (update && (!dump.cia || dump.ciaTitleId != expected || dump.ciaVersion != 4096))
+            throw new Dump.Problem("需要日版 MH4G 1.2 更新 CIA");
+        long remaining = file.length() - dump.base;
+        if (!update && dump.romfsSize == 0) throw new Dump.Problem("游戏本体缺少 RomFS");
+        if (dump.romfsSize < 0 || dump.romfsSize > 0 &&
+                (dump.romfsOffset <= 0 || dump.romfsOffset > remaining - dump.romfsSize))
+            throw new Dump.Problem("RomFS 不完整，请重新复制文件");
+        if (update) {
+            if (dump.exheaderSize == 0 || remaining < 0xa00 || dump.exefsSize < 0x200
+                    || dump.exefsSize > MAX_UPDATE_EXEFS || dump.exefsOffset <= 0
+                    || dump.exefsOffset > remaining - dump.exefsSize)
+                throw new Dump.Problem("更新缺少有效的 exheader 或 ExeFS");
+            file.seek(dump.base + 0x20d);
+            boolean compressed = (file.readUnsignedByte() & 1) != 0;
+            byte[] code = reader.exefsFile(file, dump, ".code");
+            if (code == null) throw new Dump.Problem("更新缺少游戏代码");
+            if (compressed) {
+                try {
+                    if (code.length < 8 || Integer.toUnsignedLong(java.nio.ByteBuffer.wrap(code)
+                            .order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(code.length - 4)) + code.length > MAX_UPDATE_EXEFS)
+                        throw new IOException("Invalid BLZ size");
+                    Dump.blz(code);
+                } catch (IOException | IllegalArgumentException e) {
+                    throw new Dump.Problem("更新的游戏代码损坏");
+                }
+            }
+        }
+    }
+
+    static boolean ready(GameFolderActivity a, File[] files) {
+        if (!ImportCenter.hasStorageAccess(a)) return false;
+        for (int i = 0; i < KEYS.length; i++) if (problem(a, i, files[i]) != null) return false;
+        File game = new File(a.getFilesDir(), "game");
         try {
             return new File(game, "code.bin").isFile() && prepared(files, new File(game, "source.txt"));
         } catch (IOException e) {
             return false;
+        }
+    }
+
+    static boolean isSupportedMh4g(Context c) {
+        File source = new File(c.getFilesDir(), "game/source.txt");
+        try {
+            for (String line : Files.readAllLines(source.toPath(), StandardCharsets.UTF_8)) {
+                if (!line.startsWith("base=")) continue;
+                try (RandomAccessFile file = new RandomAccessFile(line.substring(5), "r")) {
+                    Dump.Ncch dump = new Dump(false).find(file);
+                    return dump.programId == 0x000400000011D700L && dump.noCrypto;
+                }
+            }
+        } catch (IOException | Dump.Problem | RuntimeException e) {
+            android.util.Log.w("MH4G", "Cannot identify the prepared game", e);
+        }
+        return false;
+    }
+
+    static void fillAspectDefault(Context c) {
+        // The native first-run setup owns new files and its other device-specific defaults.
+        File ini = new File(AppHome.home(c), "user/mh4u.ini");
+        if (!ini.isFile()) return;
+        try {
+            String text = new String(Files.readAllBytes(ini.toPath()), StandardCharsets.UTF_8);
+            for (String line : text.split("\\r?\\n")) {
+                int comment = line.indexOf('#');
+                if (comment >= 0) line = line.substring(0, comment);
+                int equals = line.indexOf('=');
+                if (equals >= 0 && line.substring(0, equals).trim().equals("widescreen")) return;
+            }
+            String eol = text.contains("\r\n") ? "\r\n" : "\n";
+            ImportCenter.atomicText(ini, text + (text.isEmpty() || text.endsWith("\n") ? "" : eol)
+                    + "widescreen = 16:9" + eol);
+        } catch (IOException e) {
+            android.util.Log.w("MH4G", "Cannot save the default screen aspect ratio", e);
         }
     }
 
@@ -253,7 +450,7 @@ final class GameImports {
         return "已选文件";
     }
 
-    private static void message(GameFolderActivity a, String text) {
-        if (a.status != null) a.status.setText(text);
+    private static void error(GameFolderActivity a, String text) {
+        if (a.status != null) ImportCenter.feedback(a.status, false, text);
     }
 }

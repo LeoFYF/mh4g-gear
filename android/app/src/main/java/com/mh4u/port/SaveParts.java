@@ -187,6 +187,98 @@ final class SaveParts {
         return new File(dir, "system").isFile();
     }
 
+    static final class Detection {
+        final boolean found;
+        final String message;
+
+        Detection(boolean found, String message) {
+            this.found = found;
+            this.message = message;
+        }
+    }
+
+    static Detection detect(Context c, File path, boolean extra) {
+        try {
+            File pending = new File(AppHome.home(c), extra ? PENDING_EXTRA : PENDING_MAIN);
+            if (new File(pending, "ready").isFile()) {
+                if (!JAPAN.equalsIgnoreCase(AppHome.read(new File(pending, "title"))))
+                    return new Detection(false, "暂存存档格式不正确：地区与日版 MH4G 不匹配");
+                String problem = archiveProblem(new File(pending, "data"), extra);
+                if (problem == null) return new Detection(true, "已检测并暂存存档，下次启动游戏时应用");
+                return new Detection(false, "暂存存档：" + problem);
+            }
+            String label = extra ? "副存档" : "主存档";
+            if (path.exists() && !path.isDirectory()) return new Detection(false, "格式不正确：所选存档路径不是目录");
+            if (path.isDirectory() && path.listFiles() == null) return new Detection(false, "无法读取存档目录");
+            File archive = existingArchive(path, extra);
+            if (archive == null && !new File(AppHome.home(c), "flat_saves_ready").isFile()) {
+                File root = SaveFolder.active(c);
+                File legacy = extra ? extDir(root, JAPAN) : SaveFolder.dataDir(root, JAPAN);
+                archive = existingArchive(legacy, extra);
+                if (archive != null) {
+                    String problem = archiveProblem(archive, extra);
+                    return problem == null ? new Detection(true, "已检测到旧路径的" + label + "，启动时将迁移")
+                            : new Detection(false, problem);
+                }
+            }
+            if (archive == null) {
+                if (new File(path, extra ? "user" : "system").exists()
+                        || (extra && new File(path, "boss").exists()))
+                    return new Detection(false, "格式不正确：" + (extra ? "user 和 boss 应为目录" : "system 应为文件"));
+                return new Detection(false, "未检测到" + label + "。" + (extra ? "副存档可选" : "首次游玩可由游戏创建"));
+            }
+            String problem = archiveProblem(archive, extra);
+            return problem == null ? new Detection(true, "已检测到" + label) : new Detection(false, problem);
+        } catch (IOException | SecurityException e) {
+            return new Detection(false, "无法读取存档：" + e.getMessage());
+        }
+    }
+
+    private static String archiveProblem(File dir, boolean extra) throws IOException {
+        if (extra) {
+            if (!dir.isDirectory()) return "未检测到副存档";
+            if (dir.listFiles() == null) return "无法读取副存档";
+            boolean files = false;
+            for (String name : new String[]{"user", "boss"}) {
+                File part = new File(dir, name);
+                if (!part.exists()) continue;
+                if (!part.isDirectory()) return "格式不正确：" + name + " 应为目录";
+                files |= hasReadableSaveFile(part);
+            }
+            return files ? null : "未检测到副存档数据，副存档可选";
+        }
+        if (dir.isDirectory() && dir.listFiles() == null) return "无法读取主存档";
+        if (!new File(dir, "system").isFile()) return "未检测到主存档的 system 文件";
+        for (String name : new String[]{"system", "user1", "user2", "user3"}) {
+            File file = new File(dir, name);
+            if (!file.exists()) continue;
+            if (!file.isFile()) return "主存档格式不正确：" + name + " 应为文件";
+            try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
+                if (!validMainSize(name, input.length())) return "主存档文件损坏或地区不匹配：" + name;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasReadableSaveFile(File dir) throws IOException {
+        File[] files = dir.listFiles();
+        if (files == null) throw new IOException("无法读取 " + dir.getName());
+        for (File file : files) {
+            if (Files.isSymbolicLink(file.toPath())) continue;
+            if (file.isDirectory() && hasReadableSaveFile(file)) return true;
+            if (file.isFile()) {
+                try (InputStream stream = Files.newInputStream(file.toPath())) {
+                    if (stream.read() >= 0) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean validMainSize(String name, long bytes) {
+        return name.equals("system") ? bytes == 512 : bytes == 0 || bytes >= 81408 && bytes <= (512L << 10);
+    }
+
     private static void prepareSelectedPath(Context c, boolean extra) throws IOException {
         File active = target(c, extra);
         File selected = requested(c, extra);
@@ -377,7 +469,7 @@ final class SaveParts {
                     File target = new File(destination, lower);
                     transfer(tree, child, target, 0, new long[]{512L << 10});
                     long bytes = target.length();
-                    if (lower.equals("system") ? bytes != 512 : bytes > 0 && bytes < 81408)
+                    if (!validMainSize(lower, bytes))
                         throw new IOException("存档文件损坏或地区不匹配。 " + child.name);
                     if (bytes == 0) target.delete();
                 }

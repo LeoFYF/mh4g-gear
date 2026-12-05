@@ -165,14 +165,18 @@ FirstRunDevice first_run_probe() {
 }
 
 void first_run_write(const std::string& ini_path, const FirstRunDevice& device) {
-    // the port's options (the hooks read <user>/mh4u.ini): the picture as wide as the screen; 60 FPS, or 30 and the screen
+    // the port's options (the hooks read <user>/mh4u.ini): wide rendering; 60 FPS, or 30 and the screen
     // filters off on a weak phone (Low-end mode's, settings_panel.cpp low_end)
     std::ofstream ini(ini_path);
     ini << kIniFirstLine << "\n"
            "# frame rate cap: 30 (the 3DS's) to 240\nfps = "
         << (device.weak ? low_end_fps() : 60)
         << "\n"
-           "# the top screen as wide as the phone's screen\nwidescreen = match\nwide_render = 1\n"
+#ifdef __ANDROID__
+           "# the default top screen aspect ratio is 16:9\nwidescreen = 16:9\nwide_render = 1\n"
+#else
+           "# the top screen as wide as the window\nwidescreen = match\nwide_render = 1\n"
+#endif
            "# the hunting HUD's sides at the screen's edges\nhud_edges = 1\n"
            "# the kick and the target camera on ZR and ZL\nkick = ZR\ntarget = ZL\nskip = ZR\n"
            "# the touch screen's menus on the top screen (one screen)\nsingle_screen = "
@@ -223,7 +227,13 @@ void first_run_fill(const std::string& ini_path) {
         }
         return false;
     };
-    static const std::pair<const char*, const char*> kDefaults[] = {{"fps", "60"}, {"widescreen", "match"}, {"kick", "ZR"}, {"target", "ZL"},
+    static const std::pair<const char*, const char*> kDefaults[] = {{"fps", "60"},
+#ifdef __ANDROID__
+                                                                     {"widescreen", "16:9"},
+#else
+                                                                     {"widescreen", "match"},
+#endif
+                                                                     {"kick", "ZR"}, {"target", "ZL"},
                                                                      {"single_screen", kSingleScreenDefault}};
     std::string added;
     for (const auto& [key, value] : kDefaults) {

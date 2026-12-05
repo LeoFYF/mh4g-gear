@@ -7,6 +7,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -37,11 +39,15 @@ final class ImportCenter {
     static final int SAVES = 3, TEXTURES = 4, NEW_CHEAT = 5, CHEAT_VARIABLES = 6;
     private static final int PICK_MAIN = 51, PICK_EXTRA = 52, PICK_TEXTURE = 53, OPEN_TEXTURE = 54;
     private static final int PATH_MAIN = 55, PATH_EXTRA = 56;
+    static final int STORAGE_PERMISSION = 90;
+    private static final int GOOD = 0xffa2dfa2, BAD = 0xffff9680;
     private static final int MAX_CHEATS = 4 << 20;
     private static final String CHEAT_PENDING = "cheats_edit_pending.txt";
     private final ImportActivity activity;
     private final int mode;
     private TextView status;
+    private CharSequence message = "";
+    private int messageColor = Look.GOLD;
     private EditText editor;
     private Button retryCheatSave;
     private String original = "";
@@ -117,16 +123,47 @@ final class ImportCenter {
         return button;
     }
 
-    static void storagePermission(Activity a) {
+    static void available(Button button, boolean enabled) {
+        button.setEnabled(enabled);
+        button.setAlpha(enabled ? 1f : 0.55f);
+    }
+
+    static boolean hasStorageAccess(Context c) {
+        if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
+        return Build.VERSION.SDK_INT < 23 || c.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    static void storageSection(Activity a, LinearLayout content) {
+        boolean granted = hasStorageAccess(a);
+        Button permission = button(a, row(a, content), "共享存储权限", () -> storagePermission(a));
+        available(permission, Build.VERSION.SDK_INT >= 30 || !granted);
+        TextView result = Look.text(a, "", 13, Look.CREAM, false);
+        feedback(result, granted, Build.VERSION.SDK_INT < 23 ? "此系统无需额外授权"
+                : granted ? "已授予共享存储权限" : Build.VERSION.SDK_INT >= 30
+                ? "尚未授权。请先开启「允许访问所有文件」" : "尚未授权。请先允许访问存储");
+        content.addView(result);
+    }
+
+    static void feedback(TextView view, boolean ok, CharSequence text) {
+        view.setTextColor(ok ? GOOD : BAD);
+        view.setText(text);
+    }
+
+    private static void storagePermission(Activity a) {
         try {
             if (Build.VERSION.SDK_INT >= 30) {
-                a.startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:" + a.getPackageName())));
+                try {
+                    a.startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + a.getPackageName())));
+                } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                    a.startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                }
             } else {
                 a.requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE,
-                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 90);
+                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, STORAGE_PERMISSION);
             }
-        } catch (android.content.ActivityNotFoundException e) {
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
             Toast.makeText(a, "请在系统设置中授予共享存储权限", Toast.LENGTH_LONG).show();
         }
     }
@@ -144,6 +181,10 @@ final class ImportCenter {
 
     void resume() {
         if (!busy && (mode == SAVES || mode == TEXTURES)) show();
+    }
+
+    void permissionResult(int request) {
+        if (request == STORAGE_PERMISSION) resume();
     }
 
     void remember(Bundle state) {
@@ -166,8 +207,15 @@ final class ImportCenter {
 
 
     private void addStatus(LinearLayout page) {
-        status = Look.text(activity, "", 14, Look.GOLD, false);
+        status = Look.text(activity, "", 14, messageColor, false);
+        status.setText(message);
         page.addView(status);
+    }
+
+    private void report(boolean ok, String text) {
+        feedback(status, ok, text);
+        message = text;
+        messageColor = status.getCurrentTextColor();
     }
 
     private void showSaves() {
@@ -183,6 +231,10 @@ final class ImportCenter {
         page.addView(Look.text(activity, path.getAbsolutePath(), 13, Look.CREAM, false));
         if (!path.equals(SaveParts.target(activity, extra)))
             page.addView(Look.text(activity, "下次进入游戏时生效", 12, Look.GOLD, false));
+        SaveParts.Detection detection = SaveParts.detect(activity, path, extra);
+        TextView result = Look.text(activity, "", 13, Look.CREAM, false);
+        feedback(result, detection.found, detection.message);
+        page.addView(result);
         LinearLayout actions = row(activity, page);
         button(activity, actions, extra ? "导入副存档" : "导入主存档", () -> pickTree(extra ? PICK_EXTRA : PICK_MAIN, null));
         button(activity, actions, "复制路径", () -> copyPath(path));
@@ -205,10 +257,16 @@ final class ImportCenter {
                 .setPositiveButton(restartGame ? "更改并重启" : "确认更改", (dialog, which) -> {
                     try {
                         SaveParts.requestPath(activity, extra, folder);
-                        if (restartGame) restart();
-                        else showSaves();
+                        message = "已保存存档路径，下次启动游戏时应用";
+                        messageColor = Look.GOLD;
+                        showSaves();
+                        if (restartGame) {
+                            new AlertDialog.Builder(activity).setTitle("存档路径已保存")
+                                    .setNegativeButton("稍后", null)
+                                    .setPositiveButton("重启游戏", (prompt, action) -> restart()).show();
+                        }
                     } catch (IOException e) {
-                        status.setText(e.getMessage());
+                        report(false, e.getMessage());
                     }
                 }).show();
     }
@@ -242,13 +300,23 @@ final class ImportCenter {
         LinearLayout page = page(activity, "自定义材质");
         File path = textures(activity);
         page.addView(Look.text(activity, path.getAbsolutePath(), 14, Look.CREAM, false));
+        TextView result = Look.text(activity, "正在检测材质包…", 13, Look.CREAM, false);
+        page.addView(result);
         LinearLayout actions = row(activity, page);
         button(activity, actions, "打开文件夹", this::openTextureFolder);
         button(activity, actions, "复制路径", () -> copyPath(path));
         button(activity, actions, "更改路径", this::chooseTextures);
-        button(activity, row(activity, page), "共享存储权限", () -> storagePermission(activity));
+        storageSection(activity, page);
         page.addView(Look.text(activity, "把解压后的材质包放入此处，重启游戏后加载。", 13, Look.CREAM, false));
         addStatus(page);
+        TextView pageStatus = status;
+        new Thread(() -> {
+            String problem = TexturePackCheck.problem(path);
+            activity.runOnUiThread(() -> {
+                if (status == pageStatus && !activity.isFinishing() && !activity.isDestroyed())
+                    feedback(result, problem == null, problem == null ? "已检测到可读取的材质包" : problem);
+            });
+        }, "check-textures").start();
     }
 
     private void chooseTextures() {
@@ -265,17 +333,18 @@ final class ImportCenter {
             if (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0 || !path.isDirectory() || !path.canRead())
                 throw new IOException("请选择应用可以读取的本机目录");
             atomicText(new File(AppHome.home(activity), "textures_folder.txt"), value);
+            message = "已保存材质路径，重启游戏后生效";
+            messageColor = Look.GOLD;
             showTextures();
-            status.setText("已更改路径，重启游戏后生效");
         } catch (IOException e) {
-            status.setText(e.getMessage());
+            report(false, e.getMessage());
         }
     }
 
     private void openTextureFolder() {
         File path = textures(activity);
         if (!path.isDirectory() && !path.mkdirs()) {
-            status.setText("无法打开此路径。请更改路径或授予共享存储权限");
+            report(false, "无法打开此路径。请更改路径或授予共享存储权限");
             return;
         }
         Uri folder = folderUri(path);
@@ -299,7 +368,7 @@ final class ImportCenter {
         try {
             activity.startActivityForResult(intent, request);
         } catch (android.content.ActivityNotFoundException e) {
-            status.setText("找不到系统文件管理器");
+            report(false, "找不到系统文件管理器");
         }
     }
 
@@ -329,31 +398,44 @@ final class ImportCenter {
         if (request == PICK_TEXTURE) {
             File path = FolderBrowser.pathOf(uri);
             if (path != null) saveTextureFolder(path);
-            else status.setText("请选择应用可以读取的本机目录");
+            else report(false, "无法读取所选路径。请选择本机目录");
         } else if (request == PATH_MAIN || request == PATH_EXTRA) {
             File path = FolderBrowser.pathOf(uri);
-            if (path == null) status.setText("请选择应用可以读写的本机目录");
+            if (path == null) report(false, "无法读写所选路径。请选择本机目录");
             else confirmSavePath(path, request == PATH_EXTRA);
         } else if (request == PICK_MAIN || request == PICK_EXTRA) {
             boolean extra = request == PICK_EXTRA;
             new AlertDialog.Builder(activity).setTitle(extra ? "导入额外存档" : "导入主存档")
-                    .setMessage("会备份当前存档并重启游戏。请确认游戏进度已经保存。")
+                    .setMessage("检测成功后将暂存这份存档。请确认当前游戏进度已经保存。")
                     .setNegativeButton("取消", null)
-                    .setPositiveButton("导入并重启", (dialog, which) -> importSave(uri, extra)).show();
+                    .setPositiveButton("检测并导入", (dialog, which) -> importSave(uri, extra)).show();
         }
     }
 
     private void importSave(Uri uri, boolean extra) {
         busy = true;
+        status.setTextColor(Look.GOLD);
         status.setText("正在读取存档…");
         new Thread(() -> {
             try {
                 SaveParts.stage(activity, uri, extra);
-                activity.runOnUiThread(this::restart);
+                activity.runOnUiThread(() -> {
+                    busy = false;
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    message = "";
+                    messageColor = Look.GOLD;
+                    showSaves();
+                    if (activity.getIntent().getBooleanExtra("in_game", false)) {
+                        new AlertDialog.Builder(activity).setTitle("存档检测成功")
+                                .setMessage("重新启动后会备份当前存档并应用导入。")
+                                .setNegativeButton("稍后", null)
+                                .setPositiveButton("重启游戏", (dialog, which) -> restart()).show();
+                    }
+                });
             } catch (Exception e) {
                 activity.runOnUiThread(() -> {
                     busy = false;
-                    if (!activity.isFinishing()) status.setText("导入失败。 " + e.getMessage());
+                    if (!activity.isFinishing() && !activity.isDestroyed()) report(false, "导入失败。" + e.getMessage());
                 });
             }
         }, "save-import").start();
@@ -413,6 +495,16 @@ final class ImportCenter {
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 | (singleLine ? 0 : InputType.TYPE_TEXT_FLAG_MULTI_LINE));
         field.setSingleLine(singleLine);
+        if (mode == NEW_CHEAT) {
+            field.setTextColor(Color.BLACK);
+            field.setHintTextColor(0xff56504a);
+            field.setBackgroundColor(0xfffaf7ef);
+            int pad = Look.dp(activity, 10);
+            field.setPadding(pad, pad, pad, pad);
+            LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
+            layout.bottomMargin = Look.dp(activity, 6);
+            field.setLayoutParams(layout);
+        }
         return field;
     }
 

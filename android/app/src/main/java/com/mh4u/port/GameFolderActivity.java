@@ -6,7 +6,6 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -226,14 +225,7 @@ public class GameFolderActivity extends Activity {
     }
 
     private boolean ready(File dir) {
-        if (dir == null || !dir.isDirectory()) return false;
-        File source = new File(gameDir(), "source.txt");
-        if (!source.exists() || !new File(gameDir(), "code.bin").exists()) return false;
-        try {
-            return GameImports.prepared(contents(dir), source);
-        } catch (java.io.IOException e) {
-            return false;
-        }
+        return dir != null && GameImports.ready(this, contents(dir));
     }
 
     @Override
@@ -272,7 +264,7 @@ public class GameFolderActivity extends Activity {
      */
     private boolean startReady() {
         File chosen = saved();
-        if (change || rejectedFile().exists() || !ready(chosen)) return false;
+        if (change || !hasAccess() || rejectedFile().exists() || !ready(chosen)) return false;
         File library = contents(chosen)[2];
         if (libraryVersionProblem(library) != null) return false;
         syncMods(chosen);
@@ -295,6 +287,7 @@ public class GameFolderActivity extends Activity {
     }
 
     private void startGame() {
+        if (!GameImports.canLaunch(this)) return;
         GameActivity.entered = true;  // (the game starts in this process; a start that skipped this comes back here)
         startActivity(new Intent(this, GameActivity.class));
         overridePendingTransition(0, 0);
@@ -486,8 +479,7 @@ public class GameFolderActivity extends Activity {
 
     // ---- reading any folder: the plain file paths the game uses need this permission
     boolean hasAccess() {
-        if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
-        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        return ImportCenter.hasStorageAccess(this);
     }
 
     private void choose() {
@@ -522,10 +514,16 @@ public class GameFolderActivity extends Activity {
             status.setText("");
             openBrowser(null);
         }
+        GameImports.resume(this);
     }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ImportCenter.STORAGE_PERMISSION) {
+            GameImports.resume(this);
+            return;
+        }
         if (code == READ && hasAccess()) openBrowser(null);
         refreshButton();
     }
@@ -590,50 +588,18 @@ public class GameFolderActivity extends Activity {
         new Thread(() -> {
             String wrong = null;
             File[] c = contents(picked);
-            if (c[0] == null && c[1] == null)
-                wrong = es ? "En " + picked.getName() + " no están el juego ni su actualización. Elige la carpeta que los tiene."
-                           : "The game and its update are not in " + picked.getName() + ". Choose the folder that holds them.";
-            else if (c[0] == null)
-                wrong = es ? "Falta el juego (.3ds o .cci, descifrado), al lado de la actualización."
-                           : "The game (.3ds or .cci, decrypted) is missing, beside the update.";
-            else if (c[1] == null)
-                wrong = es ? "Falta la actualización 1.3.0 (.cia, descifrada), al lado del juego."
-                           : "The 1.3.0 update (.cia, decrypted) is missing, beside the game.";
-            else if (c[2] == null)
-                wrong = es ? "Falta " + LIBRARY + " en esa carpeta. Créalo en este teléfono (Crear en este teléfono) o en una PC con la herramienta de la guía."
-                           : LIBRARY + " is missing from that folder. Make it on this phone (Build on this phone) or on a PC with the guide's tool.";
-            else if (!looksLikeLibrary(c[2]))
-                wrong = es ? LIBRARY + " no es una librería para Android (arm64). Créalo de nuevo en este teléfono o con la herramienta de la guía."
-                           : LIBRARY + " is not an Android (arm64) library. Make it again on this phone or with the guide's tool.";
-            else
-                wrong = libraryVersionProblem(c[2]);
-            // (the game and its update are there, the library isn't usable: it can be made here)
-            final File buildable = wrong != null && c[0] != null && c[1] != null ? picked : null;
-            if (wrong == null) {
-                try {
-                    dump.prepare(c[0], c[1], gameDir());
-                    syncMods(picked);
-                    writeLaunch(picked, c[2]);
-                } catch (Dump.Problem p) {
-                    wrong = p.getMessage();
-                } catch (Exception e) {
-                    wrong = String.valueOf(e);
-                }
+            if (!GameImports.checkLaunchInputs(this, picked, c)) return;
+            try {
+                dump.prepare(c[0], c[1], gameDir());
+                syncMods(picked);
+                writeLaunch(picked, c[2]);
+            } catch (Dump.Problem p) {
+                wrong = p.getMessage();
+            } catch (Exception e) {
+                wrong = String.valueOf(e);
             }
             final String problem = wrong;
-            runOnUiThread(() -> {
-                GameImports.verified(this);
-                pick.setEnabled(true);
-                buildFolder = buildable;
-                buildHere.setEnabled(c[0] != null && c[1] != null);
-                if (buildable != null) buildHere.requestFocus();
-                if (problem != null) {
-                    status.setTextColor(ALERT);
-                    status.setText(problem);
-                } else {
-                    accept(picked);
-                }
-            });
+            runOnUiThread(() -> GameImports.finishVerification(this, picked, problem));
         }).start();
     }
 
@@ -891,7 +857,7 @@ public class GameFolderActivity extends Activity {
         }
     }
 
-    private void accept(File dir) {
+    void accept(File dir) {
         if (!dir.isDirectory() && !dir.mkdirs()) {
             status.setText("无法建立游戏目录");
             return;

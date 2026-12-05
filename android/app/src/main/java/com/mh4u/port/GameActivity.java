@@ -76,6 +76,7 @@ public class GameActivity extends SDLActivity {
         SaveFolder.applyPending(this);  // (Settings -> Save folder, before the game reads the save: done by the gate already)
         SaveActivity.applyPending(this);  // (an imported save, before the game reads it: done by the gate already)
         SaveParts.configureRuntime(this);
+        GameImports.fillAspectDefault(this);
         ImportCenter.configureTextures(this);
         ExtraImportActivity.applyPending(this);  // (imported event quests, before the game reads its extra data)
         super.onCreate(savedInstanceState);

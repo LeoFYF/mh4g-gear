@@ -98,7 +98,7 @@ final class Notices {
         boolean es = Look.es();
         String mine = version(a);
         SharedPreferences p = prefs(a);
-        if (!official(a) && !mine.equals(p.getString("unofficial_seen", null))) {
+        if (!GameImports.isSupportedMh4g(a) && !official(a) && !mine.equals(p.getString("unofficial_seen", null))) {
             p.edit().putString("unofficial_seen", mine).apply();
             Look.notice(a, es ? "ESTA NO ES LA VERSIÓN OFICIAL" : "THIS IS NOT THE OFFICIAL VERSION",
                     es ? "Esta copia no está firmada por khorne-hub, así que no es la versión oficial: alguien la cambió o la "

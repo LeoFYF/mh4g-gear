@@ -20,7 +20,7 @@ from string import Template
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 47
+APK_VERSION_CODE = 48
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -74,7 +74,8 @@ def patch_smali(decoded):
     text = once(text, "# instance fields", "# instance fields\n.field importBusy:Z")
     for field in ("buildFolder", "buildHere", "pick", "status", "change"):
         text = once(text, ".field private " + field + ":", ".field " + field + ":")
-    for method in ("saved()", f"contents({FILE})", f"verify({FILE})", f"libraryVersionProblem({FILE})", "hasAccess()"):
+    for method in ("saved()", f"contents({FILE})", f"verify({FILE})", f"libraryVersionProblem({FILE})",
+                   f"accept({FILE})", "hasAccess()"):
         text = once(text, ".method private " + method, ".method " + method)
         pattern = r"(?m)(invoke-direct)(/range)?( [^\n]*" + re.escape(GAME + "->" + method) + r")"
         text = re.sub(pattern, r"invoke-virtual\2\3", text)
@@ -95,20 +96,28 @@ def patch_smali(decoded):
     text = replace_method(text, f"private ready({FILE})Z", f"""    if-eqz p1, :not_ready
     invoke-virtual {{p0, p1}}, {GAME}->contents({FILE})[{FILE}
     move-result-object v0
-    invoke-static {{p0, v0}}, {GAME_IMPORTS}->ready({CONTEXT}[{FILE})Z
+    invoke-static {{p0, v0}}, {GAME_IMPORTS}->ready({GAME}[{FILE})Z
     move-result v0
     return v0
     :not_ready
     const/4 v0, 0x0
     return v0""", 1)
     text = replace_method(text, "private refreshButton()V", "    return-void")
-    text = in_method(text, "startReady()", lambda s: once(s, f"""    invoke-virtual {{p0}}, {GAME}->hasAccess()Z
-
-    move-result v1
-
-    if-eqz v1, :cond_2
-
-""", ""))
+    text = replace_method(text, "hasAccess()Z", f"""    invoke-static {{p0}}, {CENTER}->hasStorageAccess({CONTEXT})Z
+    move-result v0
+    return v0""", 1)
+    text = in_method(text, "startGame()", lambda s: add_after(s, "    .locals 2",
+        f"""    invoke-static {{p0}}, {GAME_IMPORTS}->canLaunch({GAME})Z
+    move-result v0
+    if-nez v0, :storage_granted
+    return-void
+    :storage_granted"""))
+    text = in_method(text, "onResume()", lambda s: add_after(s,
+        f"    invoke-super {{p0}}, {ACTIVITY}->onResume()V",
+        f"    invoke-static {{p0}}, {GAME_IMPORTS}->resume({GAME})V"))
+    text = in_method(text, "onRequestPermissionsResult(", lambda s: add_after(s, "    .locals 0",
+        f"""    invoke-super {{p0, p1, p2, p3}}, {ACTIVITY}->onRequestPermissionsResult(I[Ljava/lang/String;[I)V
+    invoke-static {{p0}}, {GAME_IMPORTS}->resume({GAME})V"""))
     text = in_method(text, "onActivityResult(", lambda s: add_after(s,
         f"    invoke-super {{p0, p1, p2, p3}}, {ACTIVITY}->onActivityResult(II{INTENT})V",
         f"""    invoke-static {{p0, p1, p2, p3}}, {GAME_IMPORTS}->result({GAME}II{INTENT})Z
@@ -125,9 +134,19 @@ def patch_smali(decoded):
             f"    invoke-direct {{p0}}, {GAME}->look()V", 1)
     text = in_method(text, "onActivityResult(", lambda s: finished(s, "p1", 2))
     text = in_method(text, "onResume()", lambda s: finished(s, "v0", 1))
-    text = in_method(text, "lambda$verify$8(", lambda s: once(s,
-        "    invoke-virtual {v0, v1}, Landroid/widget/Button;->setVisibility(I)V",
-        f"    invoke-static {{p0}}, {GAME_IMPORTS}->verified({GAME})V"))
+    text = replace_method(text,
+        f"private synthetic lambda$verify$8({FILE}Ljava/lang/String;{FILE})V",
+        f"""    invoke-static {{p0, p3, p2}}, {GAME_IMPORTS}->finishVerification({GAME}{FILE}Ljava/lang/String;)V
+    return-void""")
+    text = in_method(text, "lambda$verify$9(", lambda s: add_after(s,
+        f"""    invoke-virtual {{p0, p1}}, {GAME}->contents({FILE})[{FILE}
+
+    move-result-object v0""",
+        f"""    invoke-static {{p0, p1, v0}}, {GAME_IMPORTS}->checkLaunchInputs({GAME}{FILE}[{FILE})Z
+    move-result v1
+    if-nez v1, :inputs_valid
+    return-void
+    :inputs_valid"""))
     write(name, text)
 
     name = "BuilderActivity"
@@ -191,6 +210,17 @@ def patch_smali(decoded):
     return-void
 .end method
 """
+    text += f"""
+.method public onRequestPermissionsResult(I[Ljava/lang/String;[I)V
+    .locals 1
+    invoke-super {{p0, p1, p2, p3}}, {ACTIVITY}->onRequestPermissionsResult(I[Ljava/lang/String;[I)V
+    iget-object v0, p0, {field}
+    if-eqz v0, :done
+    invoke-virtual {{v0, p1}}, {CENTER}->permissionResult(I)V
+    :done
+    return-void
+.end method
+"""
     text = once(text, "(?i)0004000[0e]00126[13]00", "(?i)0004000[0e]0011d700")
     text = in_method(text, "rank(", lambda s: s.replace("00126300", "0011D700"))
     write(name, text)
@@ -230,6 +260,7 @@ def patch_smali(decoded):
 """
     text = once(text, f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V",
                 f"    invoke-static {{p0}}, {SAVE_PARTS}->configureRuntime({CONTEXT})V\n"
+                f"    invoke-static {{p0}}, {GAME_IMPORTS}->fillAspectDefault({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {CENTER}->configureTextures({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V")
     write(name, text)
@@ -241,6 +272,13 @@ def patch_smali(decoded):
     return-void""")
     text = replace_method(text, f"private static updateThen({ACTIVITY}{RUNNABLE})V", f"""    invoke-static {{p0, p1}}, {updates}->beforeGame({ACTIVITY}{RUNNABLE})V
     return-void""")
+    text = in_method(text, "beforeGame(", lambda s: add_after(s, "    .locals 7",
+        f"""    invoke-static {{p0}}, {GAME_IMPORTS}->isSupportedMh4g({CONTEXT})Z
+    move-result v0
+    if-eqz v0, :upstream_signature_notice
+    invoke-static {{p0, p1}}, {updates}->beforeGame({ACTIVITY}{RUNNABLE})V
+    return-void
+    :upstream_signature_notice"""))
     # Apktool retains the old compiler-generated classes. Stub their now-unused
     # bodies so the APK carries no updater URLs for the original project.
     text = replace_method(text, "static synthetic lambda$checkInBackground$0(Landroid/content/SharedPreferences;)V",
@@ -310,6 +348,11 @@ def patch_smali(decoded):
 
 
 def patch_native(data, locate):
+    # Keep the pinned host's native first-run writer and the regular 16:9 renderer option.
+    prior = b"# the top screen as wide as the phone's screen\nwidescreen = match\nwide_render = 1"
+    options = b"\nwidescreen = 16:9\nwide_render = 1"
+    default = b"# the default top screen aspect ratio is 16:9".ljust(len(prior) - len(options)) + options
+    data = once(data, prior, default)
     for suffix in (b"/", b"/00000000/{:08x}/"):
         original = b"{}Nintendo 3DS/{}/{}/extdata" + suffix + b"\0"
         replacement = original.replace(b"extdata", b"extitle")
@@ -364,7 +407,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("GameImports", "ImportCenter", "SaveParts", "GearUpdates", "CheatVariables", "CodeVariants")
+    keep = ("GameImports", "ImportCenter", "SaveParts", "TexturePackCheck", "GearUpdates", "CheatVariables", "CodeVariants")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
             if file.stem.split("$", 1)[0] in keep:
