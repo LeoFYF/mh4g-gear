@@ -4143,33 +4143,37 @@ std::atomic<bool> roster_visible{false};
 // menu is open, noted each frame (NotePanes), for a click on the top screen: a touch-screen group single-screen mode
 // sent there (OneScreen::FromTouchScreen) gets the stylus through its own projection, a list the game draws there gets
 // the D-pad presses that take its cursor to the entry clicked.
-// A group's panes, as onescreen.cpp reads them: + 0x08 the group's first; a pane's + 0x00 name hash, + 0x08 its kind's
-// data, + 0x10 its kind (0 sprite, 1 null, 2 text), + 0x14 the next, + 0x20 its first child. The kind's data is laid out
-// as the layout file's record from its 9th byte (tools/onescreen_table.py's Pane, less 8: the shown bits onescreen.cpp
-// has from the game, a sprite's + 0x58 and a null's + 0x24, are the records' 0x60 and 0x2C): a sprite's and a null's
-// position + 0x04, a text's + 0x20 (layout units from its parent's, x left, y up); a sprite's size + 0x10, scale + 0x18,
-// colours + 0x30 (4 RGBA), origin + 0x48 (its low byte); a null's scale + 0x10; a text's size + 0x2C, colours + 0x3C,
-// origin + 0x68 (bits 4-7); the group's own place: its object's constants (x, y), as the HUD's (pixel = centre - x).
-// TODO(in-game data): only the shown bits were seen at run time; the log's pane lines (MenuLog) show what is read.
-// Every offset NotePanes / WalkPanes read is here (PANE), in one place, to be calibrated from a menu dump (F8,
-// Mh4gRequestMenuDump: each pane's raw bytes and its data's).
+// The runtime panes (MH4G 1.2, read from F8 menu dumps; scripts/menu_dump_check.py applies the same rules offline):
+// a group (layout object): + 0x08 its first pane, + 0x44 its flags (0x400 shown); its own place: its constants' first
+// two floats (x, y, layout units as a pane's: a cursor group moves by them, e.g. y -36 two rows of 18 down).
+// A pane (0x24 bytes): + 0x00 name hash (0: a text's glyphs' null), + 0x08 its kind's data, + 0x10 its kind (0 sprite, 1
+// null, 2 text; + 0x11 its depth + 1), + 0x14 the next, + 0x18 the one before, + 0x1C its parent, + 0x20 its first child.
+// A sprite's data (0x68 bytes): + 0x10 place (x, y), + 0x20 size, + 0x28 scale, + 0x40 colours (4 RGBA, alpha the high
+// byte), + 0x54 alpha, + 0x58 flags (bit 7 shown, bit 4 flipped, bits 0-3 the origin: 0 top-left ... 8 bottom-right,
+// column by column: x = (o / 3) / 2, y = (o % 3) / 2 of the size). A null's (0x30): + 0x00 place, + 0x10 scale, + 0x20
+// alpha (0.65: a row shown dim; it has no shown bit). A text's: + 0x00 its glyphs' null's data, + 0x18 place, + 0x30 box;
+// its glyphs are sprites under the null of no name after it (what is drawn: a text has no box of its own here).
+// Places are layout units from the parent's: x to the left, y up (pixel = parent's pixel - scale * place), the root's
+// parent the screen's middle (200 or 160, 120) less the group's own place. The top screen's 400 x 240 are the window's
+// also with wide_render (the menus are stretched over the wider picture; checked against screenshots).
+// Every offset NotePanes / WalkPanes read is here (PANE), in one place; F8 (Mh4gRequestMenuDump) dumps each pane's raw
+// bytes and its data's to calibrate them again.
 struct PaneLayout {
     // the group (a layout object) and its constants
     u32 group_first = 0x08;          // the group's first pane
     u32 group_flags = 0x44;          // its flags: shown
     u32 group_shown_bit = 0x400;
-    u32 constants_x = 0x00, constants_y = 0x04;  // its place in the object's constants (pixel = centre - x)
+    u32 constants_x = 0x00, constants_y = 0x04;  // its own place in the object's constants (layout units)
     // a pane
-    u32 hash = 0x00, data = 0x08, kind = 0x10, next = 0x14, child = 0x20;
+    u32 hash = 0x00, data = 0x08, kind = 0x10, next = 0x14, parent = 0x1c, child = 0x20;
     u8 kind_sprite = 0, kind_null = 1, kind_text = 2;
     // a sprite's data
-    u32 sprite_pos = 0x04, sprite_size = 0x10, sprite_scale = 0x18, sprite_colours = 0x30, sprite_origin = 0x48;
-    u32 sprite_shown = 0x58, sprite_shown_bit = 0x80;
+    u32 sprite_pos = 0x10, sprite_size = 0x20, sprite_scale = 0x28, sprite_colours = 0x40, sprite_alpha = 0x54;
+    u32 sprite_flags = 0x58, sprite_shown_bit = 0x80, sprite_origin_mask = 0x0f;
     // a null's data
-    u32 null_pos = 0x04, null_scale = 0x10, null_shown = 0x24, null_shown_bit = 0x1;
+    u32 null_pos = 0x00, null_scale = 0x10, null_alpha = 0x20;
     // a text's data
-    u32 text_pos = 0x20, text_size = 0x2c, text_colours = 0x3c, text_origin = 0x68, text_origin_shift = 4;
-    u32 text_shown = 0x5c, text_shown_bit = 1u << 28;
+    u32 text_pos = 0x18, text_size = 0x30;
     // the screens' middles (x) and the y one, in pixels: a group's place is measured from them
     float top_centre = 200.0f, touch_centre = 160.0f, middle_y = 120.0f;
 };
@@ -4178,9 +4182,10 @@ struct PaneNote {
     u32 hash = 0, address = 0;
     s32 parent = -1;             // its parent's index (panes_*), -1: the group's own
     u8 kind = 0xff, depth = 0;
-    bool shown = false;          // its own shown bit and its parents'
-    bool solid = false;          // shown, a sprite or a text with a size and a colour, or a null over such
-    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // in its own screen's pixels (a null: its shown children's box)
+    bool shown = false;          // its own shown bit (alpha, colours) and its parents'
+    bool solid = false;          // shown, a sprite with a size, or a null over such
+    bool glyph = false;          // a text's glyphs (the null of no name, its sprites): no entry of a list
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // in its own screen's pixels (a null: its shown descendants' box)
 };
 struct GroupNote {
     u32 hash = 0, address = 0;
@@ -4203,8 +4208,9 @@ float PlaceF(RCtx* ctx, u32 a) {
 }
 
 /// The panes from `pane` on (its siblings after it) and their children, depth first: noted in panes_seen with their
-/// boxes in their screen's pixels (`centre` its middle's x), from the parent's place (x, y) and scale (sx, sy).
-void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, float sy, bool shown, int depth,
+/// boxes in their screen's pixels (`centre` its middle's x), from the parent's place (x, y: layout units, the pixel
+/// centre - x, middle - y) and scale (sx, sy). `glyph`: under a text's glyphs' null.
+void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, float sy, bool shown, bool glyph, int depth,
                float centre) {
     const PaneLayout& L = PANE;
     for (int n = 0; DataPointer(pane) && n < 512 && panes_seen.size() < PANES_MAX; ++n, pane = rd32(ctx, pane + L.next)) {
@@ -4214,8 +4220,9 @@ void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, floa
         const u8 kind = static_cast<u8>(rd8(ctx, pane + L.kind));
         const bool sprite = kind == L.kind_sprite, null = kind == L.kind_null, text = kind == L.kind_text;
         p.kind = sprite ? 0 : null ? 1 : text ? 2 : kind;
+        p.glyph = glyph || (null && p.hash == 0);
         float px = 0, py = 0, scx = 1, scy = 1, w = 0, h = 0;
-        u32 origin = 0, colours = 0;
+        u32 origin = 0;
         bool own = true;
         if (DataPointer(data) && (sprite || null || text)) {
             const u32 at = text ? L.text_pos : sprite ? L.sprite_pos : L.null_pos;
@@ -4223,15 +4230,14 @@ void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, floa
             if (sprite) {
                 w = PlaceF(ctx, data + L.sprite_size), h = PlaceF(ctx, data + L.sprite_size + 4);
                 scx = PlaceF(ctx, data + L.sprite_scale), scy = PlaceF(ctx, data + L.sprite_scale + 4);
-                origin = rd32(ctx, data + L.sprite_origin) & 0xff, colours = data + L.sprite_colours;
-                own = (rd32(ctx, data + L.sprite_shown) & L.sprite_shown_bit) != 0;
+                const u32 flags = rd32(ctx, data + L.sprite_flags);
+                origin = flags & L.sprite_origin_mask;
+                bool clear = true;  // (all four colours' alpha 0)
+                for (u32 i = 0; i < 4 && clear; ++i) clear = rd8(ctx, data + L.sprite_colours + 4 * i + 3) == 0;
+                own = (flags & L.sprite_shown_bit) && !clear && !(ReadF32(ctx, data + L.sprite_alpha) <= 0.0f);
             } else if (null) {
                 scx = PlaceF(ctx, data + L.null_scale), scy = PlaceF(ctx, data + L.null_scale + 4);
-                own = (rd32(ctx, data + L.null_shown) & L.null_shown_bit) != 0;
-            } else {
-                w = PlaceF(ctx, data + L.text_size), h = PlaceF(ctx, data + L.text_size + 4);
-                origin = rd32(ctx, data + L.text_origin) >> L.text_origin_shift & 0xf, colours = data + L.text_colours;
-                own = (rd32(ctx, data + L.text_shown) & L.text_shown_bit) != 0;
+                own = !(ReadF32(ctx, data + L.null_alpha) <= 0.0f);
             }
         }
         if (!std::isfinite(px) || !std::isfinite(py)) px = py = 0, own = false;
@@ -4239,26 +4245,24 @@ void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, floa
         if (!std::isfinite(w) || !std::isfinite(h)) w = h = 0;
         p.shown = shown && own;
         const float cx = x + sx * px, cy = y + sy * py;
-        if ((sprite || text) && w != 0 && h != 0) {
-            // (tools/onescreen_table.py's reference_box: pixel = centre - place; the origin a fraction of the size)
-            const float ww = w * (sprite ? scx : 1.0f) * sx, hh = h * (sprite ? scy : 1.0f) * sy;
+        if (sprite && w > 0 && h > 0) {
+            // (pixel = centre - place; the origin a fraction of the size, column by column)
+            const float ww = w * scx * sx, hh = h * scy * sy;
             const float fx = origin > 8 ? 0.0f : static_cast<float>(origin / 3) / 2.0f;
             const float fy = origin > 8 ? 0.0f : static_cast<float>(origin % 3) / 2.0f;
-            const float ox = centre - cx, oy = L.middle_y - cy;
-            const float ax = ox - fx * ww, bx = ox + (1 - fx) * ww, ay = oy - fy * hh, by = oy + (1 - fy) * hh;
-            p.x0 = std::min(ax, bx), p.x1 = std::max(ax, bx), p.y0 = std::min(ay, by), p.y1 = std::max(ay, by);
-            bool clear = colours != 0;
-            for (u32 i = 0; i < 4 && clear; ++i) clear = rd8(ctx, colours + 4 * i + 3) == 0;
-            p.solid = p.shown && !clear && p.x1 - p.x0 >= 1 && p.y1 - p.y0 >= 1;
+            const float ax = centre - cx - fx * ww, ay = L.middle_y - cy - fy * hh;
+            p.x0 = std::min(ax, ax + ww), p.x1 = std::max(ax, ax + ww), p.y0 = std::min(ay, ay + hh),
+            p.y1 = std::max(ay, ay + hh);
+            p.solid = p.shown && p.x1 - p.x0 >= 1 && p.y1 - p.y0 >= 1;
         }
         const s32 index = static_cast<s32>(panes_seen.size());
         panes_seen.push_back(p);
         const u32 child = rd32(ctx, pane + L.child);
         if (DataPointer(child) && depth < 12) {
             const std::size_t from = panes_seen.size();
-            WalkPanes(ctx, child, index, cx, cy, null ? sx * scx : sx, null ? sy * scy : sy, p.shown,
+            WalkPanes(ctx, child, index, cx, cy, null ? sx * scx : sx, null ? sy * scy : sy, p.shown, p.glyph,
                       depth + 1, centre);
-            if (null) {  // (a null: its shown children's box)
+            if (null) {  // (a null: its shown descendants' box)
                 PaneNote& q = panes_seen[index];
                 bool any = false;
                 for (std::size_t i = from; i < panes_seen.size(); ++i) {
@@ -4301,7 +4305,7 @@ std::vector<DumpGroup> dump_groups;
 std::vector<DumpPane> dump_panes;
 std::string dump_text;           // the dump written (under game_state_mutex)
 bool dump_ready = false;
-constexpr std::size_t DUMP_PANES_MAX = 400, DUMP_GROUP_PANES = 120, DUMP_GROUPS_MAX = 128, DUMP_BYTES_MAX = 2u << 20;
+constexpr std::size_t DUMP_PANES_MAX = 1500, DUMP_GROUP_PANES = 240, DUMP_GROUPS_MAX = 128, DUMP_BYTES_MAX = 8u << 20;
 std::string DumpText();          // (with the menu mouse, below)
 
 /// `n` bytes of the game's memory at `a` (little-endian words), if it is data; zeros otherwise.
@@ -4363,7 +4367,7 @@ void NotePanes(RCtx* ctx, u32 object, u32 constants, u32 screen) {
         g.from_touch = OneScreen::FromTouchScreen(object);
         if (moved_object == object) g.move = moved_move;
         g.first = static_cast<u32>(panes_seen.size());
-        WalkPanes(ctx, rd32(ctx, object + PANE.group_first), -1, gx, gy, 1.0f, 1.0f, true, 0,
+        WalkPanes(ctx, rd32(ctx, object + PANE.group_first), -1, gx, gy, 1.0f, 1.0f, true, false, 0,
                   g.from_touch ? PANE.touch_centre : PANE.top_centre);
         g.count = static_cast<u32>(panes_seen.size()) - g.first;
         bool any = false;
@@ -5017,16 +5021,23 @@ u32 SubtreeEnd(u32 i, u32 end) {
     return j;
 }
 
+/// The area two boxes share.
+float Inter(const Box& a, const Box& b) {
+    return Box{std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::min(a.x1, b.x1), std::min(a.y1, b.y1)}.area();
+}
+
 /// A list: the entries (repeated panes, siblings of one kind and size, side by side), their rows and columns.
 struct List {
     std::vector<u32> entries;    // panes_shown's
-    std::vector<Box> boxes;      // on the top screen
+    std::vector<Box> boxes;      // on the top screen (an entry drawn in pieces: all of them, Widen)
+    std::vector<u32> parts;      // the other pieces of the entries (Widen)
     std::vector<int> row, col;
     int rows = 0, cols = 0;
     int clicked = -1;            // the entry under the pointer
     u32 twin = 0;                // a pane of the entries' kind and size over one of them (the cursor), or 0
     int twin_entry = -1;
 };
+constexpr float MIN_ENTRY = 8.0f;  // an entry's least width and height (smaller: icons, glyphs)
 
 /// Distinct places along one axis (a gap over `tolerance` between neighbours starts the next): each value's index.
 int Bands(const std::vector<float>& v, float tolerance, std::vector<int>* index) {
@@ -5043,20 +5054,104 @@ int Bands(const std::vector<float>& v, float tolerance, std::vector<int>* index)
     return band + 1;
 }
 
-/// The list of group `gi` under the top screen's (x, y): of the sets of sibling panes alike (kind, size within 2.5
-/// pixels, apart from each other) with one under the pointer, the largest (then the one of the larger entries: the rows'
-/// grounds before their texts, the size a highlight has).
+/// The entries side by side, not far apart: along each axis they spread on, the step between neighbours at most twice
+/// the entries' size (the two ends of one frame are no list).
+bool CloseSet(const std::vector<Box>& boxes) {
+    for (int axis = 0; axis < 2; ++axis) {
+        std::vector<float> mids;
+        float size = 1e9f;
+        for (const Box& b : boxes) {
+            mids.push_back(axis == 0 ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2);
+            size = std::min(size, axis == 0 ? b.w() : b.h());
+        }
+        std::sort(mids.begin(), mids.end());
+        float step = 1e9f;
+        for (std::size_t i = 1; i < mids.size(); ++i) {
+            if (mids[i] - mids[i - 1] > size / 2) step = std::min(step, mids[i] - mids[i - 1]);
+        }
+        if (step < 1e9f && step > 2 * size + 2) return false;
+    }
+    return true;
+}
+
+/// One list drawn under two parents (a menu's first rows under one null, the rest under another): sets alike (kind,
+/// size within 2.5 pixels, depth) of other parents, in one column (or row) with them, apart and not far, become one.
+void MergeSets(std::vector<List>* sets) {
+    const auto& P = mh4g::panes_shown;
+    for (std::size_t k = 0; k < sets->size(); ++k) {
+        for (std::size_t j = k + 1; j < sets->size();) {
+            List& a = (*sets)[k];
+            const List& b = (*sets)[j];
+            const PaneNote &na = P[a.entries[0]], &nb = P[b.entries[0]];
+            const Box &ba = a.boxes[0], &bb = b.boxes[0];
+            std::vector<Box> boxes = a.boxes;
+            boxes.insert(boxes.end(), b.boxes.begin(), b.boxes.end());
+            const bool alike = na.kind == nb.kind && na.depth == nb.depth && na.parent != nb.parent &&
+                               std::fabs(ba.w() - bb.w()) <= 2.5f && std::fabs(ba.h() - bb.h()) <= 2.5f;
+            bool column = true, row = true, apart = true;
+            for (std::size_t p = 0; p < boxes.size(); ++p) {
+                column &= std::fabs(boxes[p].x0 - ba.x0) <= 2 && std::fabs(boxes[p].x1 - ba.x1) <= 2;
+                row &= std::fabs(boxes[p].y0 - ba.y0) <= 2 && std::fabs(boxes[p].y1 - ba.y1) <= 2;
+                for (std::size_t q = p + 1; q < boxes.size() && apart; ++q) apart = IoU(boxes[p], boxes[q]) <= 0.15f;
+            }
+            if (!(alike && (column || row) && apart && CloseSet(boxes))) {
+                ++j;
+                continue;
+            }
+            if (a.twin == 0 && b.twin != 0)
+                a.twin = b.twin, a.twin_entry = b.twin_entry + static_cast<int>(a.entries.size());
+            a.entries.insert(a.entries.end(), b.entries.begin(), b.entries.end());
+            a.boxes = std::move(boxes);
+            sets->erase(sets->begin() + static_cast<std::ptrdiff_t>(j));
+        }
+    }
+}
+
+/// An entry drawn in pieces (a row's left part and its right end: siblings of other sizes): each entry of a list of one
+/// column (or one row) grows by the solid siblings beside it of its height (width), touching it, not over another entry.
+void Widen(const GroupNote& g, List* l) {
+    const auto& P = mh4g::panes_shown;
+    if (l->cols != 1 && l->rows != 1) return;
+    const bool across = l->cols == 1;  // (one column: rows, grown to the left and right)
+    const u32 end = g.first + g.count;
+    for (std::size_t e = 0; e < l->entries.size(); ++e) {
+        for (int pass = 0; pass < 4; ++pass) {
+            bool grown = false;
+            for (u32 j = g.first; j < end; ++j) {
+                const PaneNote& q = P[j];
+                if (!q.solid || q.glyph || q.parent != P[l->entries[e]].parent) continue;
+                if (std::find(l->entries.begin(), l->entries.end(), j) != l->entries.end()) continue;
+                const Box b = l->boxes[e], qb = PaneTop(g, q);
+                const bool fits = across ? std::fabs(qb.y0 - b.y0) <= 2 && std::fabs(qb.y1 - b.y1) <= 2 &&
+                                               qb.x0 <= b.x1 + 2 && qb.x1 >= b.x0 - 2
+                                         : std::fabs(qb.x0 - b.x0) <= 2 && std::fabs(qb.x1 - b.x1) <= 2 &&
+                                               qb.y0 <= b.y1 + 2 && qb.y1 >= b.y0 - 2;
+                const Box u{std::min(b.x0, qb.x0), std::min(b.y0, qb.y0), std::max(b.x1, qb.x1), std::max(b.y1, qb.y1)};
+                if (!fits || (u.x0 == b.x0 && u.y0 == b.y0 && u.x1 == b.x1 && u.y1 == b.y1)) continue;
+                bool over = false;
+                for (std::size_t k = 0; k < l->boxes.size() && !over; ++k) over = k != e && IoU(u, l->boxes[k]) > 0.15f;
+                if (over) continue;
+                l->boxes[e] = u, l->parts.push_back(j), grown = true;
+            }
+            if (!grown) break;
+        }
+    }
+}
+
+/// The list of group `g` under the top screen's (x, y): of the sets of sibling panes alike (kind, size within 2.5
+/// pixels, apart from each other and not far, no text's glyphs; one list under two parents merged, MergeSets) with one
+/// under the pointer, the one of the most entries (then of the larger ones). `need_click` false: the largest.
 bool FindList(const GroupNote& g, float x, float y, List* out, bool need_click = true) {
     const auto& P = mh4g::panes_shown;
     const u32 end = g.first + g.count;
     std::vector<u32> solid;
     for (u32 i = g.first; i < end; ++i) {
-        if (!P[i].solid) continue;
+        if (!P[i].solid || P[i].glyph) continue;
         const Box b = PaneTop(g, P[i]);
-        if (b.w() >= 3 && b.h() >= 3 && b.w() < 400 && b.h() < 240) solid.push_back(i);
+        if (b.w() >= MIN_ENTRY && b.h() >= MIN_ENTRY && b.w() < 400 && b.h() < 240) solid.push_back(i);
     }
     std::stable_sort(solid.begin(), solid.end(), [&](u32 a, u32 b) { return P[a].parent < P[b].parent; });
-    bool found = false;
+    std::vector<List> sets;
     std::vector<bool> taken(solid.size(), false);
     for (std::size_t s = 0; s < solid.size(); ++s) {
         if (taken[s]) continue;
@@ -5088,30 +5183,36 @@ bool FindList(const GroupNote& g, float x, float y, List* out, bool need_click =
                 }
             }
         }
-        if (!apart || l.entries.size() < 2) continue;
+        if (!apart || l.entries.size() < 2 || !CloseSet(l.boxes)) continue;
+        sets.push_back(std::move(l));
+    }
+    MergeSets(&sets);
+    bool found = false;
+    for (List& l : sets) {
+        std::vector<float> cx, cy;
+        float mw = 1e9f, mh = 1e9f;
+        for (const Box& b : l.boxes) {
+            cx.push_back((b.x0 + b.x1) / 2), cy.push_back((b.y0 + b.y1) / 2);
+            mw = std::min(mw, b.w()), mh = std::min(mh, b.h());
+        }
+        l.rows = Bands(cy, mh / 2, &l.row);
+        l.cols = Bands(cx, mw / 2, &l.col);
+        Widen(g, &l);
         for (std::size_t e = 0; e < l.boxes.size(); ++e) {
             if (l.boxes[e].in(x, y, 1.0f)) l.clicked = static_cast<int>(e);
         }
         if (l.clicked < 0 && need_click) continue;
         const bool better = !found || l.entries.size() > out->entries.size() ||
                             (l.entries.size() == out->entries.size() && l.boxes[0].area() > out->boxes[0].area());
-        if (better) *out = std::move(l), found = true;
+        if (better) *out = l, found = true;
     }
-    if (!found) return false;
-    std::vector<float> cx, cy;
-    float mw = 1e9f, mh = 1e9f;
-    for (const Box& b : out->boxes) {
-        cx.push_back((b.x0 + b.x1) / 2), cy.push_back((b.y0 + b.y1) / 2);
-        mw = std::min(mw, b.w()), mh = std::min(mh, b.h());
-    }
-    out->rows = Bands(cy, mh / 2, &out->row);
-    out->cols = Bands(cx, mw / 2, &out->col);
-    return true;
+    return found;
 }
 
 /// The entry of `l` (group `gi`'s) the cursor is on, and how it was told: the entries' twin; a pane of a group drawn on the
-/// top screen over that one entry alone (not the entries' own panes, nor one of a set over each); or a pane every entry
-/// has but that entry alone shows.
+/// top screen over that one entry alone (not the entries' own panes, nor one of a set over each; of two groups each
+/// over one entry, a cursor group of its own as ui401_koumoku_carsor, the one that fits its entry best); or a pane every
+/// entry has but that entry alone shows.
 int FindCursor(int gi, const List& l, const char** how) {
     const auto& P = mh4g::panes_shown;
     const auto& G = mh4g::groups_shown;
@@ -5127,11 +5228,14 @@ int FindCursor(int gi, const List& l, const char** how) {
         s32 parent;
         u8 kind;
         int w, h;
+        float miss;              // how far its edges are from the entry's (in the entry's sizes)
     };
     std::vector<Over> over;
     // (the list group's panes that are no cursor: the entries, theirs, and the panes that hold them)
     std::vector<bool> mine(lg.count, false);
-    for (const u32 e : l.entries) {
+    std::vector<u32> own = l.entries;
+    own.insert(own.end(), l.parts.begin(), l.parts.end());
+    for (const u32 e : own) {
         const u32 e_end = SubtreeEnd(e, lg.first + lg.count);
         for (u32 i = e; i < e_end; ++i) mine[i - lg.first] = true;
         for (s32 a = P[e].parent; a >= static_cast<s32>(lg.first) && !mine[a - lg.first]; a = P[a].parent)
@@ -5143,7 +5247,7 @@ int FindCursor(int gi, const List& l, const char** how) {
         const u32 end = g.first + g.count;
         for (u32 i = g.first; i < end; ++i) {
             const PaneNote& p = P[i];
-            if (!p.solid || (p.kind != 0 && p.kind != 1)) continue;
+            if (!p.solid || p.glyph || (p.kind != 0 && p.kind != 1)) continue;
             if (g2 == gi && mine[i - lg.first]) continue;
             const Box b = PaneTop(g, p);
             float best = 0, second = 0;
@@ -5153,14 +5257,18 @@ int FindCursor(int gi, const List& l, const char** how) {
                 if (o > best) second = best, best = o, at = static_cast<int>(e);
                 else if (o > second) second = o;
             }
-            // (over that entry alone, about its size: a highlight a little larger or smaller than the entry, its middle
-            // on the entry's)
-            const Box& eb = at >= 0 ? l.boxes[at] : b;
-            const float ratio = eb.area() > 0 ? b.area() / eb.area() : 0;
-            const float mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
-            if (at >= 0 && best >= 0.6f && second < 0.3f && ratio > 0.3f && ratio < 4.0f &&
-                eb.in(mx, my, std::min(eb.w(), eb.h()) / 2))
-                over.push_back({at, g2, p.parent, p.kind, static_cast<int>(b.w() + .5f), static_cast<int>(b.h() + .5f)});
+            if (at < 0) continue;
+            // (over that entry alone, about its size: the pane mostly on the entry, the entry mostly under it, its
+            // middle on the entry)
+            const Box& eb = l.boxes[at];
+            const float n = Inter(b, eb), mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+            if (second < 0.3f && b.area() > 0 && eb.area() > 0 && n / b.area() >= 0.6f && n / eb.area() >= 0.6f &&
+                eb.in(mx, my, 2.0f)) {
+                const float miss = (std::fabs(b.x0 - eb.x0) + std::fabs(b.x1 - eb.x1)) / eb.w() +
+                                   (std::fabs(b.y0 - eb.y0) + std::fabs(b.y1 - eb.y1)) / eb.h();
+                over.push_back({at, g2, p.parent, p.kind, static_cast<int>(b.w() + .5f), static_cast<int>(b.h() + .5f),
+                                miss});
+            }
         }
     }
     auto one_entry = [](const std::vector<Over>& v) {
@@ -5172,7 +5280,19 @@ int FindCursor(int gi, const List& l, const char** how) {
         return e;
     };
     int e = one_entry(over);
-    if (e == -2) {  // (sets of panes over each entry are the rows' own: not the cursor)
+    if (e == -2) {  // (another group whose panes are all over one entry, the best fit)
+        const Over* fit = nullptr;
+        for (const Over& o : over) {
+            if (o.group == gi) continue;
+            std::vector<Over> its;
+            for (const Over& q : over) {
+                if (q.group == o.group) its.push_back(q);
+            }
+            if (one_entry(its) >= 0 && (!fit || o.miss < fit->miss)) fit = &o;
+        }
+        e = fit ? fit->entry : -2;
+    }
+    if (e < 0 && !over.empty()) {  // (sets of panes over each entry are the rows' own: not the cursor)
         std::vector<Over> alone;
         for (const Over& o : over) {
             int same = 0;
@@ -5319,7 +5439,7 @@ MenuClick MenuClickLocked(float x, float y, bool quiet) {
     const char* why = "";
     for (int gi = static_cast<int>(G.size()) - 1; gi >= 0; --gi) {
         const GroupNote& g = G[gi];
-        if (g.from_touch || !(g.x1 > g.x0) || !OnTop(g, g.x0, g.y0, g.x1, g.y1).in(x, y)) continue;
+        if (g.from_touch || !(g.x1 > g.x0) || !OnTop(g, g.x0, g.y0, g.x1, g.y1).in(x, y, 1.0f)) continue;
         List l;
         if (!FindList(g, x, y, &l)) {
             if (unread < 0) unread = gi, why = "no entries (repeated panes) under the pointer";
@@ -5418,14 +5538,15 @@ std::string DumpText() {
                      "dumped (at most {})\n", game_state.frame, game_state.menu, dump_groups.size(), groups_shown.size(),
                      dump_panes.size(), DUMP_PANES_MAX);
     t += "Pane offsets (hooks.cpp PaneLayout PANE): ";
-    t += fmt::format("group first +{:X} flags +{:X} shown {:X}; pane hash +{:X} data +{:X} kind +{:X} next +{:X} child "
-                     "+{:X}; sprite pos +{:X} size +{:X} scale +{:X} colours +{:X} origin +{:X} shown +{:X}/{:X}; null "
-                     "pos +{:X} scale +{:X} shown +{:X}/{:X}; text pos +{:X} size +{:X} colours +{:X} origin +{:X}>>{} "
-                     "shown +{:X}/{:X}\n", PANE.group_first, PANE.group_flags, PANE.group_shown_bit, PANE.hash,
-                     PANE.data, PANE.kind, PANE.next, PANE.child, PANE.sprite_pos, PANE.sprite_size, PANE.sprite_scale,
-                     PANE.sprite_colours, PANE.sprite_origin, PANE.sprite_shown, PANE.sprite_shown_bit, PANE.null_pos,
-                     PANE.null_scale, PANE.null_shown, PANE.null_shown_bit, PANE.text_pos, PANE.text_size,
-                     PANE.text_colours, PANE.text_origin, PANE.text_origin_shift, PANE.text_shown, PANE.text_shown_bit);
+    t += fmt::format("group first +{:X} flags +{:X} shown {:X}, place constants +{:X} +{:X}; pane hash +{:X} data +{:X} "
+                     "kind +{:X} next +{:X} parent +{:X} child +{:X}; sprite pos +{:X} size +{:X} scale +{:X} colours "
+                     "+{:X} alpha +{:X} flags +{:X} (shown {:X}, origin {:X}); null pos +{:X} scale +{:X} alpha +{:X}; "
+                     "text pos +{:X} box +{:X} (x left, y up)\n", PANE.group_first, PANE.group_flags,
+                     PANE.group_shown_bit, PANE.constants_x, PANE.constants_y, PANE.hash, PANE.data, PANE.kind,
+                     PANE.next, PANE.parent, PANE.child, PANE.sprite_pos, PANE.sprite_size, PANE.sprite_scale,
+                     PANE.sprite_colours, PANE.sprite_alpha, PANE.sprite_flags, PANE.sprite_shown_bit,
+                     PANE.sprite_origin_mask, PANE.null_pos, PANE.null_scale, PANE.null_alpha, PANE.text_pos,
+                     PANE.text_size);
 
     // the menu mouse at the pointer
     t += "\n== The menu mouse at the pointer\n";
