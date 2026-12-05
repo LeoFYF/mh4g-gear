@@ -81,7 +81,7 @@ void OpenScreen(const char* why) {
     Put(line);
 }
 
-// "MH4U.exe+0x1234" for an address in a module, else the address alone
+// "MH4G.exe+0x1234" for an address in a module, else the address alone
 void Where(uint64_t pc, char* out, size_t size) {
     HMODULE m = nullptr;
     char path[MAX_PATH];

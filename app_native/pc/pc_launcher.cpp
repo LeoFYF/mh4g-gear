@@ -408,10 +408,10 @@ const char* FailureText(const char* stage) {
                  "carpeta builder de MH4U, o Empezar de cero y borrar las herramientas, y vuelve a intentarlo.");
     if (s == "recompile" || s == "shaders" || s == "compile" || s == "link")
         return T("The tool failed while building the code. Try again: it goes on from where it stopped. If your antivirus "
-                 "removed zig.exe, allow MH4U's builder folder. If it fails again, share builder_log.txt (beside MH4U.exe).",
+                 "removed zig.exe, allow MH4U's builder folder. If it fails again, share builder_log.txt (beside MH4G.exe).",
                  "La herramienta falló al crear el código. Vuelve a intentarlo: sigue desde donde quedó. Si tu antivirus "
                  "borró zig.exe, permite la carpeta builder de MH4U. Si vuelve a fallar, comparte builder_log.txt (junto a "
-                 "MH4U.exe).");
+                 "MH4G.exe).");
     if (s == "install")
         return T("The game code couldn't be put in the game folder. Close the game if it is open in another window, check "
                  "the space and the access to the folder, and try again.",
@@ -867,9 +867,9 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
                 : done                          ? std::string(T("The game code is ready.", "El código del juego está listo."))
                 : f.base.empty() || f.update.empty()
                     ? std::string(T("The game or its update is missing from the folder.", "Falta el juego o su actualización en la carpeta."))
-                : !info.scripts_ok ? std::string(T("builder_tools.zip or zigcc.exe is missing beside MH4U.exe: unzip the whole "
+                : !info.scripts_ok ? std::string(T("builder_tools.zip or zigcc.exe is missing beside MH4G.exe: unzip the whole "
                                                    "MH4U-PC zip again.",
-                                                   "Falta builder_tools.zip o zigcc.exe junto a MH4U.exe: vuelve a descomprimir "
+                                                   "Falta builder_tools.zip o zigcc.exe junto a MH4G.exe: vuelve a descomprimir "
                                                    "todo el zip MH4U-PC."))
                 : f.problem.empty() ? std::string(T("The game code here is up to date. Build again makes it anew.",
                                                     "El código del juego de esta carpeta está al día. Crear de nuevo lo vuelve "

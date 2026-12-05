@@ -447,7 +447,7 @@ def main(argv=None) -> int:
                     help="build the library for the port's Android app (arm64) instead of this PC; with "
                          "--native, for the native app (libmh4g_code_native.so)")
     ap.add_argument("--pc", action="store_true",
-                    help="build the library for the port's PC app (MH4U.exe, Windows x64; implies --native): "
+                    help="build the library for the port's PC app (MH4G.exe, Windows x64; implies --native): "
                          "mh4g_code_native.dll and its .id, in <out>/recomp/pc/; with --print-id, print the PC app's id")
     ap.add_argument("--any-version", action="store_true", help="don't insist on a known code.bin")
     ap.add_argument("--mods", metavar="AZAHAR_USER_DIR",
@@ -710,7 +710,7 @@ def main(argv=None) -> int:
               f"next: copy it to your device, into Azahar's user folder as recomp/{name}")
     if args.pc:
         print(f"next: copy {name} and {os.path.basename(id_path(name))} into your game folder, beside the game and its "
-              "update (MH4U.exe looks for them there)")
+              "update (MH4G.exe looks for them there)")
     if args.install:
         dest_dir = os.path.join(args.install, "recomp")
         os.makedirs(dest_dir, exist_ok=True)

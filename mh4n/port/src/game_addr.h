@@ -58,6 +58,8 @@ inline constexpr GameAddressPair kMh4gJpnAddresses[] = {
     {0x0010d934, 0x0010d934},  // nn::svc::SleepThread (hooks.cpp SVC_SLEEP_THREAD)
     {0x006442f8, 0x0062d8c0},  // sMain::updateFrameTiming (hooks.cpp CALL_GAME_RETURN)
     {0x01057194, 0x01037bbc},  // sMhMain* (hooks.cpp SMAIN_INSTANCE)
+    {0x0092600c, 0x0090f870},  // FN_CARVE_POINT (gather.cpp; config/shifts/mh4g-jpn-zh-onescreen.txt)
+    {0x00e6b544, 0x00e4aff0},  // VT_CLBMAIN (hooks.cpp, weapon_tree.cpp; Gear's MH4G lobby check)
 };
 
 inline bool ShiftedAddress(std::string_view key, std::uint32_t usa, std::uint32_t* here) {

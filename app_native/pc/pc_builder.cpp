@@ -702,7 +702,7 @@ Result install_scripts() {
     wjoin(zig_cc, MAX_PATH, g_exe_dir, L"zigcc.exe");
     WIN32_FILE_ATTRIBUTE_DATA a;
     if (!GetFileAttributesExW(zip, GetFileExInfoStandard, &a) || !exists(zig_cc)) {
-        why(&r, "builder_tools.zip or zigcc.exe is not beside MH4U.exe: unzip all of the program's zip again");
+        why(&r, "builder_tools.zip or zigcc.exe is not beside MH4G.exe: unzip all of the program's zip again");
         return r;
     }
     char stamp[200], text[200];

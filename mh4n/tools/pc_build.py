@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the game's code library (MH4G Japanese 1.2 Chinese-patch, mh4g_code_native.dll) for PC INSIDE MH4U.exe (the game folder screen's "Build the game code on this PC", and
+"""Builds the game's code library (MH4G Japanese 1.2 Chinese-patch, mh4g_code_native.dll) for PC INSIDE MH4G.exe (the game folder screen's "Build the game code on this PC", and
 F1, System, Game code): the same tools/build_game.py a player runs by hand (--pc), with Zig's C compiler instead of
 llvm-mingw (--cc: the program's zigcc.exe, which runs `zig cc` for Windows) and a work folder that is kept (--work), so
 that a run cut short goes on from where it stopped. The PC's counterpart of tools/android/phone_build.py, whose "@@"
@@ -127,7 +127,7 @@ def main(argv=None) -> int:
     ap.add_argument("--dest", required=True, help="the folder the library and its .id go to (the game folder)")
     ap.add_argument("--cc", required=True, help="the C compiler (the program's zigcc.exe)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
-    ap.add_argument("--expect-id", default="", help="the id MH4U.exe wants: anything else stops before the long part")
+    ap.add_argument("--expect-id", default="", help="the id MH4G.exe wants: anything else stops before the long part")
     ap.add_argument("--clean", action="store_true", help="once the library is in place, delete the work folder")
     args = ap.parse_args(argv)
 

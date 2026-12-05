@@ -24,9 +24,9 @@ const char* pc_build_help() {
 
 // Credits & Licenses: the licenses folder that comes in the MH4U-PC zip, beside MH4U.exe
 const char* pc_licenses_help() {
-    return say("Opens the licenses folder beside MH4U.exe: the licenses of the software this program is made with, and "
+    return say("Opens the licenses folder beside MH4G.exe: the licenses of the software this program is made with, and "
                "this program's own with its additional terms.",
-               "Abre la carpeta licenses junto a MH4U.exe: las licencias del software con que está hecho este programa, y "
+               "Abre la carpeta licenses junto a MH4G.exe: las licencias del software con que está hecho este programa, y "
                "la de este programa con sus términos adicionales.");
 }
 
