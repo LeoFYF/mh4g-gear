@@ -490,6 +490,17 @@ u32 mouse_ctx_bits(int button) {
     const bool hunt = mouse_ctx() == MouseCtx::Hunt;
     return button == SDL_BUTTON_LEFT ? (hunt ? mh4n::kPadX : mh4n::kPadA) : button == SDL_BUTTON_RIGHT ? (hunt ? mh4n::kPadA : mh4n::kPadB) : 0;
 }
+// R by weapon state, in a hunt (the PC's): Shift is R (running) only with the weapon sheathed, the mouse's side buttons
+// (X1, X2) only with it out. In a menu or out of a quest (no weapon context) Shift is R as it is (a menu's paging) and
+// the side buttons are nothing special. Only these codes, on the R keybind: any other key is as it is bound
+bool is_r_shift(int c) { return c == SDL_SCANCODE_LSHIFT || c == SDL_SCANCODE_RSHIFT; }
+bool is_r_side(int c) { return c == kKeyMouse + SDL_BUTTON_X1 || c == kKeyMouse + SDL_BUTTON_X2; }
+bool r_code_ok(int b, int code) {
+    if (b != BIND_R || (!is_r_shift(code) && !is_r_side(code))) return true;
+    if (mouse_ctx() != MouseCtx::Hunt) return is_r_shift(code);
+    const bool out = Port::Hooks::CurrentGameState().weapon_drawn == 1;
+    return is_r_shift(code) ? !out : out;
+}
 bool mouse_a_ok() {
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
     if (g.weapon_drawn == 1 || g.menu == 1 || g.front_end == 1) return true;
@@ -538,6 +549,7 @@ bool bind_held(int b) {
         if (!code) continue;
         if (b == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;
         if (is_ctx_bind(b) && is_ctx_click(code)) continue;  // (the mouse context's)
+        if (!r_code_ok(b, code)) continue;  // (R: Shift sheathed, a side button weapon out)
         if (bind_taps(b) && is_tap_mod(code)) {
             if (SDL_GetTicks() < g_mod_until[code - SDL_SCANCODE_LCTRL]) return true;
             continue;
@@ -562,6 +574,7 @@ u32 code_bits(int code) {
 #ifndef __ANDROID__
         if (i == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;  // (another button with the weapon sheathed)
         if (is_ctx_bind(i) && is_ctx_click(code)) continue;  // (the left and right clicks: the mouse context's)
+        if (!r_code_ok(i, code)) continue;  // (R: Shift sheathed, a side button weapon out)
         for (int k = 0; k < 4; k++)  // (a menu's: the movement keys are the D-pad)
             if (g_keys_menu && i == kMoveBinds[k]) b |= kMoveDpad[k];
 #endif
@@ -1427,6 +1440,16 @@ ControlsInput controls_input(std::uint32_t game_frame) {
             for (int k = 0; k < kBindKeys; k++)
                 if (is_mouse_code(g_set.binds.keys[BIND_A][k]) && !is_ctx_click(g_set.binds.keys[BIND_A][k]) && code_held(g_set.binds.keys[BIND_A][k])) pressed(mh4n::kPadA);
     }
+    {  // (R's Shift or side button: eligible as the weapon is drawn or sheathed while held - a press from now; the held
+       // bit simply drops when it stops being eligible, so R is let go cleanly)
+        static bool was_r[3] = {};
+        const int codes[3] = {SDL_SCANCODE_LSHIFT, kKeyMouse + SDL_BUTTON_X1, kKeyMouse + SDL_BUTTON_X2};
+        for (int i = 0; i < 3; i++) {
+            const bool on = bind_has(BIND_R, codes[i]) && code_held(codes[i]) && r_code_ok(BIND_R, codes[i]);
+            if (on && !was_r[i]) pressed(mh4n::kPadR);
+            was_r[i] = on;
+        }
+    }
 #endif
 #ifndef __ANDROID__
     {  // (the menu mouse: one wheel notch a press, let go on the next frame; nothing once the menu is not engaged)
@@ -1645,14 +1668,14 @@ Keybinds controls_default_binds() {
     };
     set(BIND_MOVE_UP, {SDL_SCANCODE_W}), set(BIND_MOVE_DOWN, {SDL_SCANCODE_S});
     set(BIND_MOVE_LEFT, {SDL_SCANCODE_A}), set(BIND_MOVE_RIGHT, {SDL_SCANCODE_D});
-    set(BIND_WALK, {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT});
+    set(BIND_WALK, {SDL_SCANCODE_RSHIFT});  // (Left Shift is R's, sheathed)
     set(BIND_CAM_UP, {SDL_SCANCODE_I}), set(BIND_CAM_DOWN, {SDL_SCANCODE_K});
     set(BIND_CAM_LEFT, {SDL_SCANCODE_J}), set(BIND_CAM_RIGHT, {SDL_SCANCODE_L});
     set(BIND_A, {SDL_SCANCODE_O, SDL_SCANCODE_F, kKeyMouse + SDL_BUTTON_RIGHT});
     set(BIND_B, {SDL_SCANCODE_SPACE, SDL_SCANCODE_ESCAPE});
     set(BIND_X, {SDL_SCANCODE_U, SDL_SCANCODE_X, kKeyMouse + SDL_BUTTON_LEFT});
     set(BIND_Y, {SDL_SCANCODE_R, SDL_SCANCODE_Y, kKeyMouse + SDL_BUTTON_MIDDLE});
-    set(BIND_L, {SDL_SCANCODE_Q}), set(BIND_R, {SDL_SCANCODE_E});
+    set(BIND_L, {SDL_SCANCODE_Q}), set(BIND_R, {SDL_SCANCODE_LSHIFT, kKeyMouse + SDL_BUTTON_X1, kKeyMouse + SDL_BUTTON_X2});
     set(BIND_ZL, {SDL_SCANCODE_TAB}), set(BIND_ZR, {SDL_SCANCODE_T});
     set(BIND_START, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}), set(BIND_SELECT, {SDL_SCANCODE_BACKSPACE});
     set(BIND_DPAD_UP, {SDL_SCANCODE_UP}), set(BIND_DPAD_DOWN, {SDL_SCANCODE_DOWN});

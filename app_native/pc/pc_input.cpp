@@ -120,7 +120,7 @@ std::vector<Line> keyboard_lines() {
     row(L("A: talk, gather, attack", "A: hablar, recolectar, atacar"), keys_of(b, BIND_A));
     row(L("B: evade", "B: esquivar"), keys_of(b, BIND_B));
     row(L("Y: sheathe, use an item", "Y: enfundar, usar un objeto"), keys_of(b, BIND_Y));
-    row(L("R: run, guard", "R: correr, cubrirse"), keys_of(b, BIND_R));
+    row(L("R: run, guard (Shift sheathed, side button weapon out)", "R: correr, cubrirse (Shift enfundada, botón lateral desenfundada)"), keys_of(b, BIND_R));
     row(L("L: camera behind the hunter", "L: cámara detrás del cazador"), keys_of(b, BIND_L));
     row(L("ZL: target camera", "ZL: cámara de objetivo"), keys_of(b, BIND_ZL));
     row(L("ZR: kick", "ZR: patada"), keys_of(b, BIND_ZR));

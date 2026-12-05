@@ -56,8 +56,8 @@ void pc_mouse_rows(std::vector<Row>& r) {
                           "Cada tecla, botón del ratón y botón del mando y lo que hace, sobre el juego. F2 también la muestra, "
                           "y F2, Esc o un clic la ocultan.");
     note(r, "pc.mouse.note",
-         en_es("In a hunt the left click is X and the right click is A. In the villages, the Gathering Hall and the game's menus the left click is A and the right click is B (a left click on the touch screen is still a tap there); in menus the wheel moves up and down. Modifier keys (Ctrl, Alt) press their button when tapped alone, so Alt+Tab and Alt+Enter don't lock on.",
-               "En una cacería el clic izquierdo es X y el derecho es A. En las aldeas, el Gremio y los menús del juego el clic izquierdo es A y el derecho es B (un clic izquierdo en la pantalla táctil sigue siendo un toque); en los menús la rueda sube y baja. Las teclas modificadoras (Ctrl, Alt) presionan su botón al tocarlas solas, así Alt+Tab y Alt+Enter no fijan el objetivo."),
+         en_es("In a hunt the left click is X and the right click is A. In the villages, the Gathering Hall and the game's menus the left click is A and the right click is B (a left click on the touch screen is still a tap there); in menus the wheel moves up and down. Modifier keys (Ctrl, Alt) press their button when tapped alone, so Alt+Tab and Alt+Enter don't lock on. In a hunt Left Shift is R (run) only with the weapon sheathed, and a mouse side button (Mouse 4, 5) is R only with the weapon out; in menus Shift is R.",
+               "En una cacería el clic izquierdo es X y el derecho es A. En las aldeas, el Gremio y los menús del juego el clic izquierdo es A y el derecho es B (un clic izquierdo en la pantalla táctil sigue siendo un toque); en los menús la rueda sube y baja. Las teclas modificadoras (Ctrl, Alt) presionan su botón al tocarlas solas, así Alt+Tab y Alt+Enter no fijan el objetivo. En una cacería Shift izquierdo es R (correr) solo con el arma enfundada, y un botón lateral del ratón (Ratón 4, 5) es R solo con el arma desenfundada; en los menús Shift es R."),
          touch_look().dim);
 }
 void reset_pc_mouse() {
