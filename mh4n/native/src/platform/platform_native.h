@@ -104,6 +104,7 @@ public:
     // The file system's: fs::HasReadableGameDlc and fs::BackUpGameSave (services/fs/dlc_titles.h).
     bool DlcInstalled() override;
     std::string BackUpSave(const std::string& what, std::string* error) override;
+    bool GuestMapped(std::uint32_t address, std::uint32_t size) override;
 
     // ---- what the renderer (N2b) reads -----------------------------------------------------------
     std::uint32_t TopScreenRows() const;      // 0 until the hooks set it

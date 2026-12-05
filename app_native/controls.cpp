@@ -72,6 +72,7 @@ struct Settings {
     bool mouse_inv_x = false, mouse_inv_y = false;  // (the PC) [Mouse] InvertX, InvertY: the camera turned the other way
     bool mouse_hunt = true;                         // (the PC) [Mouse] Capture hunt (the default) or click
     bool menu_mouse = true;                         // (the PC) [Mouse] MenuMouse (controls_menu_mouse)
+    bool fast_menu_cursor = true;                   // (the PC) [Mouse] FastMenuCursor (controls_fast_menu_cursor)
 #endif
 };
 Settings g_set;
@@ -135,6 +136,7 @@ void read_settings() {
     s.mouse_inv_y = app_setting_bool("Mouse", "InvertY", false);
     s.mouse_hunt = SDL_strcasecmp(app_setting("Mouse", "Capture", "hunt").c_str(), "click") != 0;
     s.menu_mouse = app_setting_bool("Mouse", "MenuMouse", true);
+    s.fast_menu_cursor = app_setting_bool("Mouse", "FastMenuCursor", true);
 #endif
     static bool read_once = false;  // (the first read: no change to say)
     if (read_once && !(s.binds == g_set.binds)) std::fprintf(stderr, "[Info] Controls: the keybinds changed\n");
@@ -1485,6 +1487,7 @@ ControlsInput controls_input(std::uint32_t game_frame) {
         // the game reads the pad. Held for 2 game frames, then let go for 2, so each notch is one step.)
         static u32 since = 0;
         const bool engaged = controls_menu_mouse_engaged();
+        Port::Hooks::Mh4gFastMenuCursor(engaged && g_set.fast_menu_cursor);  // (the hooks learn and jump only then)
         static int was_engaged = -1;
         if (engaged != (was_engaged == 1)) {
             std::fprintf(stderr, "[Info] Controls: menu mouse %s\n", engaged ? "engaged (game menu open)" : "off (no menu)");
@@ -1792,6 +1795,7 @@ void controls_mouse_toggle_free() {
 }
 void controls_shortcut_used() { mods_spend(); }
 bool controls_menu_mouse() { return g_set.menu_mouse; }
+bool controls_fast_menu_cursor() { return g_set.menu_mouse && g_set.fast_menu_cursor; }
 bool controls_menu_presses(int down, int right, bool then_a) {
     if (!controls_menu_mouse_engaged()) return false;
     const int n = std::abs(down) + std::abs(right) + (then_a ? 1 : 0);

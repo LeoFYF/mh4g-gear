@@ -166,6 +166,13 @@ public:
         if (error != nullptr) *error = "this host keeps no save backups";
         return {};
     }
+    /// Whether every page of the guest's [address, address + size) is mapped (readable and writable now), for the
+    /// hooks' scans of the game's memory (the PC's fast menu cursor) on a host whose memory is one flat reservation.
+    /// False where the host cannot tell (the default: nothing is scanned).
+    virtual bool GuestMapped(std::uint32_t address, std::uint32_t size) {
+        (void)address, (void)size;
+        return false;
+    }
 };
 
 /// The Azahar build's implementation (platform_azahar.cpp), which uses Azahar's single

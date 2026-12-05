@@ -63,6 +63,13 @@ void pc_mouse_rows(std::vector<Row>& r) {
         "click goes back (B). A left click on the touch screen is still a tap there.",
         "En los menús del juego el puntero queda libre: la rueda sube y baja, un clic izquierdo confirma (A) y un clic "
         "derecho vuelve atrás (B). Un clic izquierdo en la pantalla táctil sigue siendo un toque ahí.");
+    add("mouse.fastcursor", "Fast menu cursor", "Cursor rápido en los menús", &s.draft.fast_menu_cursor, "FastMenuCursor",
+        "With the menu mouse, the game's cursor jumps to the entry under the pointer at once instead of stepping there. "
+        "Each list learns how the first time you move through it (a few steps with the keys or the pointer); a list where "
+        "it does not work goes on stepping.",
+        "Con el ratón en los menús, el cursor del juego salta al instante a la opción bajo el puntero en lugar de avanzar "
+        "paso a paso. Cada lista lo aprende la primera vez que la recorres (unos pasos con las teclas o el puntero); una "
+        "lista donde no funciona sigue avanzando paso a paso.");
     action(r, "pc.controls", en_es("List of the controls", "Lista de los controles"), []() {
         close_menu(g_open);
         pc_help_show();
@@ -81,6 +88,7 @@ void reset_pc_mouse() {
     s.draft.mouse_inv_x = f.mouse_inv_x, s.draft.mouse_inv_y = f.mouse_inv_y;
     s.draft.mouse_capture = f.mouse_capture;
     s.draft.menu_mouse = f.menu_mouse;
+    s.draft.fast_menu_cursor = f.fast_menu_cursor;
     s.draft.cursor_style = f.cursor_style;
 }
 [[maybe_unused]] const bool pc_menu_mouse = menu_entry("controls/keys", 20, pc_mouse_rows, reset_pc_mouse, controls_keyboard_mouse);

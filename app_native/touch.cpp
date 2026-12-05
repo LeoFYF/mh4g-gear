@@ -5102,6 +5102,16 @@ struct HoverExpected {
     int cols = 0, row = 0, col = 0;
 } g_hover_exp;                 // where the cursor will be once the hover's presses sent are done (our own track)
 unsigned g_app_frame = 0, g_hover_frame = ~0u;  // (the hover is read once for each app frame)
+// (the fast menu cursor: Port::Hooks::Mh4gMenuJump) a jump asked, its one press not handed over yet; the hover read again
+// once the cursor settles (a jump waited for, or refused: stepped then); no jump asked till g_jump_after (a refusal)
+struct MenuJump {
+    bool on = false;
+    std::uint32_t group = 0;
+    int to = -1;
+} g_jump;
+bool g_hover_again = false;
+unsigned g_jump_after = 0;
+float g_hover_px = NAN, g_hover_py = NAN;  // the hover's last pointer (render pixels)
 bool top_point(float x, float y, float *tx, float *ty) {
     if (g_top.w <= 0 || g_top.h <= 0) return false;
     *tx = 400 * (x - g_top.x) / g_top.w, *ty = 240 * (y - g_top.y) / g_top.h;
@@ -5172,7 +5182,9 @@ void touch_menu_stylus_end() {
 void touch_menu_mouse_motion(float x, float y) {
     // (the hover: the game's cursor follows the pointer over a top-screen entry, by D-pad moves, never A. While moves are
     // in flight the cursor is tracked here, not read: the game draws it a frame or two late)
-    if (!controls_menu_mouse_engaged()) { g_hover_target = {}; g_hover_exp = {}; return; }
+    if (!controls_menu_mouse_engaged()) { g_hover_target = {}; g_hover_exp = {}; g_jump = {}; return; }
+    g_hover_px = x, g_hover_py = y;
+    if (g_jump.on) { g_hover_again = true; return; }  // (a jump going: read again once it is done, touch_menu_jump_frame)
     if (g_s.edit || ui_settings_open() || SDL_GetMouseState(nullptr, nullptr) != 0 || g_hover_frame == g_app_frame) return;
     float tx = 0, ty = 0;
     if (!Port::Hooks::Mh4gMenus() || !top_point(x, y, &tx, &ty) || g_stylus.on) return;
@@ -5200,14 +5212,56 @@ void touch_menu_mouse_motion(float x, float y) {
         controls_menu_hover_pending(&pd, &pr);
         if (tr == g_hover_exp.row && tc == g_hover_exp.col) return;  // (already going there)
         er = g_hover_exp.row - pd, ec = g_hover_exp.col - pr;  // (what is waiting is cancelled: not counted)
+        // (a list whose cursor jumps, the target more than a step away: the steps waiting cancelled, and the jump once
+        // the press held is done and the cursor settles)
+        if (std::abs(tr - er) + std::abs(tc - ec) > 1 && g_app_frame >= g_jump_after && controls_fast_menu_cursor() &&
+            Port::Hooks::Mh4gMenuJumpKnown(c.group, c.rows, c.cols) && controls_menu_hover_presses(0, 0)) {
+            g_hover_exp = {true, c.group, c.cols, er, ec};
+            g_hover_again = true;
+            return;
+        }
     }
     const int down = tr - er, right = tc - ec;  // (straight: no wrap-around is assumed)
+    // (the fast menu cursor: more than a step away on a list whose cursor variable is known, from a settled cursor - the
+    // hooks put the cursor beside the target, then the one press the game moves it with: touch_menu_jump_frame)
+    if (std::abs(down) + std::abs(right) > 1 && controls_menu_hover_settled(3) && g_app_frame >= g_jump_after &&
+        controls_fast_menu_cursor() && Port::Hooks::Mh4gMenuJump(c.group, c.rows, c.cols, c.cursor, c.entry)) {
+        g_jump = {true, c.group, c.entry};
+        g_hover_exp = {true, c.group, c.cols, tr, tc};
+        g_hover_target = g_menu_target = t;
+        fprintf(stderr, "[Info] Controls: hover jump from row %d col %d to row %d col %d (group %08X)\n", er, ec, tr, tc,
+                c.group);
+        return;
+    }
     if (!controls_menu_hover_presses(down, right)) return;
     g_hover_exp = {true, c.group, c.cols, tr, tc};
     g_hover_target = g_menu_target = t;
     if (down != 0 || right != 0)
         fprintf(stderr, "[Info] Controls: hover from row %d to row %d (%d steps, expected)\n", er, tr,
                 std::abs(down) + std::abs(right));
+}
+
+// (each app frame) The jump asked: its press queued once the hooks wrote the variable; refused, the hover steps
+// instead. The hover read again where the pointer rests once the cursor settles
+static void touch_menu_jump_frame() {
+    if (!controls_menu_mouse_engaged()) {
+        g_jump = {}, g_hover_again = false;
+        return;
+    }
+    if (g_jump.on) {
+        int down = 0, right = 0;
+        const int st = Port::Hooks::Mh4gMenuJumpPoll(&down, &right);
+        if (st == Port::Hooks::JUMP_WAIT) return;
+        g_jump.on = false;
+        if (st == Port::Hooks::JUMP_PRESS && controls_menu_hover_presses(down, right)) return;
+        // (refused, or the press not taken: the cursor where the game has it, read when it settles; steps then)
+        fprintf(stderr, "[Info] Controls: hover jump to entry %d refused: stepping\n", g_jump.to);
+        g_hover_exp = {}, g_hover_again = true, g_jump_after = g_app_frame + 60;
+    }
+    if (g_hover_again && controls_menu_hover_settled(3) && std::isfinite(g_hover_px)) {
+        g_hover_again = false, g_hover_frame = ~0u;
+        touch_menu_mouse_motion(g_hover_px, g_hover_py);
+    }
 }
 
 // ---- (the PC's DumpMenu key, F8) The open game menu's layouts (Port::Hooks::Mh4gRequestMenuDump) to menu_dump_<n>.txt
@@ -5367,6 +5421,9 @@ bool touch_take_menu_tap(int *x, int *y) {
 void touch_frame(int width, int height, const UiScreens &screens, bool controller, UiInput &out) {
     State &s = g_s;
     g_app_frame++;
+#ifndef __ANDROID__
+    touch_menu_jump_frame();  // (the fast menu cursor's jump: its press, or the steps instead)
+#endif
     ensure_loaded(s);
     if (width <= 0 || height <= 0) return;
     if ((s.w != width || s.h != height) && s.w > 0) {  // (the window turned or changed: the fingers start over)

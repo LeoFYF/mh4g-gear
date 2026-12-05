@@ -413,6 +413,10 @@ std::string NativePlatform::BackUpSave(const std::string& what, std::string* err
     return fs::BackUpGameSave(*fs::GetFsState(manager->Context()), what, error);
 }
 
+bool NativePlatform::GuestMapped(std::uint32_t address, std::uint32_t size) {
+    return runtime_.Memory().IsMapped(address, size);
+}
+
 std::uint32_t NativePlatform::TopScreenRows() const {
     std::lock_guard lock(mutex_);
     return top_rows_;

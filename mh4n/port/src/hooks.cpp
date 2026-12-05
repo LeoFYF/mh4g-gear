@@ -21,6 +21,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <string_view>
@@ -4307,6 +4308,9 @@ std::string dump_text;           // the dump written (under game_state_mutex)
 bool dump_ready = false;
 constexpr std::size_t DUMP_PANES_MAX = 1500, DUMP_GROUP_PANES = 240, DUMP_GROUPS_MAX = 128, DUMP_BYTES_MAX = 8u << 20;
 std::string DumpText();          // (with the menu mouse, below)
+/// (the PC's fast menu cursor, below with the menu mouse) Each frame's end, under game_state_mutex: the list under the
+/// pointer read, its cursor variable learned, a jump written and checked.
+void FastCursorFrame(RCtx* ctx, bool loading);
 
 /// `n` bytes of the game's memory at `a` (little-endian words), if it is data; zeros otherwise.
 bool ReadRaw(RCtx* ctx, u32 a, u8* out, u32 n) {
@@ -4568,6 +4572,7 @@ void FrameState(RCtx* ctx) {
     groups_shown.swap(groups_seen), panes_shown.swap(panes_seen);
     groups_seen.clear(), panes_seen.clear();
     panes_wanted = menu == 1;  // (the next frame's groups: their panes while a menu is open)
+    FastCursorFrame(ctx, loading);
     if (dumping) {  // (the frame dumped: its groups are groups_shown now)
         dumping = false;
         dump_text = DumpText(), dump_ready = true;
@@ -5431,6 +5436,10 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
     return false;
 }
 
+/// The list the pointer was last on (Mh4gMenuClick's, not a dump's): the fast menu cursor's (FastCursorFrame).
+u32 watch_hash = 0;
+float watch_x = 0, watch_y = 0;
+
 /// Mh4gMenuClick's, under game_state_mutex (`quiet`: no log line).
 MenuClick MenuClickLocked(float x, float y, bool quiet) {
     MenuClick r;
@@ -5457,6 +5466,7 @@ MenuClick MenuClickLocked(float x, float y, bool quiet) {
         r.cursor = l.row[cursor] * l.cols + l.col[cursor];
         r.down = l.row[l.clicked] - l.row[cursor], r.right = l.col[l.clicked] - l.col[cursor];
         r.kind = r.down == 0 && r.right == 0 ? CLICK_CHOOSE : CLICK_MOVE;
+        if (!quiet) watch_hash = g.hash, watch_x = x, watch_y = y;  // (the fast menu cursor's list: FastCursorFrame)
         if (!quiet) {
             const Box b0 = l.boxes[0];
             ReadLog(g.hash, fmt::format("a list on the top screen: {} entries ({} rows x {} columns, panes {:08X} of kind "
@@ -5524,6 +5534,656 @@ void HexDump(std::string* out, const u8* raw, u32 n, bool floats) {
     }
 }
 }  // namespace menu_mouse
+
+// ── (the PC's fast menu cursor: Mh4gMenuJump) The hover steps the cursor one D-pad press at a time, and the game reads the
+// pad at 30 Hz: about 66 ms an entry. Each list's cursor is some variable of the game's; once it is known, the cursor is
+// put beside the entry hovered and one real press (the game's own change: its sound, its description) takes it there.
+// Learning: on the list under the pointer (group G, rows x cols as the menu mouse reads it), each time its cursor's entry
+// has settled (the same entry and the same entry boxes for SETTLE frames), the memory where the guest's data and heap are
+// (MH4G's .data and .bss, and the heap's pages that are mapped) is taken once (a snapshot, at entry a); after a single
+// step to b it is taken again and a worker thread keeps the aligned u8 / u16 / u32 whose value was f(a) and is f(b)
+// (f: the index row * cols + col, or the row alone; 0- or 1-based). Afterwards only those are read again, at each entry
+// the cursor settles on; after 3 steps or more with one address left (or one of a few with a pointer to G's object up to
+// 0x400 bytes before it) it is learned, by an anchor that survives the menu's next opening: the static address, a
+// pointer of .data / .bss to the object around it, or a pointer to G's object before it in the heap. Learned lists go to
+// menus_learned.txt (one a line; "bad" ones never again). A jump writes only that address, only when the value there
+// still says the cursor's entry (so not on a list scrolled since, whose visible rows are not its own), while the list
+// is shown and settled, and checks the cursor gets there: else the old value back, and the list marked bad.
+namespace mh4g {
+namespace fast_cursor {
+using menu_mouse::List;
+
+constexpr u32 STATIC_LO = 0x00EA0000, STATIC_HI = 0x0106244C + 0x9A06C;  // MH4G's .data and .bss (the version's json)
+constexpr u32 HEAP_LO = 0x08000000, HEAP_HI = 0x10000000;
+constexpr std::size_t SNAPSHOT_MAX = 128u << 20, CANDIDATES_MAX = 2u << 20;
+constexpr u32 SETTLE = 4;            // game frames an entry (and the boxes) unchanged: settled
+constexpr int SNAPSHOTS_MAX = 4;     // full snapshots of one list in a session
+constexpr int STEPS_NEEDED = 3;
+constexpr u32 VERIFY_FRAMES = 12;    // after the press is handed over: the cursor on the target by then
+
+std::atomic<bool> fast_on{false};
+std::string file_path;               // menus_learned.txt (under game_state_mutex)
+bool file_read = false;
+
+struct Region {
+    u32 lo = 0, hi = 0;              // [lo, hi)
+};
+struct Cand {
+    u32 addr = 0;
+    u8 width = 0, variant = 0;
+};
+struct ScanJob {
+    std::vector<Region> regions;
+    std::vector<u8> a, b;
+    u32 va[4] = {}, vb[4] = {};
+    bool use[4] = {};
+    std::atomic<bool> done{false};
+    std::vector<Cand> out;
+    bool overflow = false;
+};
+enum { L_NONE, L_BASE, L_SCAN, L_CANDS, L_GIVEN_UP };
+struct Learn {
+    u32 hash = 0;
+    int rows = 0, cols = 0;
+    int phase = L_NONE;
+    std::vector<Region> regions;
+    std::vector<u8> base;
+    int base_row = 0, base_col = 0;
+    std::shared_ptr<ScanJob> job;
+    int job_row = 0, job_col = 0;
+    std::vector<Cand> cands;
+    int last_row = 0, last_col = 0, steps = 0, snapshots = 0;
+    std::size_t logged = 0;
+};
+enum { A_STATIC = 0, A_POINTER = 1, A_GROUP = 2, A_HEAP = 3 };
+struct Entry {
+    u32 hash = 0;
+    int rows = 0, cols = 0;
+    int anchor = A_STATIC;
+    u32 base = 0, off = 0;
+    u8 width = 1, variant = 0;
+    bool bad = false;
+    int misses = 0, jumps = 0;
+    u32 resolved_group = 0, resolved = 0;  // A_GROUP: the address found for that group object (0: none there)
+    u32 missed_group = 0;
+};
+std::vector<Learn> learns;
+std::vector<Entry> entries;
+
+/// The list read at the frame's end: the one under the pointer last (Mh4gMenuClick's), its cursor, settled or not.
+struct Seen {
+    bool ok = false;
+    u32 hash = 0, gaddr = 0;
+    int rows = 0, cols = 0, row = 0, col = 0;
+    u32 sig = 0, since = 0;
+    std::vector<bool> present;       // rows * cols: an entry there
+    bool settled(u32 frame) const { return ok && frame - since >= SETTLE; }
+    bool has(int r, int c) const {
+        return r >= 0 && c >= 0 && r < rows && c < cols && present[static_cast<std::size_t>(r * cols + c)];
+    }
+} seen;
+
+enum { J_IDLE, J_ASKED, J_WRITTEN, J_VERIFY, J_FAILED };
+struct Jump {
+    int state = J_IDLE;
+    u32 hash = 0;
+    int rows = 0, cols = 0;
+    int from_row = 0, from_col = 0, pre_row = 0, pre_col = 0, to_row = 0, to_col = 0, down = 0, right = 0;
+    u32 addr = 0, old_value = 0, written = 0, asked = 0, deadline = 0;
+    u8 width = 1;
+} jump;
+
+u32 Value(int variant, int row, int col, int cols) {
+    switch (variant) {
+    case 0: return static_cast<u32>(row * cols + col);
+    case 1: return static_cast<u32>(row * cols + col + 1);
+    case 2: return static_cast<u32>(row);
+    default: return static_cast<u32>(row + 1);
+    }
+}
+const char* VariantName(int v) {
+    static const char* const N[] = {"the index", "the index + 1", "the row", "the row + 1"};
+    return N[v & 3];
+}
+
+bool Mapped(RCtx* ctx, u32 a, u32 n) {
+#ifdef RC_PAGED
+    for (u64 p = a & ~0xFFFu; p < static_cast<u64>(a) + n; p += 0x1000) {
+        if (!ctx->pages[p >> 12]) return false;
+    }
+    return true;
+#else
+    (void)ctx;
+    return P().GuestMapped(a, n);
+#endif
+}
+
+/// The mapped parts of [lo, hi) (pages), 1 MiB at a time where it can.
+void AddMapped(RCtx* ctx, u32 lo, u32 hi, std::vector<Region>* out) {
+    lo &= ~0xFFFu, hi = (hi + 0xFFF) & ~0xFFFu;
+    auto add = [out](u32 a, u32 b) {
+        if (!out->empty() && out->back().hi == a) out->back().hi = b;
+        else out->push_back({a, b});
+    };
+    for (u32 c = lo; c < hi;) {
+        const u32 chunk_end = std::min<u32>(hi, (c & ~0xFFFFFu) + 0x100000);
+        if (Mapped(ctx, c, chunk_end - c)) {
+            add(c, chunk_end);
+        } else {
+            for (u32 p = c; p < chunk_end; p += 0x1000) {
+                if (Mapped(ctx, p, 0x1000)) add(p, p + 0x1000);
+            }
+        }
+        c = chunk_end;
+    }
+}
+std::vector<Region> MappedRegions(RCtx* ctx) {
+    std::vector<Region> r;
+    AddMapped(ctx, STATIC_LO, STATIC_HI, &r);
+    AddMapped(ctx, HEAP_LO, HEAP_HI, &r);
+    return r;
+}
+std::size_t RegionBytes(const std::vector<Region>& r) {
+    std::size_t n = 0;
+    for (const Region& g : r) n += g.hi - g.lo;
+    return n;
+}
+bool InRegions(const std::vector<Region>& r, u32 a, u32 n) {
+    for (const Region& g : r) {
+        if (a >= g.lo && static_cast<u64>(a) + n <= g.hi) return true;
+    }
+    return false;
+}
+/// [a, a + n) of mapped memory into dst.
+void Copy(RCtx* ctx, u32 a, u8* dst, u32 n) {
+#ifdef RC_PAGED
+    while (n > 0) {
+        const u32 k = std::min<u32>(n, 0x1000 - (a & 0xFFF));
+        const u8* page = ctx->pages[a >> 12];
+        if (page) std::memcpy(dst, page + (a & 0xFFF), k);
+        else std::memset(dst, 0, k);
+        a += k, dst += k, n -= k;
+    }
+#else
+    std::memcpy(dst, ctx->mem + a, n);
+#endif
+}
+bool Snapshot(RCtx* ctx, const std::vector<Region>& regions, std::vector<u8>* out) {
+    const std::size_t n = RegionBytes(regions);
+    if (n == 0 || n > SNAPSHOT_MAX) return false;
+    out->resize(n);
+    std::size_t at = 0;
+    for (const Region& g : regions) Copy(ctx, g.lo, out->data() + at, g.hi - g.lo), at += g.hi - g.lo;
+    return true;
+}
+u32 ReadW(RCtx* ctx, u32 a, int width) {
+    return width == 1 ? rd8(ctx, a) : width == 2 ? rd16(ctx, a) : rd32(ctx, a);
+}
+void WriteW(RCtx* ctx, u32 a, int width, u32 v) {
+    if (width == 1) wr8(ctx, a, v);
+    else if (width == 2) wr16(ctx, a, v);
+    else wr32(ctx, a, v);
+}
+
+/// (the worker) The aligned u8 / u16 / u32 of the two snapshots that were va[v] and are vb[v].
+void Scan(const std::shared_ptr<ScanJob>& job) {
+    ScanJob& j = *job;
+    std::size_t at = 0;
+    for (const Region& g : j.regions) {
+        const u32 n = g.hi - g.lo;
+        const u8* A = j.a.data() + at;
+        const u8* B = j.b.data() + at;
+        for (u32 i = 0; i < n && !j.overflow; ++i) {
+            for (int v = 0; v < 4; ++v) {
+                if (!j.use[v] || A[i] != static_cast<u8>(j.va[v]) || B[i] != static_cast<u8>(j.vb[v])) continue;
+                // (little-endian: the wider values share the low byte)
+                if (j.va[v] < 256 && j.vb[v] < 256) j.out.push_back({g.lo + i, 1, static_cast<u8>(v)});
+                if ((i & 1) == 0 && i + 2 <= n && j.va[v] < 0x10000 && j.vb[v] < 0x10000) {
+                    u16 x, y;
+                    std::memcpy(&x, A + i, 2), std::memcpy(&y, B + i, 2);
+                    if (x == j.va[v] && y == j.vb[v]) j.out.push_back({g.lo + i, 2, static_cast<u8>(v)});
+                }
+                if ((i & 3) == 0 && i + 4 <= n) {
+                    u32 x, y;
+                    std::memcpy(&x, A + i, 4), std::memcpy(&y, B + i, 4);
+                    if (x == j.va[v] && y == j.vb[v]) j.out.push_back({g.lo + i, 4, static_cast<u8>(v)});
+                }
+                if (j.out.size() > CANDIDATES_MAX) j.overflow = true;
+            }
+        }
+        at += n;
+    }
+    j.a.clear(), j.a.shrink_to_fit(), j.b.clear(), j.b.shrink_to_fit();
+    j.done.store(true, std::memory_order_release);
+}
+
+// ---- menus_learned.txt: "<group hash> <rows> <cols> <anchor> <base> <offset> <width> <variant> ok|bad" (hex hash,
+// base and offset; anchor static, pointer, group or heap)
+const char* const ANCHORS[] = {"static", "pointer", "group", "heap"};
+void SaveFile() {
+    if (file_path.empty()) return;
+    std::ofstream f(file_path, std::ios::trunc);
+    if (!f) {
+        LogInfo("fast menu cursor: could not write {}", file_path);
+        return;
+    }
+    f << "# MH4U for PC: the menu lists' cursor variables the menu mouse learned (the fast menu cursor). One a line:\n"
+         "# group hash, rows, columns, anchor (static: the address; pointer: [base] + offset; group: offset after a\n"
+         "# pointer to the group's object; heap: the address), base, offset, width (bytes), value (0 index, 1 index + 1,\n"
+         "# 2 row, 3 row + 1), ok or bad (bad: never used, never learned again). Delete a line to learn it again.\n";
+    for (const Entry& e : entries) {
+        f << fmt::format("{:08X} {} {} {} {:08X} {:X} {} {} {}\n", e.hash, e.rows, e.cols, ANCHORS[e.anchor & 3], e.base,
+                         e.off, e.width, e.variant, e.bad ? "bad" : "ok");
+    }
+}
+void ReadFile() {
+    if (file_read || file_path.empty()) return;
+    file_read = true;
+    entries.clear();
+    std::ifstream f(file_path);
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream in(line);
+        std::string hash, anchor, base, off, state;
+        Entry e;
+        int width = 0, variant = 0;
+        if (!(in >> hash >> e.rows >> e.cols >> anchor >> base >> off >> width >> variant >> state)) continue;
+        e.hash = static_cast<u32>(std::strtoul(hash.c_str(), nullptr, 16));
+        e.base = static_cast<u32>(std::strtoul(base.c_str(), nullptr, 16));
+        e.off = static_cast<u32>(std::strtoul(off.c_str(), nullptr, 16));
+        e.anchor = -1;
+        for (int a = 0; a < 4; ++a) {
+            if (anchor == ANCHORS[a]) e.anchor = a;
+        }
+        if (e.anchor < 0 || e.rows <= 0 || e.cols <= 0 || (width != 1 && width != 2 && width != 4) || variant < 0 ||
+            variant > 3)
+            continue;
+        e.width = static_cast<u8>(width), e.variant = static_cast<u8>(variant), e.bad = state == "bad";
+        entries.push_back(e);
+    }
+    if (!entries.empty()) LogInfo("fast menu cursor: {} lists known from {}", entries.size(), file_path);
+}
+Entry* FindEntry(u32 hash, int rows, int cols) {
+    for (Entry& e : entries) {
+        if (e.hash == hash && e.rows == rows && e.cols == cols) return &e;
+    }
+    return nullptr;
+}
+
+/// Every aligned u32 of the mapped heap equal to `value`.
+std::vector<u32> FindWords(RCtx* ctx, const std::vector<Region>& regions, u32 value, std::size_t max) {
+    std::vector<u32> hits;
+    std::vector<u8> buf(0x10000);
+    for (const Region& g : regions) {
+        if (g.lo < HEAP_LO) continue;
+        for (u32 c = g.lo; c < g.hi && hits.size() < max; c += 0x10000) {
+            const u32 n = std::min<u32>(0x10000, g.hi - c);
+            Copy(ctx, c, buf.data(), n);
+            for (u32 i = 0; i + 4 <= n; i += 4) {
+                u32 w;
+                std::memcpy(&w, buf.data() + i, 4);
+                if (w == value && hits.size() < max) hits.push_back(c + i);
+            }
+        }
+    }
+    return hits;
+}
+/// A pointer to G's object in the 0x400 bytes before `a`: its address (the nearest), or 0.
+u32 GroupPointerBefore(RCtx* ctx, u32 a, u32 gaddr) {
+    const u32 lo = a >= 0x400 ? (a - 0x400) & ~3u : 0;
+    if (!Mapped(ctx, lo, a - lo)) return 0;
+    for (u32 p = (a - 1) & ~3u; p >= lo && p < a; p -= 4) {
+        if (rd32(ctx, p) == gaddr) return p;
+        if (p < 4) break;
+    }
+    return 0;
+}
+
+/// The learned variable's address now (0: not found, or its value does not say the cursor's entry: no jump).
+u32 Resolve(RCtx* ctx, Entry& e, u32 gaddr, int row, int col) {
+    u32 a = 0;
+    switch (e.anchor) {
+    case A_STATIC:
+    case A_HEAP: a = e.base; break;
+    case A_POINTER: {
+        const u32 p = Mapped(ctx, e.base, 4) ? rd32(ctx, e.base) : 0;
+        a = DataPointer(p) ? p + e.off : 0;
+        break;
+    }
+    default: {
+        if (e.resolved_group == gaddr) {
+            a = e.resolved;
+            break;
+        }
+        e.resolved_group = gaddr, e.resolved = 0;
+        const std::vector<Region> regions = MappedRegions(ctx);
+        u32 found = 0;
+        int n = 0;
+        for (const u32 p : FindWords(ctx, regions, gaddr, 4096)) {
+            const u32 c = p + e.off;
+            if (InRegions(regions, c, e.width) && ReadW(ctx, c, e.width) == Value(e.variant, row, col, e.cols))
+                found = c, ++n;
+        }
+        if (n == 1) e.resolved = found;
+        a = e.resolved;
+        break;
+    }
+    }
+    if (a == 0 || (a & (e.width - 1)) != 0 || !Mapped(ctx, a, e.width)) return 0;
+    if (ReadW(ctx, a, e.width) != Value(e.variant, row, col, e.cols)) return 0;
+    return a;
+}
+
+/// The anchor of a variable found at `a` (G's object at gaddr): static, a pointer of .data / .bss to the object around
+/// it, a pointer to G's object before it, or (none of those) the heap's address.
+Entry Anchor(RCtx* ctx, u32 a, u32 gaddr) {
+    Entry e;
+    if (a >= STATIC_LO && a < STATIC_HI) {
+        e.anchor = A_STATIC, e.base = a;
+        return e;
+    }
+    std::vector<Region> statics;
+    AddMapped(ctx, STATIC_LO, STATIC_HI, &statics);
+    u32 best_s = 0, best_off = 0x2000;
+    for (const Region& g : statics) {
+        for (u32 s = g.lo; s + 4 <= g.hi; s += 4) {
+            const u32 p = rd32(ctx, s);
+            if (p >= HEAP_LO && p < HEAP_HI && (p & 3) == 0 && p <= a && a - p < best_off) best_s = s, best_off = a - p;
+        }
+    }
+    const u32 gp = GroupPointerBefore(ctx, a, gaddr);
+    if (best_s != 0 && (best_off < 0x1000 || gp == 0)) {
+        e.anchor = A_POINTER, e.base = best_s, e.off = best_off;
+    } else if (gp != 0) {
+        e.anchor = A_GROUP, e.off = a - gp;
+    } else {
+        e.anchor = A_HEAP, e.base = a;
+    }
+    return e;
+}
+
+Learn& LearnFor(u32 hash, int rows, int cols) {
+    for (Learn& l : learns) {
+        if (l.hash == hash && l.rows == rows && l.cols == cols) return l;
+    }
+    if (learns.size() >= 64) learns.erase(learns.begin());
+    Learn l;
+    l.hash = hash, l.rows = rows, l.cols = cols;
+    learns.push_back(std::move(l));
+    return learns.back();
+}
+
+bool TakeBase(RCtx* ctx, Learn& l, int row, int col) {
+    if (l.snapshots >= SNAPSHOTS_MAX) {
+        l.phase = L_GIVEN_UP;
+        LogInfo("fast menu cursor: group {:08X} ({}x{}): given up ({} snapshots without a variable)", l.hash, l.rows,
+                l.cols, l.snapshots);
+        return false;
+    }
+    for (Learn& o : learns) {  // (one snapshot kept at a time: another list's waiting for its step lets it go)
+        if (&o != &l && o.phase == L_BASE) o.base.clear(), o.base.shrink_to_fit(), o.phase = L_NONE;
+    }
+    const s64 t0 = SteadyNs();
+    l.regions = MappedRegions(ctx);
+    if (!Snapshot(ctx, l.regions, &l.base)) {
+        l.phase = L_GIVEN_UP;
+        LogInfo("fast menu cursor: group {:08X}: the game's memory could not be read ({} MiB mapped): no learning",
+                l.hash, RegionBytes(l.regions) >> 20);
+        return false;
+    }
+    ++l.snapshots;
+    l.base_row = row, l.base_col = col, l.phase = L_BASE;
+    LogInfo("fast menu cursor: learning group {:08X} ({}x{}): memory taken at row {} col {} ({} MiB in {} regions, "
+            "{:.1f} ms)", l.hash, l.rows, l.cols, row, col, l.base.size() >> 20, l.regions.size(),
+            (SteadyNs() - t0) / 1e6);
+    return true;
+}
+
+/// One settled frame of the list (row, col) while it is learned.
+void LearnStep(RCtx* ctx, const GroupNote& g, int row, int col) {
+    if (FindEntry(g.hash, seen.rows, seen.cols)) return;
+    Learn& l = LearnFor(g.hash, seen.rows, seen.cols);
+    const int cols = l.cols;
+    switch (l.phase) {
+    case L_NONE:
+        TakeBase(ctx, l, row, col);
+        return;
+    case L_BASE: {
+        if (row == l.base_row && col == l.base_col) return;
+        if (std::abs(row - l.base_row) + std::abs(col - l.base_col) != 1) {  // (not one step: from here instead)
+            l.base.clear(), l.phase = L_NONE;
+            TakeBase(ctx, l, row, col);
+            return;
+        }
+        auto job = std::make_shared<ScanJob>();
+        job->regions = MappedRegions(ctx);
+        bool same_map = job->regions.size() == l.regions.size();
+        for (std::size_t i = 0; same_map && i < l.regions.size(); ++i)
+            same_map = job->regions[i].lo == l.regions[i].lo && job->regions[i].hi == l.regions[i].hi;
+        if (!same_map) {  // (the heap's pages changed: start again here)
+            l.base.clear(), l.phase = L_NONE;
+            TakeBase(ctx, l, row, col);
+            return;
+        }
+        job->regions = l.regions;
+        if (!Snapshot(ctx, job->regions, &job->b)) {
+            l.phase = L_GIVEN_UP;
+            return;
+        }
+        job->a = std::move(l.base);
+        l.base.clear();
+        for (int v = 0; v < 4; ++v) {
+            job->va[v] = Value(v, l.base_row, l.base_col, cols), job->vb[v] = Value(v, row, col, cols);
+            job->use[v] = job->va[v] != job->vb[v] && (v < 2 || cols > 1);
+        }
+        l.job = job, l.job_row = row, l.job_col = col, l.phase = L_SCAN;
+        std::thread([job] { Scan(job); }).detach();
+        LogInfo("fast menu cursor: group {:08X}: one step, row {} col {} to row {} col {}: comparing", l.hash, l.base_row,
+                l.base_col, row, col);
+        return;
+    }
+    case L_SCAN: {
+        if (!l.job->done.load(std::memory_order_acquire)) return;
+        std::shared_ptr<ScanJob> job = std::move(l.job);
+        l.job.reset();
+        if (job->overflow || job->out.empty()) {
+            LogInfo("fast menu cursor: group {:08X}: {} after the first step: again", l.hash,
+                    job->overflow ? "too many candidates" : "no candidate");
+            l.phase = L_NONE;
+            return;
+        }
+        l.cands = std::move(job->out);
+        l.last_row = l.job_row, l.last_col = l.job_col, l.steps = 1, l.phase = L_CANDS;
+        LogInfo("fast menu cursor: group {:08X}: {} candidates after the first step", l.hash, l.cands.size());
+        [[fallthrough]];
+    }
+    case L_CANDS: {
+        if (row == l.last_row && col == l.last_col) return;
+        const std::vector<Region> regions = MappedRegions(ctx);
+        std::vector<Cand> keep;
+        for (const Cand& c : l.cands) {
+            if (InRegions(regions, c.addr, c.width) && ReadW(ctx, c.addr, c.width) == Value(c.variant, row, col, cols))
+                keep.push_back(c);
+        }
+        l.cands.swap(keep);
+        l.last_row = row, l.last_col = col, ++l.steps;
+        // (one address: its narrowest match, never wider than the variable; a wider one matched only with zeros above)
+        std::sort(l.cands.begin(), l.cands.end(),
+                  [](const Cand& a, const Cand& b) { return a.addr != b.addr ? a.addr < b.addr : a.width < b.width; });
+        std::vector<Cand> unique;
+        for (const Cand& c : l.cands) {
+            if (unique.empty() || unique.back().addr != c.addr) unique.push_back(c);
+        }
+        if (unique.empty()) {
+            LogInfo("fast menu cursor: group {:08X}: no candidate left after {} steps: again", l.hash, l.steps);
+            l.cands.clear(), l.phase = L_NONE;
+            return;
+        }
+        if (unique.size() != l.logged) {
+            l.logged = unique.size();
+            LogInfo("fast menu cursor: group {:08X}: {} addresses left after {} steps", l.hash, unique.size(), l.steps);
+        }
+        if (l.steps < STEPS_NEEDED) return;
+        const Cand* pick = unique.size() == 1 ? &unique[0] : nullptr;
+        if (!pick && unique.size() <= 8) {  // (a few: the one with a pointer to G's object before it, if one alone has)
+            int n = 0;
+            for (const Cand& c : unique) {
+                if (GroupPointerBefore(ctx, c.addr, g.address)) pick = &c, ++n;
+            }
+            if (n != 1) pick = nullptr;
+        }
+        if (!pick) return;
+        Entry e = Anchor(ctx, pick->addr, g.address);
+        e.hash = l.hash, e.rows = l.rows, e.cols = l.cols, e.width = pick->width, e.variant = pick->variant;
+        if (e.anchor == A_GROUP) e.resolved_group = g.address, e.resolved = pick->addr;
+        entries.push_back(e);
+        SaveFile();
+        LogInfo("fast menu cursor: group {:08X} ({}x{}) learned after {} steps: {} at {:08X} (u{}), anchor {} {:08X} + "
+                "{:X}", e.hash, e.rows, e.cols, l.steps, VariantName(e.variant), pick->addr, 8 * e.width,
+                ANCHORS[e.anchor], e.base, e.off);
+        l.cands.clear(), l.cands.shrink_to_fit();
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+void Fail(const char* why) {
+    if (jump.state == J_ASKED) jump.state = J_FAILED;
+    LogInfo("fast menu cursor: no jump on group {:08X} ({})", jump.hash, why);
+}
+
+/// The jump's states on this frame (the list read: `ok`).
+void JumpStep(RCtx* ctx, const GroupNote* g, u32 frame) {
+    const bool same = g && seen.ok && seen.hash == jump.hash && seen.rows == jump.rows && seen.cols == jump.cols;
+    switch (jump.state) {
+    case J_ASKED: {
+        if (!same || frame - jump.asked > 30) return Fail("the list is gone");
+        if (seen.row != jump.from_row || seen.col != jump.from_col) return Fail("the cursor moved");
+        if (!seen.settled(frame)) return;
+        Entry* e = FindEntry(jump.hash, jump.rows, jump.cols);
+        if (!e || e->bad) return Fail("not known");
+        const u32 a = Resolve(ctx, *e, g->address, seen.row, seen.col);
+        if (a == 0) {
+            if (e->missed_group != g->address) {
+                e->missed_group = g->address;
+                if (++e->misses >= 3) {  // (three openings where it was not found: learned again)
+                    LogInfo("fast menu cursor: group {:08X}: its variable not found again: learned anew", e->hash);
+                    entries.erase(entries.begin() + (e - entries.data()));
+                    for (std::size_t i = 0; i < learns.size(); ++i) {
+                        if (learns[i].hash == jump.hash && learns[i].rows == jump.rows && learns[i].cols == jump.cols)
+                            learns.erase(learns.begin() + static_cast<std::ptrdiff_t>(i));
+                    }
+                    SaveFile();
+                }
+            }
+            return Fail("its variable not found here, or it does not say the cursor's entry (scrolled?)");
+        }
+        jump.addr = a, jump.width = e->width;
+        jump.old_value = ReadW(ctx, a, e->width);
+        jump.written = Value(e->variant, jump.pre_row, jump.pre_col, jump.cols);
+        WriteW(ctx, a, e->width, jump.written);
+        jump.state = J_WRITTEN, jump.deadline = frame + 60;  // (the app takes the press within a few of its frames)
+        return;
+    }
+    case J_WRITTEN:
+        if (frame - jump.deadline < 0x80000000u) {  // (never handed over: put back)
+            if (ReadW(ctx, jump.addr, jump.width) == jump.written) WriteW(ctx, jump.addr, jump.width, jump.old_value);
+            jump.state = J_IDLE;
+        }
+        return;
+    case J_VERIFY: {
+        if (same && seen.row == jump.to_row && seen.col == jump.to_col) {
+            Entry* e = FindEntry(jump.hash, jump.rows, jump.cols);
+            if (e && e->jumps++ == 0)
+                LogInfo("fast menu cursor: group {:08X}: jumped from row {} col {} to row {} col {} (one press)", jump.hash,
+                        jump.from_row, jump.from_col, jump.to_row, jump.to_col);
+            jump.state = J_IDLE;
+            return;
+        }
+        if (!same) {  // (the list gone: nothing to tell)
+            jump.state = J_IDLE;
+            return;
+        }
+        if (frame - jump.deadline >= 0x80000000u) return;
+        // the cursor is not on the target: the old value back (if the game left ours), and the list marked bad when
+        // the write did nothing (the cursor where it was, or one step from there)
+        const bool restored = ReadW(ctx, jump.addr, jump.width) == jump.written;
+        if (restored) WriteW(ctx, jump.addr, jump.width, jump.old_value);
+        const bool stuck = (seen.row == jump.from_row && seen.col == jump.from_col) ||
+                           (seen.row == jump.from_row + jump.down && seen.col == jump.from_col + jump.right);
+        Entry* e = FindEntry(jump.hash, jump.rows, jump.cols);
+        if (stuck && e && !e->bad) {
+            e->bad = true;
+            SaveFile();
+        }
+        LogInfo("fast menu cursor: group {:08X}: the jump to row {} col {} left the cursor on row {} col {}{}{}",
+                jump.hash, jump.to_row, jump.to_col, seen.row, seen.col, restored ? ", the old value back" : "",
+                stuck && e ? ": marked bad (the menu mouse steps there)" : "");
+        jump.state = J_IDLE;
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+/// A hash of the list's entries' places (the list moving or scrolling: not settled).
+u32 Signature(const List& l, int cursor) {
+    u32 h = 2166136261u;
+    auto mix = [&h](u32 v) { h = (h ^ v) * 16777619u; };
+    mix(static_cast<u32>(l.entries.size())), mix(static_cast<u32>(cursor));
+    for (const menu_mouse::Box& b : l.boxes) {
+        mix(static_cast<u32>(std::lround(b.x0 * 2))), mix(static_cast<u32>(std::lround(b.y0 * 2)));
+        mix(static_cast<u32>(std::lround(b.x1 * 2))), mix(static_cast<u32>(std::lround(b.y1 * 2)));
+    }
+    return h;
+}
+}  // namespace fast_cursor
+
+void FastCursorFrame(RCtx* ctx, bool loading) {
+    using namespace fast_cursor;
+    const u32 frame = game_state.frame;
+    const bool on = fast_on.load(std::memory_order_relaxed) && japanese_controls && !loading && game_state.menu == 1;
+    if (on) ReadFile();
+    // the list under the pointer last, and its cursor
+    const GroupNote* g = nullptr;
+    int gi = -1;
+    if (on && menu_mouse::watch_hash != 0) {
+        for (int i = static_cast<int>(groups_shown.size()) - 1; i >= 0 && !g; --i) {
+            if (groups_shown[i].hash == menu_mouse::watch_hash && !groups_shown[i].from_touch) g = &groups_shown[i], gi = i;
+        }
+    }
+    List l;
+    int cursor = -1;
+    if (g && menu_mouse::FindList(*g, menu_mouse::watch_x, menu_mouse::watch_y, &l)) {
+        const char* how = "";
+        cursor = menu_mouse::FindCursor(gi, l, &how);
+    }
+    if (cursor < 0) {
+        seen.ok = false;
+        g = nullptr;
+    } else {
+        const int row = l.row[cursor], col = l.col[cursor];
+        const u32 sig = Signature(l, cursor);
+        if (!seen.ok || seen.hash != g->hash || seen.gaddr != g->address || seen.rows != l.rows || seen.cols != l.cols ||
+            seen.sig != sig) {
+            seen.ok = true, seen.hash = g->hash, seen.gaddr = g->address, seen.rows = l.rows, seen.cols = l.cols;
+            seen.row = row, seen.col = col, seen.sig = sig, seen.since = frame;
+            seen.present.assign(static_cast<std::size_t>(l.rows * l.cols), false);
+            for (std::size_t e = 0; e < l.entries.size(); ++e)
+                seen.present[static_cast<std::size_t>(l.row[e] * l.cols + l.col[e])] = true;
+        }
+    }
+    if (jump.state != J_IDLE) {
+        JumpStep(ctx, g, frame);
+        return;  // (no learning around a jump)
+    }
+    if (g && seen.settled(frame)) LearnStep(ctx, *g, seen.row, seen.col);
+}
+}  // namespace mh4g
 
 namespace mh4g {
 /// The menu dump (F8) of the frame just ended: the dumped groups (dump_groups, dump_panes), their notes (groups_shown,
@@ -5684,6 +6344,73 @@ MenuClick Mh4gMenuClick(float x, float y) {
     std::lock_guard lock(game_state_mutex);
     if (game_state.menu != 1) return {};
     return menu_mouse::MenuClickLocked(x, y, false);
+}
+
+void Mh4gMenuCursorFile(const std::string& learned_path) {
+    std::lock_guard lock(game_state_mutex);
+    mh4g::fast_cursor::file_path = learned_path, mh4g::fast_cursor::file_read = false;
+    mh4g::fast_cursor::ReadFile();
+}
+
+void Mh4gFastMenuCursor(bool on) {
+    mh4g::fast_cursor::fast_on.store(on, std::memory_order_relaxed);
+}
+
+bool Mh4gMenuJumpKnown(std::uint32_t group, int rows, int cols) {
+    using namespace mh4g::fast_cursor;
+    if (!japanese_controls || !fast_on.load(std::memory_order_relaxed)) return false;
+    std::lock_guard lock(game_state_mutex);
+    const Entry* e = FindEntry(group, rows, cols);
+    return e && !e->bad;
+}
+
+bool Mh4gMenuJump(std::uint32_t group, int rows, int cols, int cursor, int target) {
+    using namespace mh4g::fast_cursor;
+    if (!japanese_controls || !fast_on.load(std::memory_order_relaxed) || cols <= 0 || cursor < 0 || target < 0)
+        return false;
+    std::lock_guard lock(game_state_mutex);
+    if (game_state.menu != 1 || jump.state != J_IDLE) return false;
+    const Entry* e = FindEntry(group, rows, cols);
+    if (!e || e->bad) return false;
+    // (the list read at the frame's end the same, its cursor settled where the app saw it)
+    const int fr = cursor / cols, fc = cursor % cols, tr = target / cols, tc = target % cols;
+    if (!seen.ok || seen.hash != group || seen.rows != rows || seen.cols != cols || !seen.settled(game_state.frame) ||
+        seen.row != fr || seen.col != fc || !seen.has(tr, tc))
+        return false;
+    if (std::abs(tr - fr) + std::abs(tc - fc) <= 1) return false;  // (next to it: one press, as before)
+    // the entry before the target on the way (the rows first, as the steps go): put there, then one press
+    int pr = tr, pc = tc, down = 0, right = 0;
+    if (tr != fr) down = tr > fr ? 1 : -1, pr = tr - down;
+    else right = tc > fc ? 1 : -1, pc = tc - right;
+    const bool row_only = e->variant >= 2 && cols > 1;
+    if (row_only && (tc != fc || down == 0)) return false;  // (a row's variable: up and down in one column only)
+    if (!seen.has(pr, pc)) return false;
+    jump = {};
+    jump.state = J_ASKED, jump.hash = group, jump.rows = rows, jump.cols = cols;
+    jump.from_row = fr, jump.from_col = fc, jump.pre_row = pr, jump.pre_col = pc, jump.to_row = tr, jump.to_col = tc;
+    jump.down = down, jump.right = right, jump.asked = game_state.frame;
+    return true;
+}
+
+int Mh4gMenuJumpPoll(int* down, int* right) {
+    using namespace mh4g::fast_cursor;
+    *down = *right = 0;
+    std::lock_guard lock(game_state_mutex);
+    switch (jump.state) {
+    case J_ASKED:
+        return JUMP_WAIT;
+    case J_WRITTEN:
+        *down = jump.down, *right = jump.right;
+        jump.state = J_VERIFY, jump.deadline = game_state.frame + VERIFY_FRAMES;
+        return JUMP_PRESS;
+    case J_FAILED:
+        jump.state = J_IDLE;
+        return JUMP_FAILED;
+    case J_VERIFY:
+        return JUMP_IDLE;  // (the press is the app's now)
+    default:
+        return JUMP_IDLE;
+    }
 }
 
 bool Mh4gRequestMenuDump(float x, float y) {

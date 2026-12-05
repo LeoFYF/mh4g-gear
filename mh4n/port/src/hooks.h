@@ -320,6 +320,23 @@ struct MenuClick {
 };
 MenuClick Mh4gMenuClick(float x, float y);
 
+/// (the PC's fast menu cursor) The menu mouse learns, on the game's thread, the variable each top-screen list keeps its
+/// cursor in (the guest memory whose value follows the cursor's entry through single D-pad steps, the keys' or the
+/// hover's), and keeps what it learned in `learned_path` (menus_learned.txt in the app's home; read at once). Once a
+/// list's is known, Mh4gMenuJump puts the cursor next to the entry hovered and one real D-pad press takes it there.
+void Mh4gMenuCursorFile(const std::string& learned_path);
+/// Each app frame: the option ([Mouse] FastMenuCursor) and the menu mouse engaged. Off: no learning, no jump.
+void Mh4gFastMenuCursor(bool on);
+/// A learned variable for this list (group hash, rows x cols as Mh4gMenuClick read them), not marked bad.
+bool Mh4gMenuJumpKnown(std::uint32_t group, int rows, int cols);
+/// Asks for a jump of the cursor, settled on `cursor`, to `target` (row by row): true when the game's thread takes it
+/// (then poll Mh4gMenuJumpPoll each app frame and queue no presses until it says), false: step instead.
+bool Mh4gMenuJump(std::uint32_t group, int rows, int cols, int cursor, int target);
+enum : int { JUMP_IDLE = 0, JUMP_WAIT = 1, JUMP_PRESS = 2, JUMP_FAILED = 3 };
+/// The jump asked: JUMP_WAIT (not written yet), JUMP_PRESS once (the variable written: queue this one D-pad press,
+/// `down` (< 0 up) or `right` (< 0 left), now), JUMP_FAILED once (nothing written: step), JUMP_IDLE (none going).
+int Mh4gMenuJumpPoll(int* down, int* right);
+
 /// (the PC's menu dump, F8: DumpMenu) While a menu is open, asks for a dump of the next frame's layout groups on either
 /// screen (their constants, moves, panes' raw bytes and the rects read from them, and the menu mouse's reading at the
 /// top screen's (x, y), 400 x 240; outside it: none). False when no menu is open (nothing asked).

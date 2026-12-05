@@ -148,6 +148,9 @@ void controls_shortcut_used();
 // and a menu of the game's open now (no capture then)
 bool controls_menu_mouse();
 bool controls_menu_mouse_engaged();
+// [Mouse] FastMenuCursor (on by default): the menu mouse's hover jumps the cursor of a list whose cursor variable it has
+// learned (Port::Hooks::Mh4gMenuJump) instead of stepping there
+bool controls_fast_menu_cursor();
 // (the menu mouse: a left click on a top-screen menu's entry, touch.cpp) The D-pad presses that take the menu's cursor
 // there, queued as the wheel's notches are (one at a time, each held about 100 ms): `down` down (< 0 up), `right` right
 // (< 0 left), then A if `then_a`. False when nothing was queued (no menu engaged, nothing to press, the queue full)

@@ -185,6 +185,8 @@ void FindPaths() {
     g_paths.game_files = g_paths.home + "/game";
     g_paths.user = g_paths.home + "/user";
     ReloadSaves();
+    // (the fast menu cursor: the lists' cursor variables the menu mouse learned, kept beside log.txt)
+    Port::Hooks::Mh4gMenuCursorFile(g_paths.home + "/menus_learned.txt");
 }
 
 // The save folder (pc_app.h): MH4U_SAVE_FOLDER (a test), else save_folder.txt's (Save folder), else the game's own

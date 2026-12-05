@@ -222,6 +222,8 @@ System	系统
 Hunter: the game's own pointer, a blade's tip in leather and gold (it darkens and brightens while a button is held). System: Windows' arrow.	猎人:游戏自带的指针,皮革与金色的刀锋尖(按住按键时会变化)。系统:Windows 的箭头。
 Menu mouse	菜单鼠标
 In the game's menus the pointer stays free: the wheel moves up and down, a left click confirms (A) and a right click goes back (B). A left click on the touch screen is still a tap there.	在游戏菜单中指针保持自由:滚轮上下移动选项,左键点击确认(A),右键点击返回(B)。在触摸屏上左键点击仍是在该处轻触。
+Fast menu cursor	快速菜单光标
+With the menu mouse, the game's cursor jumps to the entry under the pointer at once instead of stepping there. Each list learns how the first time you move through it (a few steps with the keys or the pointer); a list where it does not work goes on stepping.	使用菜单鼠标时,游戏光标会立即跳到指针下的选项,而不是逐格移动。每个列表在你第一次浏览时学习(用按键或指针移动几步);无法跳转的列表仍会逐格移动。
 Free mouse	释放鼠标
 Swap screens	交换屏幕
 Free the mouse	释放鼠标
