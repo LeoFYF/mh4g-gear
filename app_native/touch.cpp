@@ -5303,8 +5303,8 @@ static void touch_menu_jump_frame() {
 }
 
 // ---- (the PC's menu wheel) What a notch does in the list the pointer is on (else the last one it was on): L/R (the
-// default of a list of one column), Left/Right (a grid: the default of a list of columns), or Up/Down; kept per list group
-// in menu_wheel.txt ("<group hash> lr|dpad_lr|dpad_ud"), the WheelMode key changing the list's
+// default where the menu shows an L or R button's icon), Left/Right (the default elsewhere), or Up/Down; kept per list
+// group in menu_wheel.txt ("<group hash> lr|dpad_lr|dpad_ud"), the WheelMode key changing the list's
 namespace {
 const char *const kWheelFile = "/menu_wheel.txt";
 const char *const kWheelNames[3] = {"lr", "dpad_lr", "dpad_ud"};
@@ -5334,11 +5334,29 @@ void wheel_save() {
     for (const auto &kv : g_wheel_modes) fprintf(f, "%08X %s\n", kv.first, kWheelNames[kv.second]);
     fclose(f);
 }
+// (no entry for the list: auto) L/R where the game's menus on the top screen show an L or R button's icon (they page with
+// L / R: Port::Hooks::Mh4gMenuShowsLR), Left/Right elsewhere; unknown (not read): L/R, Left/Right in a grid, as before
 int wheel_mode() {
     wheel_load();
+    if (g_cur_list.group != 0) {
+        const auto it = g_wheel_modes.find(g_cur_list.group);
+        if (it != g_wheel_modes.end()) return it->second;
+    }
+    std::uint32_t lr_group = 0;
+    const int lr = Port::Hooks::Mh4gMenus() ? Port::Hooks::Mh4gMenuShowsLR(&lr_group) : -1;
+    if (lr == 1) {  // (only a found L/R icon: no icon is not proof yet - the old rule then)
+        static int s_logged = -1;
+        static std::uint32_t s_logged_group = 0;
+        const int m = lr ? 0 : 1;
+        if (m != s_logged || lr_group != s_logged_group) {
+            s_logged = m, s_logged_group = lr_group;
+            if (lr) fprintf(stderr, "[Info] Frontend: menu wheel: auto lr (L/R glyph in group %08X)\n", lr_group);
+            else fprintf(stderr, "[Info] Frontend: menu wheel: auto dpad_lr (no L/R glyph)\n");
+        }
+        return m;
+    }
     if (g_cur_list.group == 0) return 0;
-    const auto it = g_wheel_modes.find(g_cur_list.group);
-    return it != g_wheel_modes.end() ? it->second : (g_cur_list.cols > 1 ? 1 : 0);
+    return g_cur_list.cols > 1 ? 1 : 0;
 }
 }  // namespace
 

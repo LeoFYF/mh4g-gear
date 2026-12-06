@@ -473,54 +473,47 @@ u32 g_mouse_held = 0;            // the mouse's buttons held (bit: SDL_BUTTON_*)
 Uint64 g_wheel_until[2] = {};    // a notch up, down on a button's keybind: pressed until then (SDL_GetTicks)
 #ifndef __ANDROID__
 // (the PC, as the MHGU port's desktop) A mouse button (or a wheel notch) on A presses it only with the weapon out, in a
-// menu or a talk of the game's, or out of the towns and the quests (the title, the save's choice): by default A is F,
-// O and the right click, and the right click attacks then - it never talks, opens the item box, gathers or carves by
-// mistake (F does). g_mouse_a: allowed now (mouse_a_ok, each turn). Not the left and right clicks: those are the mouse
-// context's (mouse_ctx), whatever the X, A and B keybinds say
+// menu or a talk of the game's, or out of the towns and the quests (the title, the save's choice): it never talks, opens
+// the item box, gathers or carves by mistake (F does). g_mouse_a: allowed now (mouse_a_ok, each turn). Not the left and
+// right clicks: those are the keybinds' own, whatever the weapon does
 bool g_mouse_a = true;
 bool is_mouse_code(int code) { return code > kKeyMouse && code <= kKeyWheelDown; }
-bool is_ctx_click(int code) { return code == kKeyMouse + SDL_BUTTON_LEFT || code == kKeyMouse + SDL_BUTTON_RIGHT; }
-bool is_ctx_bind(int b) { return b == BIND_A || b == BIND_B || b == BIND_X; }
-// The mouse context: what the left and right clicks are. A menu of the game's (the menu mouse on): left A, right B; out
-// of a quest (the villages, the Gathering Hall, the title...): left A, right B; a hunt: left X, right A
+bool is_click(int code) { return code == kKeyMouse + SDL_BUTTON_LEFT || code == kKeyMouse + SDL_BUTTON_RIGHT; }
+// The mouse context: a menu of the game's (the menu mouse on), out of a quest (the villages, the Gathering Hall, the
+// title...) or a hunt. The Hunt keybinds ([KeybindsHunt]) are the ones in force in a hunt, the Town ones ([Keybinds])
+// everywhere else, menus included
 enum class MouseCtx { Menu, Town, Hunt };
 MouseCtx mouse_ctx() {
     if (controls_menu_mouse_engaged()) return MouseCtx::Menu;
     return Port::Hooks::CurrentGameState().place == Port::Hooks::GameState::PLACE_QUEST ? MouseCtx::Hunt : MouseCtx::Town;
 }
-u32 mouse_ctx_bits(int button) {
-    const bool hunt = mouse_ctx() == MouseCtx::Hunt;
-    return button == SDL_BUTTON_LEFT ? (hunt ? mh4n::kPadX : mh4n::kPadA) : button == SDL_BUTTON_RIGHT ? (hunt ? mh4n::kPadA : mh4n::kPadB) : 0;
+// The keybinds' table a key or a button belongs to is latched as it goes down (a held key's release is the same
+// button's, whatever the context became meanwhile): 0 Town, 1 Hunt
+constexpr int kLatchN = SDL_SCANCODE_COUNT + 0x20;
+unsigned char g_tab_on[kLatchN] = {}, g_tab_of[kLatchN] = {};
+int latch_idx(int code) {
+    if (code > 0 && code < SDL_SCANCODE_COUNT) return code;
+    if (code > kKeyMouse && code < kKeyMouse + 0x20) return SDL_SCANCODE_COUNT + (code - kKeyMouse);
+    return -1;
 }
-// R by weapon state, in a hunt (the PC's): Shift is R (running) only with the weapon sheathed, the mouse's side buttons
-// (X1, X2) only with it out. In a menu or out of a quest (no weapon context) Shift is R as it is (a menu's paging) and
-// the side buttons are nothing special. Only these codes, on the R keybind: any other key is as it is bound
-bool bind_has(int b, int code);
-bool is_r_shift(int c) { return c == SDL_SCANCODE_LSHIFT || c == SDL_SCANCODE_RSHIFT; }
-bool is_r_side(int c) { return c == kKeyMouse + SDL_BUTTON_X1 || c == kKeyMouse + SDL_BUTTON_X2; }
-bool r_code_ok(int b, int code) {
-    if (b != BIND_R || (!is_r_shift(code) && !is_r_side(code))) return true;
-    if (mouse_ctx() != MouseCtx::Hunt) return is_r_shift(code);
-    const bool out = Port::Hooks::CurrentGameState().weapon_drawn == 1;
-    return is_r_shift(code) ? !out : out;
+bool hunt_now() { return mouse_ctx() == MouseCtx::Hunt; }
+void latch_code(int code) {
+    const int i = latch_idx(code);
+    if (i >= 0) g_tab_on[i] = 1, g_tab_of[i] = hunt_now();
 }
-// Shift (on R) with the weapon out in a hunt: Y instead (the user's: sheathed Shift is R, running; drawn it is Y)
-bool shift_is_y(int code) {
-    if (!is_r_shift(code) || !bind_has(BIND_R, code) || mouse_ctx() != MouseCtx::Hunt) return false;
-    return Port::Hooks::CurrentGameState().weapon_drawn == 1;
+void unlatch_code(int code) {
+    const int i = latch_idx(code);
+    if (i >= 0) g_tab_on[i] = 0;
 }
-// Space on B (the default): in a hunt it is B (roll, evade); out of one (the villages, the Gathering Hall, a menu, the
-// front end) it is A (confirm). The context is latched as the key goes down, so its release is the same button's
-int g_space_latch = 0;  // 0 none, 1 B (hunt), 2 A (out of a hunt): while Space is held
-bool space_to_a_now() {
-    if (g_space_latch && g_keys[SDL_SCANCODE_SPACE]) return g_space_latch == 2;  // (held: the latched context)
-    return mouse_ctx() != MouseCtx::Hunt;
+int tab_of(int code) {
+    const int i = latch_idx(code);
+    return i >= 0 && g_tab_on[i] ? g_tab_of[i] : hunt_now();
 }
-bool space_in_b() {
-    for (int k = 0; k < kBindKeys; k++)
-        if (g_set.binds.keys[BIND_B][k] == SDL_SCANCODE_SPACE) return true;
-    return false;
-}
+const int* tab_keys(int b, int tab) { return tab ? g_set.binds.hunt[b] : g_set.binds.keys[b]; }
+// Run (BIND_RUN): R while the weapon is sheathed (and in the menus and the towns: the pages); in a hunt with the weapon
+// out Y. The R keybind is always R (R+X, R+A with the weapon out)
+bool run_is_y() { return hunt_now() && Port::Hooks::CurrentGameState().weapon_drawn == 1; }
+u32 run_bits() { return run_is_y() ? mh4n::kPadY : mh4n::kPadR; }
 bool mouse_a_ok() {
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
     if (g.weapon_drawn == 1 || g.menu == 1 || g.front_end == 1) return true;
@@ -545,7 +538,7 @@ void mods_spend() {  // (another key or button went down: the modifiers held are
 // Circle Pad: the game's cursor moves with the D-pad in its menus (the pause menu, the pouch, the item box, a shop, the
 // quest board), not with the Circle Pad, as MHGU for PC's WASD (g_keys_menu: each controls_input)
 bool g_keys_menu = false;
-u32 g_click_pad[2] = {};          // (the mouse context) the pad button a left, a right click took as it went down, held until it is let go
+u32 g_click_pad[2] = {};          // (the menu mouse) the pad button a left, a right click took as it went down, held until it is let go
 constexpr int kMenuPressMax = 48;
 u32 g_menu_wheel[kMenuPressMax] = {};  // (the menu mouse) the presses waiting, one each: the wheel's notches (D-pad Up,
 int g_menu_wheel_n = 0;                // Down), a click's on a menu's entry (the D-pad's way to it, then A: touch.cpp)
@@ -568,29 +561,29 @@ bool bind_held(int b) {
         if (g_set.binds.keys[b][k] && code_held(g_set.binds.keys[b][k])) return true;
     return false;
 #else
-    for (int k = 0; k < kBindKeys; k++) {
-        const int code = g_set.binds.keys[b][k];
-        if (!code) continue;
-        if (b == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;
-        if (is_ctx_bind(b) && is_ctx_click(code)) continue;  // (the mouse context's)
-        if (!r_code_ok(b, code)) continue;  // (R: Shift sheathed, a side button weapon out)
-        if (b == BIND_B && code == SDL_SCANCODE_SPACE && space_to_a_now()) continue;  // (out of a hunt: A)
-        if (bind_taps(b) && is_tap_mod(code)) {
-            if (SDL_GetTicks() < g_mod_until[code - SDL_SCANCODE_LCTRL]) return true;
-            continue;
+    for (int t = 0; t < 2; t++) {  // (Town's keys, Hunt's: a held one counts for the table it went down in)
+        for (int k = 0; k < kBindKeys; k++) {
+            const int code = tab_keys(b, t)[k];
+            if (!code) continue;
+            if (b == BIND_A && !g_mouse_a && is_mouse_code(code) && !is_click(code)) continue;
+            if (bind_taps(b) && is_tap_mod(code)) {
+                if (SDL_GetTicks() < g_mod_until[code - SDL_SCANCODE_LCTRL] && tab_of(code) == t) return true;
+                continue;
+            }
+            if (code_held(code) && tab_of(code) == t) return true;
         }
-        if (code_held(code)) return true;
     }
-    if (b == BIND_A && g_keys[SDL_SCANCODE_SPACE] && space_in_b() && space_to_a_now()) return true;  // (Space on B: A out of a hunt)
-    if (b == BIND_Y && ((g_keys[SDL_SCANCODE_LSHIFT] && shift_is_y(SDL_SCANCODE_LSHIFT)) ||
-                        (g_keys[SDL_SCANCODE_RSHIFT] && shift_is_y(SDL_SCANCODE_RSHIFT))))
-        return true;  // (Shift: Y with the weapon out in a hunt)
     return false;
 #endif
 }
 bool bind_has(int b, int code) {
+#ifdef __ANDROID__
+    const int* keys = g_set.binds.keys[b];
+#else
+    const int* keys = tab_keys(b, tab_of(code));  // (the table the key went down in: Hunt in a hunt, else Town)
+#endif
     for (int k = 0; k < kBindKeys; k++)
-        if (g_set.binds.keys[b][k] == code) return true;
+        if (keys[k] == code) return true;
     return false;
 }
 // the right stick's click's buttons, as a controller's ([Controls] R3: the lock-on is no button, code_down)
@@ -601,14 +594,9 @@ u32 code_bits(int code) {
     for (int i = 0; i < BINDS; i++) {
         if (!bind_has(i, code)) continue;
 #ifndef __ANDROID__
-        if (i == BIND_A && !g_mouse_a && is_mouse_code(code)) continue;  // (another button with the weapon sheathed)
-        if (is_ctx_bind(i) && is_ctx_click(code)) continue;  // (the left and right clicks: the mouse context's)
-        if (!r_code_ok(i, code)) {  // (R: Shift sheathed, a side button weapon out)
-            if (i == BIND_R && shift_is_y(code)) b |= BIND_BITS[BIND_Y];  // (Shift drawn: Y)
-            continue;
-        }
-        if (i == BIND_B && code == SDL_SCANCODE_SPACE && space_to_a_now()) {  // (Space on B: A out of a hunt)
-            b |= BIND_BITS[BIND_A];
+        if (i == BIND_A && !g_mouse_a && is_mouse_code(code) && !is_click(code)) continue;  // (another button with the weapon sheathed)
+        if (i == BIND_RUN) {  // (R, or Y with the weapon out in a hunt)
+            b |= run_bits();
             continue;
         }
         for (int k = 0; k < 4; k++)  // (a menu's: the movement keys are the D-pad)
@@ -632,6 +620,12 @@ u32 keys_held() {
     u32 b = 0;
     for (int i = 0; i < BINDS; i++) {
         if (!bind_held(i)) continue;
+#ifndef __ANDROID__
+        if (i == BIND_RUN) {
+            b |= run_bits();
+            continue;
+        }
+#endif
         if (BIND_BITS[i]) b |= BIND_BITS[i];
         else if (i == BIND_RSTICK) b |= rstick_bits();
         else if (i >= BIND_COMBO1 && i <= BIND_COMBO15) b |= touch_combo_buttons(i - BIND_COMBO1);
@@ -639,7 +633,7 @@ u32 keys_held() {
 #ifndef __ANDROID__
     for (int k = 0; k < 4; k++)  // (a menu's: the movement keys are the D-pad)
         if (g_keys_menu && bind_held(kMoveBinds[k])) b |= kMoveDpad[k];
-    b |= g_click_pad[0] | g_click_pad[1];      // (the mouse context's clicks, as they went down)
+    b |= g_click_pad[0] | g_click_pad[1];      // (the menu mouse's clicks, as they went down)
     b |= g_menu_wheel_hold;                    // (and its wheel's press)
 #endif
     return b;
@@ -928,6 +922,9 @@ void mouse_free(const char* why) {
 #endif
 void wheel_turn(int n) {  // (n notches up, > 0)
     const int code = n > 0 ? kKeyWheelUp : kKeyWheelDown;
+#ifndef __ANDROID__
+    latch_code(code);  // (the table in force as the notch turns)
+#endif
     if (bind_has(BIND_ITEM_LEFT, code) || bind_has(BIND_ITEM_RIGHT, code)) {
 #ifndef __ANDROID__
         // (a hunt) the game's expanded item bar, the items on both sides of the chosen one shown, as while L is held and Y
@@ -964,8 +961,9 @@ bool mouse_event(const SDL_Event& e) {
         // (the mouse context: out of a hunt a click is A (left, on the top screen) or B (right), not a capture, unless
         // [Mouse] hunt only is off; in a menu it never captures)
         const MouseCtx ctx = mouse_ctx();
-        auto latch = [&](int btn) {  // (the click's pad button: held until this button comes up, whatever the context is then)
-            const u32 bits = mouse_ctx_bits(btn);
+        auto latch = [&](int btn) {  // (the click's pad button, the Town keybinds': held until this button comes up)
+            latch_code(kKeyMouse + btn);
+            const u32 bits = code_bits(kKeyMouse + btn);
             g_click_pad[btn == SDL_BUTTON_LEFT ? 0 : 1] = bits;
             pressed(bits);
         };
@@ -1002,10 +1000,10 @@ bool mouse_event(const SDL_Event& e) {
             mods_spend();  // (Ctrl or Alt held with a click: a shortcut's, no tap)
 #endif
             g_mouse_held |= 1u << b;
-            code_down(kKeyMouse + b);
 #ifndef __ANDROID__
-            if (is_ctx_click(kKeyMouse + b)) latch(b);
+            latch_code(kKeyMouse + b);  // (Hunt's keybinds in a hunt, else Town's, until it comes up)
 #endif
+            code_down(kKeyMouse + b);
             return true;
         }
         return false;
@@ -1014,6 +1012,13 @@ bool mouse_event(const SDL_Event& e) {
 #ifndef __ANDROID__
         if (e.button.button == SDL_BUTTON_LEFT) g_click_pad[0] = 0;
         if (e.button.button == SDL_BUTTON_RIGHT) g_click_pad[1] = 0;
+#endif
+#ifndef __ANDROID__
+        if (e.button.button >= 1 && e.button.button <= SDL_BUTTON_X2) {
+            g_mouse_held &= ~(1u << e.button.button);
+            unlatch_code(kKeyMouse + e.button.button);
+            return g_mouse_captured;
+        }
 #endif
         if (e.button.button >= 1 && e.button.button <= SDL_BUTTON_X2) g_mouse_held &= ~(1u << e.button.button);
         return g_mouse_captured;
@@ -1369,7 +1374,7 @@ bool controls_event(const SDL_Event& e) {
 #ifndef __ANDROID__
             // (a modifier's keybinds: pressed as it is let go, if no other key or button went down meanwhile)
             const int sc = e.key.scancode;
-            if (e.key.down && !e.key.repeat && !g_keys[sc]) mods_spend();
+            if (e.key.down && !e.key.repeat && !g_keys[sc]) mods_spend(), latch_code(sc);  // (the table in force as it goes down)
             if (is_tap_mod(sc)) {
                 const int m = sc - SDL_SCANCODE_LCTRL;
                 if (e.key.down && !g_keys[sc]) g_mod_held[m] = true, g_mod_spent[m] = false;
@@ -1384,16 +1389,11 @@ bool controls_event(const SDL_Event& e) {
                 return false;
             }
 #endif
-#ifndef __ANDROID__
-            if (sc == SDL_SCANCODE_SPACE && e.key.down && !e.key.repeat && !g_keys[sc])
-            {
-                g_space_latch = 0;  // (a new press: the context now, not the last press's)
-                g_space_latch = space_to_a_now() ? 2 : 1;
-            }
-            if (sc == SDL_SCANCODE_SPACE && !e.key.down) g_space_latch = 0;
-#endif
             if (e.key.down && !e.key.repeat && !g_keys[e.key.scancode]) code_down(e.key.scancode);
             g_keys[e.key.scancode] = e.key.down;
+#ifndef __ANDROID__
+            if (!e.key.down) unlatch_code(sc);
+#endif
         }
         return false;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -1518,22 +1518,18 @@ ControlsInput controls_input(std::uint32_t game_frame) {
         const bool was = g_mouse_a;
         g_mouse_a = mouse_a_ok();
         if (g_mouse_a && !was)
-            for (int k = 0; k < kBindKeys; k++)
-                if (is_mouse_code(g_set.binds.keys[BIND_A][k]) && !is_ctx_click(g_set.binds.keys[BIND_A][k]) && code_held(g_set.binds.keys[BIND_A][k])) pressed(mh4n::kPadA);
+            for (int t = 0; t < 2; t++)
+                for (int k = 0; k < kBindKeys; k++) {
+                    const int c = tab_keys(BIND_A, t)[k];
+                    if (is_mouse_code(c) && !is_click(c) && code_held(c) && tab_of(c) == t) pressed(mh4n::kPadA);
+                }
     }
-    {  // (R's Shift or side button: eligible as the weapon is drawn or sheathed while held - a press from now; the held
-       // bit simply drops when it stops being eligible, so R is let go cleanly)
-        static bool was_r[3] = {};
-        const int codes[3] = {SDL_SCANCODE_LSHIFT, kKeyMouse + SDL_BUTTON_X1, kKeyMouse + SDL_BUTTON_X2};
-        for (int i = 0; i < 3; i++) {
-            const bool on = bind_has(BIND_R, codes[i]) && code_held(codes[i]) && r_code_ok(BIND_R, codes[i]);
-            if (on && !was_r[i]) pressed(mh4n::kPadR);
-            was_r[i] = on;
-        }
-        static bool was_y = false;  // (Shift as Y: the weapon drawn while Shift is held - a press from now)
-        const bool y = code_held(SDL_SCANCODE_LSHIFT) && shift_is_y(SDL_SCANCODE_LSHIFT);
-        if (y && !was_y) pressed(BIND_BITS[BIND_Y]);
-        was_y = y;
+    {  // (Run: R or Y by the weapon, which may be drawn or sheathed while the key is held - a press from now when the
+       // button changes; the held bit simply drops from the old one)
+        static u32 was_run = 0;
+        const u32 run = bind_held(BIND_RUN) ? run_bits() : 0;
+        if (run && run != was_run) pressed(run);
+        was_run = run;
     }
 #endif
 #ifndef __ANDROID__
@@ -1791,7 +1787,7 @@ Keybinds controls_default_binds() {
     };
     set(BIND_MOVE_UP, {SDL_SCANCODE_W}), set(BIND_MOVE_DOWN, {SDL_SCANCODE_S});
     set(BIND_MOVE_LEFT, {SDL_SCANCODE_A}), set(BIND_MOVE_RIGHT, {SDL_SCANCODE_D});
-    set(BIND_WALK, {SDL_SCANCODE_RSHIFT});  // (Left Shift is R's, sheathed)
+    set(BIND_WALK, {SDL_SCANCODE_RSHIFT});  // (Left Shift is Run's)
     set(BIND_CAM_UP, {SDL_SCANCODE_I}), set(BIND_CAM_DOWN, {SDL_SCANCODE_K});
     set(BIND_CAM_LEFT, {SDL_SCANCODE_J}), set(BIND_CAM_RIGHT, {SDL_SCANCODE_L});
     set(BIND_A, {SDL_SCANCODE_O, SDL_SCANCODE_F, kKeyMouse + SDL_BUTTON_RIGHT});
@@ -1808,11 +1804,24 @@ Keybinds controls_default_binds() {
 #ifndef __ANDROID__
     // (the PC's: F2 the controls' list, 1 to 4 the touch screen's item shortcuts, G the town's Gestures; the town's other
     // actions on no key: SELECT's list has them)
+    set(BIND_RUN, {SDL_SCANCODE_LSHIFT});
     set(BIND_HELP, {SDL_SCANCODE_F2});
     for (int i = 0; i < 4; i++) set(BIND_SCREEN_ITEM1 + i, {SDL_SCANCODE_1 + i});
     set(BIND_TOWN_GESTURES, {SDL_SCANCODE_G});
     set(BIND_FREE_MOUSE, {SDL_SCANCODE_F3}), set(BIND_SWAP_SCREENS, {SDL_SCANCODE_F4});
     set(BIND_WHEEL_MODE, {SDL_SCANCODE_F6}), set(BIND_DUMP_MENU, {SDL_SCANCODE_F8});  // (a diagnostic: the open game menu's layouts to menu_dump_<n>.txt)
+    // (two sets, Town's in keys and Hunt's in hunt: Town has the left click A, the right click B, Space and F A; Hunt the
+    // left click X, the right click A, Space B (the roll), the side buttons R)
+    std::memcpy(b.hunt, b.keys, sizeof b.hunt);
+    auto town = [&b](int i, std::initializer_list<int> keys) {
+        int k = 0;
+        for (int& c : b.keys[i]) c = 0;
+        for (int c : keys) b.keys[i][k++] = c;
+    };
+    town(BIND_A, {SDL_SCANCODE_F, SDL_SCANCODE_SPACE, kKeyMouse + SDL_BUTTON_LEFT});
+    town(BIND_B, {SDL_SCANCODE_ESCAPE, kKeyMouse + SDL_BUTTON_RIGHT});
+    town(BIND_X, {SDL_SCANCODE_U, SDL_SCANCODE_X});
+    town(BIND_R, {});
 #endif
     return b;
 }
@@ -1826,6 +1835,30 @@ std::string controls_keys_text(const int keys[kBindKeys]) {
     return t.empty() ? "None" : t;
 }
 
+#ifndef __ANDROID__
+namespace {
+void bind_remove(int (&keys)[kBindKeys], int code) {
+    int n = 0;
+    for (int k = 0; k < kBindKeys; k++)
+        if (keys[k] != code) keys[n++] = keys[k];
+    for (; n < kBindKeys; n++) keys[n] = 0;
+}
+bool bind_contains(const int (&keys)[kBindKeys], int code) {
+    for (int c : keys)
+        if (c == code) return true;
+    return false;
+}
+void bind_add(int (&keys)[kBindKeys], int code) {  // (the first free place, else the last one's)
+    if (bind_contains(keys, code)) return;
+    for (int& c : keys)
+        if (!c) return void(c = code);
+    keys[kBindKeys - 1] = code;
+}
+}  // namespace
+#endif
+
+// [Keybinds] (the Town's on the PC) and [KeybindsHunt]. An ini of before the two sets (no KeybindsHunt, some Keybinds)
+// is carried over as it played: its keys were the hunt's, with the mouse's clicks, Space and Shift by the context
 Keybinds controls_read_binds() {
     const Keybinds d = controls_default_binds();
     Keybinds b = d;
@@ -1833,6 +1866,36 @@ Keybinds controls_read_binds() {
         const std::string v = app_setting("Keybinds", kBindNames[i], "");
         if (!v.empty()) parse_keys(v, b.keys[i]);
     }
+#ifndef __ANDROID__
+    bool hunt_set = false, town_set = false;
+    for (int i = 0; i < BINDS; i++) {
+        const std::string v = app_setting("KeybindsHunt", kBindNames[i], "");
+        if (!v.empty()) parse_keys(v, b.hunt[i]), hunt_set = true;
+        if (!app_setting("Keybinds", kBindNames[i], "").empty()) town_set = true;
+    }
+    if (!hunt_set && town_set) {
+        const bool has_run = !app_setting("Keybinds", kBindNames[BIND_RUN], "").empty();
+        const int click_l = kKeyMouse + SDL_BUTTON_LEFT, click_r = kKeyMouse + SDL_BUTTON_RIGHT;
+        std::memcpy(b.hunt, b.keys, sizeof b.hunt);
+        for (int t = 0; t < 2; t++) {
+            int(*keys)[kBindKeys] = t ? b.hunt : b.keys;
+            for (int i : {int(BIND_A), int(BIND_B), int(BIND_X)}) bind_remove(keys[i], click_l), bind_remove(keys[i], click_r);
+            if (t) bind_add(keys[BIND_X], click_l), bind_add(keys[BIND_A], click_r);
+            else {
+                bind_add(keys[BIND_A], click_l), bind_add(keys[BIND_B], click_r);
+                if (bind_contains(keys[BIND_B], SDL_SCANCODE_SPACE)) bind_remove(keys[BIND_B], SDL_SCANCODE_SPACE), bind_add(keys[BIND_A], SDL_SCANCODE_SPACE);
+            }
+            if (!has_run) {  // (Shift on R was running)
+                for (int& c : keys[BIND_RUN]) c = 0;
+                for (int sh : {int(SDL_SCANCODE_LSHIFT), int(SDL_SCANCODE_RSHIFT)})
+                    if (bind_contains(keys[BIND_R], sh)) bind_add(keys[BIND_RUN], sh);
+            }
+            bind_remove(keys[BIND_R], SDL_SCANCODE_LSHIFT), bind_remove(keys[BIND_R], SDL_SCANCODE_RSHIFT);
+            if (!t)  // (the side buttons did nothing out of a hunt)
+                bind_remove(keys[BIND_R], kKeyMouse + SDL_BUTTON_X1), bind_remove(keys[BIND_R], kKeyMouse + SDL_BUTTON_X2);
+        }
+    }
+#endif
     return b;
 }
 

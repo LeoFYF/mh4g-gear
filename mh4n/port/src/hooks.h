@@ -325,6 +325,11 @@ struct MenuClick {
 };
 MenuClick Mh4gMenuClick(float x, float y);
 
+/// (the PC's menu wheel) Whether the menus the game drew on the top screen the last frame show an L or R button's icon
+/// (a list that pages with L / R): 1 yes (`group`: the group showing it), 0 no, -1 unknown (no menu's groups noted, or
+/// not MH4G). Cheap: read once a frame on the game's thread. Not calibrated yet against the game (hooks.cpp LR_PANES).
+int Mh4gMenuShowsLR(std::uint32_t* group = nullptr);
+
 /// (the PC's fast menu cursor) The menu mouse learns, on the game's thread, the variable each top-screen list keeps its
 /// cursor in (the guest memory whose value follows the cursor's entry through single D-pad steps, the keys' or the
 /// hover's), and keeps what it learned in `learned_path` (menus_learned.txt in the app's home; read at once). Once a

@@ -1250,7 +1250,12 @@ bool save() {
     }
     // (the keyboard's and the mouse's: written once changed, so a file stays without them until then)
     if (!(d.binds == o.binds))
+    {
         for (int i = 0; i < BINDS; i++) app_setting_set("Keybinds", kBindNames[i], controls_keys_text(d.binds.keys[i]));
+#ifndef __ANDROID__
+        for (int i = 0; i < BINDS; i++) app_setting_set("KeybindsHunt", kBindNames[i], controls_keys_text(d.binds.hunt[i]));  // (the PC's second set)
+#endif
+    }
     if (d.mouse_sens != o.mouse_sens) {
         char sens[16];
         std::snprintf(sens, sizeof sens, "%.2f", d.mouse_sens / 100.0f);
@@ -3305,8 +3310,16 @@ void cheat_rows(std::vector<Row>& r) {
 // ---------------------------------------------------------------- the pages and their entries (MENU.md)
 // Each option of the menu, as an entry on its page; the pages one level down, each with its row's place on the page
 // above. Other options join with a MENU_ENTRY of their own (MENU.md: the places kept for 1.0's)
-MENU_PAGE("controls/profiles", "Control profiles", "controls", 20);  // (1.0, the layout group's: S12, S09)
-MENU_PAGE("controls/touch", "Touch controls", "controls", 80);
+// (the PC has no touch controls' settings: its touch screen is the game's own picture, clicked with the mouse)
+bool touch_settings_shown() {
+#ifdef __ANDROID__
+    return true;
+#else
+    return false;
+#endif
+}
+MENU_PAGE("controls/profiles", "Control profiles", "controls", 20, touch_settings_shown);  // (1.0, the layout group's: S12, S09)
+MENU_PAGE("controls/touch", "Touch controls", "controls", 80, touch_settings_shown);
 MENU_PAGE("controls/pad", "Controller", "controls", 90);
 MENU_PAGE("controls/keys", "Keyboard and mouse", "controls", 100);
 MENU_PAGE("graphics/picture", "Picture and sound", "graphics", 80);
@@ -3351,7 +3364,7 @@ void rows_controls_10(std::vector<Row>& r) {
 #endif
 }
 void reset_controls_10() { s.draft.controls = defaults().controls; }
-MENU_ENTRY("controls", 10, rows_controls_10, reset_controls_10);
+MENU_ENTRY("controls", 10, rows_controls_10, reset_controls_10, touch_settings_shown);
 void rows_controls_30(std::vector<Row>& r) {
     action(r, "touch.edit", tr("Customize controls and HUD"),
            []() {
@@ -3384,7 +3397,7 @@ void rows_controls_30(std::vector<Row>& r) {
                           "principal, quita el Mapa de tus paneles en Personalizar paneles (menú de misión).");
 #endif
 }
-MENU_ENTRY("controls", 30, rows_controls_30);
+MENU_ENTRY("controls", 30, rows_controls_30, {}, touch_settings_shown);
 void rows_controls_40(std::vector<Row>& r) {
     action(r, "touch.buttons", tr("Buttons on the screen"), []() {
         s_combos_alone = false;
@@ -3401,7 +3414,7 @@ void reset_controls_40() {  // (and the combined buttons, which its view edits t
     s.draft.show = f.show;
     for (int k = 0; k < kCombos; k++) s.draft.combo[k] = f.combo[k], s.draft.combo_pad[k] = f.combo_pad[k];
 }
-MENU_ENTRY("controls", 40, rows_controls_40, reset_controls_40);
+MENU_ENTRY("controls", 40, rows_controls_40, reset_controls_40, touch_settings_shown);
 void rows_controls_50(std::vector<Row>& r) {
     Row row;
     char text[32];
@@ -3423,7 +3436,7 @@ void reset_controls_50() {
     s.draft.camera = defaults().camera;
     s.draft.camera_smooth = defaults().camera_smooth;
 }
-MENU_ENTRY("controls", 50, rows_controls_50, reset_controls_50);
+MENU_ENTRY("controls", 50, rows_controls_50, reset_controls_50, touch_settings_shown);
 void rows_controls_60(std::vector<Row>& r) {
     add_bool(r, "lock_on", "Lock-on", &s.draft.lock_on, "LockOn");  // (the MHGU port's name)
     // (1.0.1.1: a bow's shot goes to the monster as it is let go; mh4u.ini bow_aim, on unless off: mh4n hooks.cpp
@@ -3478,26 +3491,26 @@ void rows_controls_touch_10(std::vector<Row>& r) {
     add_number(r, "touch.opacity", "Opacity", &s.draft.touch_opacity, 20, 100, 5, "%d%%", "opacity");
 }
 void reset_controls_touch_10() { s.draft.touch_opacity = defaults().touch_opacity; }
-MENU_ENTRY("controls/touch", 10, rows_controls_touch_10, reset_controls_touch_10);
+MENU_ENTRY("controls/touch", 10, rows_controls_touch_10, reset_controls_touch_10, touch_settings_shown);
 void rows_controls_touch_20(std::vector<Row>& r) {
     add_choice(r, "touch.style", "Attack buttons", s.draft.attack_style, {tr("Pill"), tr("Two buttons"), tr("Corner band")},
                [](int v) { s.draft.attack_style = v; }, "attack_style");
 }
 void reset_controls_touch_20() { s.draft.attack_style = defaults().attack_style; }
-MENU_ENTRY("controls/touch", 20, rows_controls_touch_20, reset_controls_touch_20);
+MENU_ENTRY("controls/touch", 20, rows_controls_touch_20, reset_controls_touch_20, touch_settings_shown);
 void rows_controls_touch_40(std::vector<Row>& r) {
 #ifdef __ANDROID__  // (a PC has no vibration of its own)
     add_bool(r, "haptics", "Vibrate on touch", &s.draft.haptics, "Haptics");
 #endif
 }
 void reset_controls_touch_40() { s.draft.haptics = defaults().haptics; }
-MENU_ENTRY("controls/touch", 40, rows_controls_touch_40, reset_controls_touch_40);
+MENU_ENTRY("controls/touch", 40, rows_controls_touch_40, reset_controls_touch_40, touch_settings_shown);
 // (1.0.1; 1.0.2: between Floating stick and Camera on the right half only, with the MHGU port's place and name)
 void rows_controls_touch_61(std::vector<Row>& r) {
     add_bool(r, "touch.lphide", "Long press hides the controls", &s.draft.long_press_hide, "LongPressHide");
 }
 void reset_controls_touch_61() { s.draft.long_press_hide = defaults().long_press_hide; }
-MENU_ENTRY("controls/touch", 61, rows_controls_touch_61, reset_controls_touch_61);
+MENU_ENTRY("controls/touch", 61, rows_controls_touch_61, reset_controls_touch_61, touch_settings_shown);
 // Controls > Controller (a controller's, controls.h: read as soon as they are saved)
 void rows_controls_pad_10(std::vector<Row>& r) {
     add_choice(r, "pad.face", "Face buttons", s.draft.face, {tr("Position"), tr("Label")}, [](int v) { s.draft.face = v; },
@@ -3517,7 +3530,7 @@ void reset_controls_pad_20() {
     Draft f = defaults();
     for (int k = 0; k < kCombos; k++) s.draft.combo[k] = f.combo[k], s.draft.combo_pad[k] = f.combo_pad[k];
 }
-MENU_ENTRY("controls/pad", 20, rows_controls_pad_20, reset_controls_pad_20);
+MENU_ENTRY("controls/pad", 20, rows_controls_pad_20, reset_controls_pad_20, touch_settings_shown);
 void rows_controls_pad_30(std::vector<Row>& r) {
     action(r, "pad.map", tr("Map a controller"), []() { push(View::PadList, "pad.0"); }, true, "PadMap");
 }
@@ -4709,7 +4722,7 @@ void profile_slot_rows(std::vector<Row>& r, bool* open) {
 }
 // The layout group's places on the menu (MENU.md 3.1): the profiles' link on Controls, the floating stick and the
 // pictures on Touch controls
-MENU_ENTRY("controls", 20, control_profile_row);
+MENU_ENTRY("controls", 20, control_profile_row, {}, touch_settings_shown);
 void rows_controls_touch_60(std::vector<Row>& r) {
     int i = 0;
     while (i < TB - 1 && strcmp(TOUCH_BUTTONS[i].key, "floating_stick") != 0) i++;
@@ -4727,7 +4740,7 @@ void reset_controls_touch_60() {
     for (int i = 0; i < TB; i++)
         if (TOUCH_BUTTONS[i].group == 3) s.draft.show[i] = f.show[i];
 }
-MENU_ENTRY("controls/touch", 60, rows_controls_touch_60, reset_controls_touch_60);
+MENU_ENTRY("controls/touch", 60, rows_controls_touch_60, reset_controls_touch_60, touch_settings_shown);
 // (1.0.2, S-CAM, the MHGU port's too) a drag turns the camera only from the screen's right half, off by default
 void rows_controls_touch_62(std::vector<Row>& r) {
     int i = 0;
@@ -4741,8 +4754,8 @@ void rows_controls_touch_62(std::vector<Row>& r) {
     row.activate = [i]() { s.draft.show[i] = !s.draft.show[i]; };
     r.push_back(std::move(row));
 }
-MENU_ENTRY("controls/touch", 62, rows_controls_touch_62);
-MENU_ENTRY("controls/touch", 70, button_images_row);
+MENU_ENTRY("controls/touch", 62, rows_controls_touch_62, {}, touch_settings_shown);
+MENU_ENTRY("controls/touch", 70, button_images_row, {}, touch_settings_shown);
 int s_combo = 0;  // the combined button View::ComboEdit shows
 // (1.0.2) How many combined buttons the lists show: the first six, then up to one empty one after the last one used (with
 // buttons or a controller's button), fifteen at most - so the list doesn't fill with empty ones
@@ -4807,15 +4820,37 @@ const char* const BIND_TITLES[BINDS] = {
     "Combined button 8", "Combined button 9", "Combined button 10", "Combined button 11", "Combined button 12",
     "Combined button 13", "Combined button 14", "Combined button 15",
 #ifndef __ANDROID__
-    "List of the controls", "Item shortcut 1", "Item shortcut 2", "Item shortcut 3", "Item shortcut 4",
+    "Run", "List of the controls", "Item shortcut 1", "Item shortcut 2", "Item shortcut 3", "Item shortcut 4",
     "Guild Cards", "Gestures", "Friends", "Hunters for Hire", "Free mouse", "Swap screens", "Dump the game menu", "Menu wheel mode",
 #endif
 };
 int s_capture_bind = 0;  // (View::KeyCapture: the keybind a key is chosen for, and whether it is added to its keys)
 bool s_capture_add = false;
+// The keybinds' set the Keybinds view shows (the PC's two: 0 Town's, [Keybinds]; 1 Hunt's, [KeybindsHunt]); a phone has one
+int s_keyset = 0;
+const char* keyset_title() {
+#ifndef __ANDROID__
+    return s_keyset == 1 ? "Hunt keybinds" : "Town keybinds";
+#else
+    return "Keybinds";
+#endif
+}
+int* draft_keys(int bind) {
+#ifndef __ANDROID__
+    if (s_keyset == 1) return s.draft.binds.hunt[bind];
+#endif
+    return s.draft.binds.keys[bind];
+}
 void keyboard_mouse_rows(std::vector<Row>& r) {
+#ifndef __ANDROID__
+    action(r, "keybinds.hunt", tr("Hunt keybinds"), []() { s_keyset = 1, push(View::Keybinds, "bind.0"); });
+    r.back().help = tr("The keys and mouse buttons for the game's buttons in a quest: moving, the camera, the item bar and the buttons. A left click on the game's picture captures the mouse: it turns the camera until Escape lets it go.");
+    action(r, "keybinds", tr("Town keybinds"), []() { s_keyset = 0, push(View::Keybinds, "bind.0"); });
+    r.back().help = tr("The keys and mouse buttons out of a quest: the villages, the Gathering Hall, the game's menus and the title. In the game's menus the wheel and the clicks are also the menu mouse's.");
+#else
     action(r, "keybinds", tr("Keybinds"), []() { push(View::Keybinds, "bind.0"); });
     r.back().help = tr("The keys and mouse buttons for the game's buttons, for moving, the camera, the item bar and the combined buttons. A left click on the game's picture captures the mouse: it turns the camera until Escape lets it go. A click on the touch screen or on a touch control is a tap there. These rows show while a keyboard and a mouse are connected.");
+#endif
     Row row;
     char text[32];
     snprintf(text, sizeof text, "%.2fx", s.draft.mouse_sens / 100.f);
@@ -4838,7 +4873,7 @@ std::string key_use(int code, int skip) {
     if (code == SDL_SCANCODE_AC_BACK) return tr("Settings");
     for (int i = 0; i < BINDS; i++)
         for (int k = 0; k < kBindKeys; k++)
-            if (i != skip && s.draft.binds.keys[i][k] == code) return tr(BIND_TITLES[i]);
+            if (i != skip && draft_keys(i)[k] == code) return tr(BIND_TITLES[i]);
     return "";
 }
 void capture_key(int bind, bool add) {
@@ -4859,7 +4894,7 @@ void key_capture() {
         s.error = tr("That key can't be used.");
         return;
     }
-    int* keys = s.draft.binds.keys[s_capture_bind];
+    int* keys = draft_keys(s_capture_bind);
     if (!s_capture_add) {
         for (int k = 0; k < kBindKeys; k++) keys[k] = k ? 0 : code;
     } else {
@@ -4875,9 +4910,12 @@ Row bind_row(int i) {
     Row row;
     row.id = "bind." + std::to_string(i);
     row.title = tr(BIND_TITLES[i]);
+#ifndef __ANDROID__
+    if (i == BIND_R) row.title = tr("R (special)");
+#endif
     int n = 0;
     for (int k = 0; k < kBindKeys; k++) {
-        const int code = s.draft.binds.keys[i][k];
+        const int code = draft_keys(i)[k];
         if (!code) continue;
         n++;
         row.value += (row.value.empty() ? "" : ", ") + controls_key_name(code);
@@ -4887,6 +4925,11 @@ Row bind_row(int i) {
     if (row.value.empty()) row.value = tr("None");
     if (i >= BIND_CAM_UP && i <= BIND_CAM_RIGHT)
         row.help = tr("Turns the camera as the right stick does, all the way.");
+#ifndef __ANDROID__
+    if (i == BIND_RUN)
+        row.help = tr("Run: R while the weapon is sheathed (and in the menus, R: the pages), Y with the weapon out in a quest.");
+    if (i == BIND_R) row.help = tr("The R button always: R+X, R+A... with the weapon out. Run is its own key.");
+#endif
     if (i == BIND_LSTICK) row.help = tr("Shows or hides the touch screen, as a controller's left stick click.");
     if (i == BIND_RSTICK) row.help = tr("What a controller's right stick click does (its row in Controls, Controller): the lock-on by default.");
     if (i == BIND_ITEM_LEFT || i == BIND_ITEM_RIGHT) row.help = tr("Turns the item bar one item, as a swipe on it. The mouse's wheel by default.");
@@ -4907,7 +4950,7 @@ Row bind_row(int i) {
         names.push_back(tr("None"));
         choices(copy, names, -1, [i, more](int v) {
             if (v == (more ? 2 : 1)) {
-                for (int& k : s.draft.binds.keys[i]) k = 0;
+                for (int k = 0; k < kBindKeys; k++) draft_keys(i)[k] = 0;
                 return;
             }
             capture_key(i, v == 1);
@@ -4921,12 +4964,18 @@ void keybind_rows(std::vector<Row>& r) {
         if (i == BIND_CAM_UP) header(r, "bind.camera", tr("Camera"));
         if (i == BIND_A) header(r, "bind.buttons", tr("Buttons"));
         if (i == BIND_ITEM_LEFT) header(r, "bind.items", tr("Item bar"));
+#ifdef __ANDROID__
         if (i == BIND_COMBO1) header(r, "bind.combos", tr("Combined buttons"));
+#endif
 #ifndef __ANDROID__
         if (i == BIND_HELP) header(r, "bind.pc", en_es("The program, the mouse and the touch screen", "El programa, el ratón y la pantalla táctil"));
 #endif
         // (the empty ones after the next one: hidden; the PC's own keybinds come after the combined buttons)
+#ifdef __ANDROID__
         if (i >= BIND_COMBO1 + combos_listed() && i <= BIND_COMBO15) continue;
+#else
+        if (i >= BIND_COMBO1 && i <= BIND_COMBO15) continue;  // (the PC has no combined buttons)
+#endif
         r.push_back(bind_row(i));
     }
 #ifndef __ANDROID__  // (the chat's key, under Chat, as MHGU for PC's Keybinds: pc/settings_pc_net.inc)
@@ -5109,7 +5158,7 @@ std::vector<Row> rows_for_view(bool* open) {
     if (s.view == View::Reset) action(r, "dialog.reset", tr("Reset"), []() { reset_page(); });
     if (s.view == View::KeyCapture)
         action(r, "dialog.none", tr("None"), []() {
-            for (int& k : s.draft.binds.keys[s_capture_bind]) k = 0;
+            for (int k = 0; k < kBindKeys; k++) draft_keys(s_capture_bind)[k] = 0;
             pop();
         });
     if (s.view == View::OpenSite)  // (back to where the button was, then the browser: a notice there without one)
@@ -6604,7 +6653,7 @@ void touch_panel(bool* open) {
                               : s.view == View::Profiles ? tr("Control profiles")
                               : s.view == View::ProfileSlot ? tr("Control profile")
                               : s.view == View::ColourPreset ? fmt(en_es("Colour preset %d", "Preset de color %d"), s_colour_preset)
-                              : s.view == View::Keybinds ? tr("Keybinds")
+                              : s.view == View::Keybinds ? tr(keyset_title())
                               : chat_options()           ? std::string(cs("Chat options", "Opciones del chat"))
                               : s.view == View::Chat     ? chat_title()
                               : s.view == View::Friends  ? std::string(cs("Friends", "Amigos"))

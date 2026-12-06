@@ -26,6 +26,7 @@
 #include <sstream>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include <fmt/format.h>
@@ -4177,10 +4178,13 @@ struct PaneLayout {
     u32 constants_x = 0x00, constants_y = 0x04;  // its own place in the object's constants (layout units)
     // a pane
     u32 hash = 0x00, data = 0x08, kind = 0x10, next = 0x14, parent = 0x1c, child = 0x20;
+    u32 name = 0x04;                 // its name (a pointer to at most 16 characters; the dumps' + 4, not checked)
     u8 kind_sprite = 0, kind_null = 1, kind_text = 2;
     // a sprite's data
     u32 sprite_pos = 0x10, sprite_size = 0x20, sprite_scale = 0x28, sprite_colours = 0x40, sprite_alpha = 0x54;
-    u32 sprite_flags = 0x58, sprite_shown_bit = 0x80, sprite_origin_mask = 0x0f;
+    u32 sprite_flags = 0x58, sprite_shown_bit = 0x80, sprite_origin_mask = 0x0f, sprite_flipped_bit = 0x10;
+    // a sprite's texture: its index in the layout's (a glyph: 0x80000000 | the font's page) and its UV (u, v; width, height)
+    u32 sprite_texture = 0x04, sprite_glyph_bit = 0x80000000, sprite_uv = 0x30, sprite_uv_size = 0x38;
     // a null's data
     u32 null_pos = 0x00, null_scale = 0x10, null_alpha = 0x20;
     // a text's data
@@ -4196,6 +4200,9 @@ struct PaneNote {
     bool shown = false;          // its own shown bit (alpha, colours) and its parents'
     bool solid = false;          // shown, a sprite with a size, or a null over such
     bool glyph = false;          // a text's glyphs (the null of no name, its sprites): no entry of a list
+    bool lr_name = false;        // its name says an L or R button's icon (NameShowsLR)
+    bool flipped = false;        // a sprite drawn mirrored (its flags' bit 4)
+    s32 code = -1;               // a glyph sprite's character (GlyphCode), -1: none
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // in its own screen's pixels (a null: its shown descendants' box)
 };
 struct GroupNote {
@@ -4218,6 +4225,93 @@ float PlaceF(RCtx* ctx, u32 a) {
     return std::isfinite(f) && std::fabs(f) < 8192.0f ? f : NAN;
 }
 
+// ── (the PC's menu wheel: Mh4gMenuShowsLR) Whether the menus on the top screen show an L or R button's icon (a list that
+// pages with L / R): the wheel is L / R there, the D-pad's Left / Right elsewhere. TODO(in-game data): not calibrated
+// yet (the F8 dumps print each pane's name and each text's glyphs: find the L / R icons' there and add them to
+// LR_PANES / LR_GLYPHS). Until then it goes by
+//   - a pane's name (PANE.name: read, not checked against the hash) that says a button's icon and L or R (NameShowsLR),
+//   - a text of one character, the small (ASCII) font's 'L' or 'R' (a letter on a button's picture),
+//   - LR_PANES (pane name hashes) and LR_GLYPHS (the big font's cells, GlyphCode), from dumps,
+//   - a page counter: "<< 1 / 15 >>", a small arrow and its mirror image (sprites of one size, the right one flipped) on
+//     one line with the small font's '/' between them (the box's, the pouch's, the shops' pages: seen in every F8 dump
+//     of 2026-12 with pages, e.g. the item box's 4940CB10 "1 / 15" at the top right, the pouch's 8A6B69C3 "1 / 2"; MH4G
+//     pages those with L / R).
+// The fonts are fixed pictures (a glyph's sprite has 0x80000000 | the page as its texture, its UV the cell): the small
+// font one row of 9 x 16 cells from ' ' (u = (c - 0x20) * 9 / 1024), the big one pages of 64 x 64 cells of 16.
+constexpr u32 LR_PANES[] = {0};      // TODO(in-game data): the L / R icons' pane hashes (0: none known)
+constexpr s32 LR_GLYPHS[] = {-1};    // TODO(in-game data): the big font's L / R icon cells (GLYPH_BIG + ...; -1: none)
+constexpr bool kPagerIsLR = false;  // (the page counter as an L / R sign: off, see UpdateMenuLR)
+constexpr s32 GLYPH_BIG = 0x10000;   // GlyphCode's big-font cells: GLYPH_BIG + page * 4096 + row * 64 + column
+
+/// A glyph sprite's character: the small font's ASCII code, or GLYPH_BIG + the big font's cell; -1: not a glyph's.
+s32 GlyphCode(u32 texture, float u, float v, float width) {
+    if (!(texture & PANE.sprite_glyph_bit) || !std::isfinite(u) || !std::isfinite(v) || !std::isfinite(width)) return -1;
+    if (std::fabs(width - 9.0f / 1024.0f) < 0.0005f) {  // (the small font: one row)
+        const long c = std::lround(u * 1024.0f / 9.0f) + 0x20;
+        return c >= 0x20 && c < 0x7f ? static_cast<s32>(c) : -1;
+    }
+    if (std::fabs(width - 1.0f / 64.0f) < 0.0005f) {
+        const long col = std::lround(u * 64.0f), row = std::lround(v * 64.0f);
+        if (col < 0 || col > 63 || row < 0 || row > 63) return -1;
+        return GLYPH_BIG + static_cast<s32>((texture & 0xff) * 4096 + row * 64 + col);
+    }
+    return -1;
+}
+
+/// A pane's (or group's) name, `pointer` its PANE.name: at most 16 printable characters, "" otherwise.
+std::string PaneName(RCtx* ctx, u32 pointer) {
+    std::string n;
+    if (!DataPointer(pointer) || !DataPointer(pointer + 12)) return n;
+    for (u32 i = 0; i < 16; ++i) {
+        const u8 c = static_cast<u8>(rd8(ctx, pointer + i));
+        if (c == 0) break;
+        if (c < 0x20 || c >= 0x7f) return {};
+        n += static_cast<char>(c);
+    }
+    return n;
+}
+
+/// A name that says an L or R button's icon: an "l" or "r" word (letters between other characters) with a button's or
+/// an icon's ("btn", "button", "botan", "icon", "key", ...), or one word of both ("lbtn", "btnr", "ricon", ...).
+bool NameShowsLR(const std::string& name) {
+    static constexpr const char* KINDS[] = {"btn", "button", "botan", "bt", "icon", "ico", "key", "pad"};
+    std::vector<std::string> words;
+    std::string w;
+    for (const char ch : name + "_") {
+        if (std::isalpha(static_cast<unsigned char>(ch))) {
+            w += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        } else if (!w.empty()) {
+            words.push_back(w), w.clear();
+        }
+    }
+    bool letter = false, kind = false;
+    for (const std::string& x : words) {
+        letter |= x == "l" || x == "r";
+        for (const char* k : KINDS) {
+            kind |= x == k;
+            if (x == std::string("l") + k || x == std::string("r") + k || x == std::string(k) + "l" ||
+                x == std::string(k) + "r")
+                return true;
+        }
+    }
+    return letter && kind;
+}
+
+/// NameShowsLR of the name at `pointer` (pane `hash`'s), kept per pointer (the layouts' names stay put while loaded).
+bool PaneNameShowsLR(RCtx* ctx, u32 pointer, u32 hash) {
+    struct Known {
+        u32 hash;
+        bool lr;
+    };
+    static std::unordered_map<u32, Known> known;  // (game thread)
+    if (pointer == 0) return false;
+    if (const auto it = known.find(pointer); it != known.end() && it->second.hash == hash) return it->second.lr;
+    if (known.size() > 65536) known.clear();
+    const bool lr = NameShowsLR(PaneName(ctx, pointer));
+    known[pointer] = Known{hash, lr};
+    return lr;
+}
+
 /// The panes from `pane` on (its siblings after it) and their children, depth first: noted in panes_seen with their
 /// boxes in their screen's pixels (`centre` its middle's x), from the parent's place (x, y: layout units, the pixel
 /// centre - x, middle - y) and scale (sx, sy). `glyph`: under a text's glyphs' null.
@@ -4232,6 +4326,7 @@ void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, floa
         const bool sprite = kind == L.kind_sprite, null = kind == L.kind_null, text = kind == L.kind_text;
         p.kind = sprite ? 0 : null ? 1 : text ? 2 : kind;
         p.glyph = glyph || (null && p.hash == 0);
+        if (!p.glyph && p.hash != 0) p.lr_name = PaneNameShowsLR(ctx, rd32(ctx, pane + L.name), p.hash);
         float px = 0, py = 0, scx = 1, scy = 1, w = 0, h = 0;
         u32 origin = 0;
         bool own = true;
@@ -4243,9 +4338,13 @@ void WalkPanes(RCtx* ctx, u32 pane, s32 parent, float x, float y, float sx, floa
                 scx = PlaceF(ctx, data + L.sprite_scale), scy = PlaceF(ctx, data + L.sprite_scale + 4);
                 const u32 flags = rd32(ctx, data + L.sprite_flags);
                 origin = flags & L.sprite_origin_mask;
+                p.flipped = (flags & L.sprite_flipped_bit) != 0;
                 bool clear = true;  // (all four colours' alpha 0)
                 for (u32 i = 0; i < 4 && clear; ++i) clear = rd8(ctx, data + L.sprite_colours + 4 * i + 3) == 0;
                 own = (flags & L.sprite_shown_bit) && !clear && !(ReadF32(ctx, data + L.sprite_alpha) <= 0.0f);
+                if (glyph)
+                    p.code = GlyphCode(rd32(ctx, data + L.sprite_texture), ReadF32(ctx, data + L.sprite_uv),
+                                       ReadF32(ctx, data + L.sprite_uv + 4), ReadF32(ctx, data + L.sprite_uv_size));
             } else if (null) {
                 scx = PlaceF(ctx, data + L.null_scale), scy = PlaceF(ctx, data + L.null_scale + 4);
                 own = !(ReadF32(ctx, data + L.null_alpha) <= 0.0f);
@@ -4299,6 +4398,7 @@ struct DumpPane {
     u8 depth = 0, kind = 0;
     u8 raw[0x100] = {}, raw_data[0x100] = {};
     bool data_read = false;
+    std::string name;            // its name (PANE.name), "" unreadable
 };
 struct DumpGroup {
     u32 hash = 0, address = 0, flags = 0, screen = 0, constants = 0;
@@ -4308,6 +4408,7 @@ struct DumpGroup {
     s32 noted = -1;              // its GroupNote in groups_seen (then groups_shown), -1: not noted
     u32 first = 0, count = 0;    // in dump_panes
     u8 raw[0x100] = {};
+    std::string name;            // its name (+ 4, as a pane's), "" unreadable
 };
 std::atomic<bool> dump_asked{false};
 bool dumping = false;            // this frame's groups go to the dump (game thread)
@@ -4344,6 +4445,7 @@ void DumpWalk(RCtx* ctx, u32 pane, s32 parent, int depth, std::size_t limit) {
         d.data = rd32(ctx, pane + PANE.data), d.kind = static_cast<u8>(rd8(ctx, pane + PANE.kind));
         ReadRaw(ctx, pane, d.raw, sizeof d.raw);
         d.data_read = ReadRaw(ctx, d.data, d.raw_data, sizeof d.raw_data);
+        d.name = PaneName(ctx, rd32(ctx, pane + PANE.name));
         const s32 index = static_cast<s32>(dump_panes.size());
         dump_panes.push_back(d);
         const u32 child = rd32(ctx, pane + PANE.child);
@@ -4361,6 +4463,7 @@ void DumpGroupDrawn(RCtx* ctx, u32 object, u32 constants, u32 screen, s32 noted)
     if (moved_object == object) g.moved = true, g.move = moved_move;
     g.noted = noted;
     ReadRaw(ctx, object, g.raw, sizeof g.raw);
+    g.name = PaneName(ctx, rd32(ctx, object + PANE.name));
     g.first = static_cast<u32>(dump_panes.size());
     // (a hidden group: no panes; at most DUMP_GROUP_PANES of one group, so the menus' are there after the HUD's)
     if (g.flags & PANE.group_shown_bit)
@@ -4398,6 +4501,81 @@ void NotePanes(RCtx* ctx, u32 object, u32 constants, u32 screen) {
         groups_seen.push_back(g);
     }();
     if (dumping) DumpGroupDrawn(ctx, object, constants, screen, noted);
+}
+
+// (Mh4gMenuShowsLR) The last frame's reading, under game_state_mutex: -1 no menu's groups noted, 0 no L / R icon, 1 one.
+int menu_lr = -1;
+u32 menu_lr_group = 0, menu_lr_pane = 0;
+std::string menu_lr_why;     // how it was found (the log, the dump)
+
+/// Each frame's end, after the groups swap (under game_state_mutex): whether a shown group of the top screen's
+/// (groups_shown) shows an L or R button's icon (the menu wheel's L / R), and why. A change goes to the log once.
+void UpdateMenuLR() {
+    int lr = groups_shown.empty() ? -1 : 0;
+    u32 group = 0, pane = 0;
+    std::string why;
+    const auto& P = panes_shown;
+    for (const GroupNote& g : groups_shown) {
+        for (u32 i = g.first; i < g.first + g.count && lr != 1; ++i) {
+            const PaneNote& p = P[i];
+            if (!p.shown) continue;
+            if (!p.glyph && p.hash != 0) {
+                bool known = false;
+                for (const u32 h : LR_PANES) known |= h != 0 && h == p.hash;
+                if (known || p.lr_name) {
+                    lr = 1, group = g.hash, pane = p.hash;
+                    why = known ? "a known L/R pane" : "its name";
+                }
+                continue;
+            }
+            if (p.kind != PANE.kind_null || p.hash != 0) continue;
+            // a text's glyphs (the null of no name): its sprites' characters
+            s32 one = -1;
+            int count = 0;
+            bool big = false;
+            for (u32 k = i + 1; k < g.first + g.count && P[k].depth > p.depth; ++k) {
+                const PaneNote& c = P[k];
+                if (!c.shown || c.code < 0) continue;
+                for (const s32 cell : LR_GLYPHS) big |= cell >= 0 && cell == c.code;
+                if (c.code != one) one = c.code, ++count;  // (a glyph and its shadow: one character twice)
+            }
+            if (big || (count == 1 && (one == 'L' || one == 'R'))) {
+                lr = 1, group = g.hash, pane = p.address;
+                why = big ? "a known L/R glyph" : fmt::format("a text '{}'", static_cast<char>(one));
+            }
+        }
+        // a page counter: a small arrow, its mirror image to the right on the same line, a '/' between them
+        // (off: the pouch and the combine list have one too and the user wants Left/Right there)
+        for (u32 i = g.first; kPagerIsLR && i < g.first + g.count && lr != 1; ++i) {
+            const PaneNote& a = P[i];
+            const float w = a.x1 - a.x0, h = a.y1 - a.y0;
+            if (a.kind != PANE.kind_sprite || a.glyph || !a.solid || a.flipped || w < 4 || w > 14 || h < 8 || h > 20)
+                continue;
+            for (u32 j = g.first; j < g.first + g.count && lr != 1; ++j) {
+                const PaneNote& b = P[j];
+                if (b.kind != PANE.kind_sprite || b.glyph || !b.solid || !b.flipped) continue;
+                if (std::fabs(b.x1 - b.x0 - w) > 0.5f || std::fabs(b.y1 - b.y0 - h) > 0.5f ||
+                    std::fabs(b.y0 - a.y0) > 1.5f || b.x0 - a.x1 < 10 || b.x0 - a.x1 > 120)
+                    continue;
+                const float cy = (a.y0 + a.y1) / 2;
+                for (u32 k = g.first; k < g.first + g.count; ++k) {
+                    const PaneNote& c = P[k];
+                    const float cx = (c.x0 + c.x1) / 2;
+                    if (c.code == '/' && c.shown && cx > a.x1 && cx < b.x0 && std::fabs((c.y0 + c.y1) / 2 - cy) < 8) {
+                        lr = 1, group = g.hash, pane = a.hash;
+                        why = fmt::format("a page counter's arrows at {:.0f},{:.0f}", a.x0, a.y0);
+                        break;
+                    }
+                }
+            }
+        }
+        if (lr == 1) break;
+    }
+    if (lr != menu_lr || group != menu_lr_group) {
+        if (lr == 1) LogInfo("MH4G menus: L/R icon shown (group {:08X}, pane {:08X}: {})", group, pane, why);
+        else if (lr == 0 && menu_lr == 1) LogInfo("MH4G menus: no L/R icon shown");
+    }
+    menu_lr = lr, menu_lr_group = group, menu_lr_pane = pane, menu_lr_why = why;
 }
 #endif
 
@@ -4586,6 +4764,7 @@ void FrameState(RCtx* ctx) {
     groups_seen.clear(), panes_seen.clear();
     panes_wanted = menu == 1 || front == 1;  // (the next frame's groups: their panes while a menu is open)
     UpdateActiveList();
+    UpdateMenuLR();
     FastCursorFrame(ctx, loading);
     if (dumping) {  // (the frame dumped: its groups are groups_shown now)
         dumping = false;
@@ -4659,6 +4838,7 @@ std::vector<std::string> Install(const RCodeInfo& info) {
     {
         std::lock_guard lock(game_state_mutex);
         mh4g::groups_shown.clear(), mh4g::panes_shown.clear();
+        mh4g::menu_lr = -1, mh4g::menu_lr_group = mh4g::menu_lr_pane = 0, mh4g::menu_lr_why.clear();
     }
 #endif
     HuntAids::Reset();  // (its options are read with the others, below)
@@ -6251,6 +6431,42 @@ void FastCursorFrame(RCtx* ctx, bool loading) {
 }  // namespace mh4g
 
 namespace mh4g {
+/// A name as the layouts' hashes are made (~CRC-32: "ui407_cursor00" is 046CE912), to check a name read against its hash.
+u32 NameHash(const std::string& name) {
+    u32 c = 0xffffffffu;
+    for (const char ch : name) {
+        c ^= static_cast<u8>(ch);
+        for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u)));
+    }
+    return c;  // (the CRC's final inversion left out)
+}
+
+/// A name for the dump: ' name' (hash ok) or ' name' (hash differs), or nothing.
+std::string DumpName(const std::string& name, u32 hash) {
+    if (name.empty()) return {};
+    return fmt::format(" '{}'{}", name, NameHash(name) == hash ? "" : " (not its hash)");
+}
+
+/// A text pane's characters (its glyphs' null after it, `null` in dump_panes, and that null's sprites): the small
+/// font's as ASCII, the big font's as {cell} (GlyphCode - GLYPH_BIG: page * 4096 + row * 64 + column, in hex), and all as
+/// codes in hex (a shadowed text has each glyph twice).
+std::string DumpGlyphs(u32 null, u32 end) {
+    std::string text, codes;
+    for (u32 k = null + 1; k < end && dump_panes[k].depth > dump_panes[null].depth; ++k) {
+        const DumpPane& c = dump_panes[k];
+        if (c.kind != PANE.kind_sprite || !c.data_read) continue;
+        u32 texture = 0;
+        float uv[3] = {};
+        std::memcpy(&texture, c.raw_data + PANE.sprite_texture, 4);
+        std::memcpy(uv, c.raw_data + PANE.sprite_uv, sizeof uv);
+        const s32 code = GlyphCode(texture, uv[0], uv[1], uv[2]);
+        if (code < 0) text += "{?}", codes += " ?";
+        else if (code < GLYPH_BIG) text += static_cast<char>(code), codes += fmt::format(" {:02X}", code);
+        else text += fmt::format("{{{:X}}}", code - GLYPH_BIG), codes += fmt::format(" F{:X}", code - GLYPH_BIG);
+    }
+    return fmt::format(" text \"{}\" (codes{})", text, codes.empty() ? std::string(" none") : codes);
+}
+
 /// The menu dump (F8) of the frame just ended: the dumped groups (dump_groups, dump_panes), their notes (groups_shown,
 /// panes_shown) and the menu mouse's reading of them. Under game_state_mutex.
 std::string DumpText() {
@@ -6274,6 +6490,8 @@ std::string DumpText() {
                      PANE.text_size);
 
     // the menu mouse at the pointer
+    t += fmt::format("\n== The menu wheel's L/R icons (Mh4gMenuShowsLR): {} (group {:08X}, pane {:08X}: {})\n", menu_lr,
+                     menu_lr_group, menu_lr_pane, menu_lr_why.empty() ? std::string("none") : menu_lr_why);
     t += "\n== The menu mouse at the pointer\n";
     if (!pointer) {
         t += "  (the pointer is not on the top screen)\n";
@@ -6340,12 +6558,12 @@ std::string DumpText() {
             break;
         }
         t += fmt::format("\n## group {} {:08X} {} at {:08X}: screen {} ({}), flags {:08X} ({}), {}, OneScreen move {}, "
-                         "noted {}, {} panes\n", di, d.hash, GroupName(d.hash), d.address, d.screen,
+                         "noted {}, {} panes{}\n", di, d.hash, GroupName(d.hash), d.address, d.screen,
                          d.screen == 0 ? "top" : "touch", d.flags, d.flags & PANE.group_shown_bit ? "shown" : "hidden",
                          d.from_touch ? "a touch-screen group" : "its own screen's",
                          d.moved ? fmt::format("{:.3f} {:.1f} {:.1f}", d.move.scale, d.move.tx, d.move.ty)
                                  : std::string("none"),
-                         d.noted, d.count);
+                         d.noted, d.count, d.name.empty() ? std::string() : ", name" + DumpName(d.name, d.hash));
         t += fmt::format("   constants at {:08X}:", d.constants);
         for (int i = 0; i < 24; ++i) t += fmt::format("{}{:.5g}", i % 4 == 0 ? (i ? " |" : " ") : " ", d.c[i]);
         t += "\n   group object (0x100 bytes):\n";
@@ -6360,9 +6578,26 @@ std::string DumpText() {
             }
             u32 hash = 0;
             std::memcpy(&hash, p.raw + PANE.hash, 4);
-            t += fmt::format("   pane #{} depth {} parent {} at {:08X}: hash {:08X} kind {} data {:08X}{}", i - d.first,
+            t += fmt::format("   pane #{} depth {} parent {} at {:08X}: hash {:08X} kind {} data {:08X}{}{}", i - d.first,
                              p.depth, p.parent < 0 ? -1 : p.parent - static_cast<s32>(d.first), p.address, hash, p.kind,
-                             p.data, p.data_read ? "" : " (not data)");
+                             p.data, p.data_read ? "" : " (not data)",
+                             p.name.empty() ? std::string() : ", name" + DumpName(p.name, hash));
+            if (p.kind == PANE.kind_text && i + 1 < d.first + d.count) {  // (its glyphs: the null of no name after it)
+                const DumpPane& n = dump_panes[i + 1];
+                u32 h = 0;
+                std::memcpy(&h, n.raw + PANE.hash, 4);
+                if (h == 0 && n.kind == PANE.kind_null && n.parent == p.parent)
+                    t += DumpGlyphs(i + 1, d.first + d.count);
+            }
+            if (p.kind == PANE.kind_sprite && p.data_read) {  // (a picture: its texture and UV cell)
+                u32 texture = 0;
+                float uv[4] = {};
+                std::memcpy(&texture, p.raw_data + PANE.sprite_texture, 4);
+                std::memcpy(uv, p.raw_data + PANE.sprite_uv, sizeof uv);
+                if (!(texture & PANE.sprite_glyph_bit))
+                    t += fmt::format(" texture {} uv {:.4f},{:.4f} size {:.4f},{:.4f}", texture, uv[0], uv[1], uv[2],
+                                     uv[3]);
+            }
             const PaneNote* pn = nullptr;
             if (note) {
                 for (u32 k = note->first; k < note->first + note->count; ++k) {
@@ -6390,6 +6625,14 @@ std::string DumpText() {
 }
 }  // namespace mh4g
 }  // namespace
+
+int Mh4gMenuShowsLR(std::uint32_t* group) {
+    if (group) *group = 0;
+    if (!japanese_controls) return -1;
+    std::lock_guard lock(game_state_mutex);
+    if (group) *group = mh4g::menu_lr_group;
+    return mh4g::menu_lr;
+}
 
 bool Mh4gProjectedTouchAt(float x, float y, ProjectedTouch* hit) {
     if (!japanese_controls || hit == nullptr || !(x >= 0 && x < 400 && y >= 0 && y < 240)) return false;

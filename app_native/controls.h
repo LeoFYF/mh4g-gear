@@ -94,6 +94,7 @@ enum Bind {
     BIND_DPAD_UP, BIND_DPAD_DOWN, BIND_DPAD_LEFT, BIND_DPAD_RIGHT, BIND_LSTICK, BIND_RSTICK, BIND_ITEM_LEFT,
     BIND_ITEM_RIGHT, BIND_COMBO1, BIND_COMBO15 = BIND_COMBO1 + 14,
 #ifndef __ANDROID__
+    BIND_RUN,  // (the PC's: R with the weapon sheathed, Y with it out in a hunt; BIND_R is always R)
     // (the PC's own, pc/pc_input.h: the list of the controls, the touch screen's item shortcuts - the quest's item
     // panel's four - and the town's four actions of its touch screen; the chat's key is [Controls] ChatKey, pc_net.h)
     BIND_HELP, BIND_SCREEN_ITEM1, BIND_SCREEN_ITEM4 = BIND_SCREEN_ITEM1 + 3, BIND_TOWN_CARDS, BIND_TOWN_GESTURES,
@@ -108,7 +109,7 @@ inline constexpr const char* kBindNames[BINDS] = {
     "Combo6Key", "Combo7Key", "Combo8Key", "Combo9Key", "Combo10Key", "Combo11Key", "Combo12Key", "Combo13Key",
     "Combo14Key", "Combo15Key",
 #ifndef __ANDROID__
-    "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
+    "Run", "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
     "HuntersForHire", "FreeMouse", "SwapScreens", "DumpMenu", "WheelMode",
 #endif
 };
@@ -116,6 +117,10 @@ constexpr int kBindKeys = 3;  // (three: O and F were both A before there were k
 constexpr int kKeyMouse = 0x1000, kKeyWheelUp = kKeyMouse + 0x10, kKeyWheelDown = kKeyMouse + 0x11;  // (the MHGU port's)
 struct Keybinds {
     int keys[BINDS][kBindKeys] = {};  // an SDL scancode, kKeyMouse + an SDL mouse button, or the wheel's; 0 none
+#ifndef __ANDROID__
+    // (the PC) [Keybinds] are the Town's (out of a quest, the menus, the front end), these [KeybindsHunt] the quest's
+    int hunt[BINDS][kBindKeys] = {};
+#endif
     bool operator==(const Keybinds&) const = default;
 };
 Keybinds controls_default_binds();

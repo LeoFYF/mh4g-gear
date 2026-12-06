@@ -103,7 +103,8 @@ struct Line {
     std::string label, keys;
 };
 std::vector<Line> keyboard_lines() {
-    const Keybinds b = controls_read_binds();
+    Keybinds b = controls_read_binds();
+    std::memcpy(b.keys, b.hunt, sizeof b.keys);  // (the list is the hunt's keys: the Town's differ in the clicks and Space)
     std::vector<Line> v;
     auto row = [&v](const std::string& label, const std::string& keys) {
         if (!keys.empty()) v.push_back({0, label, keys});
@@ -121,7 +122,8 @@ std::vector<Line> keyboard_lines() {
     row(L("A: talk, gather, attack", "A: hablar, recolectar, atacar"), keys_of(b, BIND_A));
     row(L("B: evade", "B: esquivar"), keys_of(b, BIND_B));
     row(L("Y: sheathe, use an item", "Y: enfundar, usar un objeto"), keys_of(b, BIND_Y));
-    row(L("R: run, guard (Shift sheathed, side button weapon out)", "R: correr, cubrirse (Shift enfundada, botón lateral desenfundada)"), keys_of(b, BIND_R));
+    row(L("Run (R sheathed, Y with the weapon out)", "Correr (R enfundada, Y desenfundada)"), keys_of(b, BIND_RUN));
+    row(L("R: special attack, guard", "R: ataque especial, cubrirse"), keys_of(b, BIND_R));
     row(L("L: camera behind the hunter", "L: cámara detrás del cazador"), keys_of(b, BIND_L));
     row(L("ZL: target camera", "ZL: cámara de objetivo"), keys_of(b, BIND_ZL));
     row(L("ZR: kick", "ZR: patada"), keys_of(b, BIND_ZR));
