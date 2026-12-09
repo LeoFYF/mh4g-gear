@@ -207,28 +207,30 @@ final class SaveParts {
                 if (problem == null) return new Detection(true, "已检测并暂存存档，下次启动游戏时应用");
                 return new Detection(false, "暂存存档：" + problem);
             }
-            String label = extra ? "副存档" : "主存档";
             if (path.exists() && !path.isDirectory()) return new Detection(false, "格式不正确：所选存档路径不是目录");
             if (path.isDirectory() && path.listFiles() == null) return new Detection(false, "无法读取存档目录");
-            File archive = existingArchive(path, extra);
+            if (extra) {
+                String problem = archiveProblem(path, true);
+                return problem == null ? new Detection(true, "已检测到副存档") : new Detection(false, problem);
+            }
+            File archive = existingArchive(path, false);
             if (archive == null && !new File(AppHome.home(c), "flat_saves_ready").isFile()) {
                 File root = SaveFolder.active(c);
-                File legacy = extra ? extDir(root, JAPAN) : SaveFolder.dataDir(root, JAPAN);
-                archive = existingArchive(legacy, extra);
+                File legacy = SaveFolder.dataDir(root, JAPAN);
+                archive = existingArchive(legacy, false);
                 if (archive != null) {
-                    String problem = archiveProblem(archive, extra);
-                    return problem == null ? new Detection(true, "已检测到旧路径的" + label + "，启动时将迁移")
+                    String problem = archiveProblem(archive, false);
+                    return problem == null ? new Detection(true, "已检测到旧路径的主存档，启动时将迁移")
                             : new Detection(false, problem);
                 }
             }
             if (archive == null) {
-                if (new File(path, extra ? "user" : "system").exists()
-                        || (extra && new File(path, "boss").exists()))
-                    return new Detection(false, "格式不正确：" + (extra ? "user 和 boss 应为目录" : "system 应为文件"));
-                return new Detection(false, "未检测到" + label + "。" + (extra ? "副存档可选" : "首次游玩可由游戏创建"));
+                if (new File(path, "system").exists())
+                    return new Detection(false, "格式不正确：system 应为文件");
+                return new Detection(false, "未检测到主存档。首次游玩可由游戏创建");
             }
-            String problem = archiveProblem(archive, extra);
-            return problem == null ? new Detection(true, "已检测到" + label) : new Detection(false, problem);
+            String problem = archiveProblem(archive, false);
+            return problem == null ? new Detection(true, "已检测到主存档") : new Detection(false, problem);
         } catch (IOException | SecurityException e) {
             return new Detection(false, "无法读取存档：" + e.getMessage());
         }
@@ -237,15 +239,8 @@ final class SaveParts {
     private static String archiveProblem(File dir, boolean extra) throws IOException {
         if (extra) {
             if (!dir.isDirectory()) return "未检测到副存档";
-            if (dir.listFiles() == null) return "无法读取副存档";
-            boolean files = false;
-            for (String name : new String[]{"user", "boss"}) {
-                File part = new File(dir, name);
-                if (!part.exists()) continue;
-                if (!part.isDirectory()) return "格式不正确：" + name + " 应为目录";
-                files |= hasReadableSaveFile(part);
-            }
-            return files ? null : "未检测到副存档数据，副存档可选";
+            return extraSaveUser(dir) == null ?
+                    "未在所选目录或其 user 子目录中检测到 card1–3 或 quest1–5，副存档可选" : null;
         }
         if (dir.isDirectory() && dir.listFiles() == null) return "无法读取主存档";
         if (!new File(dir, "system").isFile()) return "未检测到主存档的 system 文件";
@@ -260,13 +255,23 @@ final class SaveParts {
         return null;
     }
 
-    private static boolean hasReadableSaveFile(File dir) throws IOException {
+    private static boolean isExtraSaveFile(String name) {
+        return name.toLowerCase(Locale.ROOT).matches("card[1-3]|quest[1-5]");
+    }
+
+    private static File extraSaveUser(File dir) throws IOException {
+        File child = new File(dir, "user");
+        if (hasExtraSaveFiles(child)) return child;
+        return hasExtraSaveFiles(dir) ? dir : null;
+    }
+
+    private static boolean hasExtraSaveFiles(File dir) throws IOException {
+        if (!dir.isDirectory() || Files.isSymbolicLink(dir.toPath())) return false;
         File[] files = dir.listFiles();
         if (files == null) throw new IOException("无法读取 " + dir.getName());
         for (File file : files) {
             if (Files.isSymbolicLink(file.toPath())) continue;
-            if (file.isDirectory() && hasReadableSaveFile(file)) return true;
-            if (file.isFile()) {
+            if (file.isFile() && isExtraSaveFile(file.getName())) {
                 try (InputStream stream = Files.newInputStream(file.toPath())) {
                     if (stream.read() >= 0) return true;
                 }
@@ -301,7 +306,24 @@ final class SaveParts {
             boolean selectedSource = source != null;
             if (!selectedSource) source = existingArchive(previous, extra);
             if (source != null) {
-                replace(c, dest, source, false, extra);
+                if (extra && source.equals(extraSaveUser(source))) {
+                    File staged = Files.createTempDirectory(AppHome.home(c).toPath(), "extra-path-").toFile();
+                    try {
+                        File user = new File(staged, "user");
+                        Files.createDirectory(user.toPath());
+                        File[] files = source.listFiles();
+                        if (files == null) throw new IOException("无法读取副存档 " + source);
+                        for (File file : files) {
+                            if (file.isFile() && !Files.isSymbolicLink(file.toPath()))
+                                SaveFolder.copyChecked(file, new File(user, file.getName()));
+                        }
+                        replace(c, dest, staged, false, true);
+                    } finally {
+                        SaveFolder.deleteTree(staged);
+                    }
+                } else {
+                    replace(c, dest, source, false, extra);
+                }
                 if (!extra) {
                     File meta = selectedSource || legacyMetadata == null
                             ? new File(source.getParentFile(), "00000001.metadata") : legacyMetadata;
@@ -313,7 +335,8 @@ final class SaveParts {
         return dest;
     }
 
-    private static File existingArchive(File dir, boolean extra) {
+    private static File existingArchive(File dir, boolean extra) throws IOException {
+        if (extra && extraSaveUser(dir) != null) return dir;
         if (hasSave(dir, extra)) return dir;
         if (!extra) {
             for (String suffix : new String[]{"00040000/" + JAPAN + "/data/00000001", "data/00000001", "00000001"}) {
@@ -444,7 +467,7 @@ final class SaveParts {
         String name = id.substring(Math.max(id.lastIndexOf('/'), id.lastIndexOf(':')) + 1);
         Document selected = new Document(id, name, true);
         Document data = locate(tree, selected, title, extId, extra, 0);
-        if (data == null) throw new IOException(extra ? "请选择本区的额外存档文件夹（含 user），或选择备份的 extitle / extdata 目录"
+        if (data == null) throw new IOException(extra ? "请选择直接含 card1–3 或 quest1–5 的目录，或它上一级的副存档目录"
                 : "请选择含 system 的主存档文件夹，或选择备份的 title 目录");
         File home = AppHome.home(c);
         File pending = new File(home, extra ? PENDING_EXTRA : PENDING_MAIN);
@@ -452,15 +475,22 @@ final class SaveParts {
         try {
             File destination = new File(staged, "data");
             if (extra) {
-                boolean full = false;
-                for (Document child : tree.children(data)) {
-                    if (child.directory && child.name.equals("user")) full = true;
+                List<Document> children = tree.children(data);
+                Document user = extraSaveUser(tree, data, children);
+                if (user == null) throw new IOException("所选副存档已变更，请重新选择");
+                boolean userOnly = user == data;
+                File stagedUser = new File(destination, "user");
+                long[] remaining = {MAX_EXTRA_BYTES};
+                if (userOnly) {
+                    for (Document file : children) {
+                        if (!file.directory) transfer(tree, file, saveChild(stagedUser, file.name), 0, remaining);
+                    }
+                } else {
+                    transfer(tree, data, destination, 0, remaining);
                 }
-                File user = new File(destination, "user");
-                transfer(tree, data, full ? destination : user, 0, new long[]{MAX_EXTRA_BYTES});
-                String[] files = user.list();
-                if (files == null || files.length == 0) throw new IOException("额外存档为空");
-                if (!full) ImportCenter.atomicText(new File(staged, "user_only"), "");
+                if (!hasExtraSaveFiles(stagedUser))
+                    throw new IOException("副存档没有可读取的 card1–3 或 quest1–5 文件");
+                if (userOnly) ImportCenter.atomicText(new File(staged, "user_only"), "");
             } else {
                 for (Document child : tree.children(data)) {
                     if (child.directory) continue;
@@ -491,15 +521,10 @@ final class SaveParts {
         if (name.matches("00[0-9a-f]{6}") && !name.equals("00000000") && !name.equals("00000001")
                 && !name.equals("00040000") && !name.equalsIgnoreCase(extId) && !name.equalsIgnoreCase(title))
             return null;
+        if (extra && depth > 0 && (name.equals("user") || name.equals("boss"))) return null;
         List<Document> children = tree.children(dir);
         if (extra) {
-            if (name.equals("user") && !children.isEmpty()) return dir;
-            for (Document child : children) {
-                String part = child.name.toLowerCase(Locale.ROOT);
-                if (child.directory && child.name.equals("user")) return dir;
-                if (!child.directory && (part.matches("quest[0-9]{1,2}") || part.matches("(card|otomo|item|equip).*")))
-                    return dir;
-            }
+            if (extraSaveUser(tree, dir, children) != null) return dir;
         } else {
             for (Document child : children) {
                 if (!child.directory && child.name.equalsIgnoreCase("system")) return dir;
@@ -515,16 +540,25 @@ final class SaveParts {
         return null;
     }
 
+    private static Document extraSaveUser(Tree tree, Document dir, List<Document> children) throws IOException {
+        for (Document child : children) {
+            if (!child.directory || !child.name.equals("user")) continue;
+            for (Document file : tree.children(child)) {
+                if (!file.directory && isExtraSaveFile(file.name)) return child;
+            }
+        }
+        for (Document file : children) {
+            if (!file.directory && isExtraSaveFile(file.name)) return dir;
+        }
+        return null;
+    }
+
     private static void transfer(Tree tree, Document doc, File to, int depth, long[] remaining) throws IOException {
         if (depth > 12) throw new IOException("存档目录层级过深");
         if (doc.directory) {
             if (!to.isDirectory() && !to.mkdirs()) throw new IOException("无法建立存档目录");
-            for (Document child : tree.children(doc)) {
-                String name = child.name;
-                if (name.equals(".") || name.equals("..") || name.contains("/") || name.contains("\\"))
-                    throw new IOException("无效的存档文件名");
-                transfer(tree, child, new File(to, name), depth + 1, remaining);
-            }
+            for (Document child : tree.children(doc))
+                transfer(tree, child, saveChild(to, child.name), depth + 1, remaining);
             return;
         }
         File parent = to.getParentFile();
@@ -539,6 +573,12 @@ final class SaveParts {
                 out.write(buffer, 0, read);
             }
         }
+    }
+
+    private static File saveChild(File parent, String name) throws IOException {
+        if (name.isEmpty() || name.equals(".") || name.equals("..") || name.contains("/") || name.contains("\\"))
+            throw new IOException("无效的存档文件名");
+        return new File(parent, name);
     }
 
     private static final class Document {
