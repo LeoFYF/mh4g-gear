@@ -5624,7 +5624,32 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
             if (G[i].hash == mh4g::MENU_GROUPS[b].hash && try_group(G[i])) return true;
         }
     }
+    // (the quest counter and the quest board, MH4G 1.2: the game takes no stylus on their lists - a click there was a tap
+    // that did nothing. While one of their lists is drawn on the top screen, a click on their groups is no stylus: it
+    // goes on to Mh4gMenuClick, then A on the quest the cursor is on, as the D-pad's menus)
+    const bool quest_list = std::any_of(G.begin(), G.end(), [](const GroupNote& g) {
+        return g.from_touch && (g.hash == 0xa98b3f04 /* ui409_list */ || g.hash == 0x351037a0 /* ui409_q_menu */ ||
+                                g.hash == 0x3138bb2e /* ui413_questboad */);
+    });
+    auto quest_group = [](u32 h) {
+        switch (h) {
+        case 0xedf3d638:  // ui409_boad_haikei
+        case 0x350e5851:  // ui409_ticket
+        case 0xa98b3f04:  // ui409_list
+        case 0x351037a0:  // ui409_q_menu
+        case 0x1b97a275:  // ui409_hit_area_v
+        case 0xe6f55b0f:  // ui409_hit_area_l
+        case 0xe1989f16:  // ui409_hit_area_h
+        case 0x8bb8aa68:  // ui409_hit_area_list
+        case 0x3138bb2e:  // ui413_questboad
+        case 0x4aa35168:  // ui413_boad_haikei
+            return true;
+        default:
+            return false;
+        }
+    };
     for (int i = static_cast<int>(G.size()) - 1; i >= 0; --i) {
+        if (quest_list && quest_group(G[i].hash)) continue;
         if (try_group(G[i])) return true;
     }
     return false;
