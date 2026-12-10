@@ -470,6 +470,7 @@ struct State {
     std::string lobby_asked;  // the lobby the Multiplayer tab asked by itself since the menu opened
     bool restore_scroll = false;
     float scroll = 0;
+    int restore_frames = 0;  // (the scroll set again this many frames: the list's height is the last view's on the first)
     int focus_scroll_frames = 0;
     bool swallow = false;  // the press under way does nothing when it lets go (it closed the picker, began a drag)
     bool typed_enter = false;  // this frame's Enter accepted the keyboard's text
@@ -6947,9 +6948,17 @@ void touch_panel(bool* open) {
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     auto* list = ImGui::GetCurrentWindow();
     s.list = list->ID;
+    // (A view came back, e.g. a keybind chosen: its scroll again. ImGui clamps a scroll to the list's height of the frame
+    // before, the last view's - a short one, so 0, the top - so it is set for a few frames, and the focused row's own
+    // scrolling waits: the row was in sight at that scroll.)
     if (s.restore_scroll) {
-        ImGui::SetScrollY(s.scroll);
         s.restore_scroll = false;
+        s.restore_frames = 3;
+    }
+    if (s.restore_frames > 0) {
+        --s.restore_frames;
+        ImGui::SetScrollY(s.scroll);
+        if (s.scroll > 0) s.focus_request = false, s.focus_scroll_frames = 0;
     }
     draw_rows(rows);
     ImGui::Dummy(ImVec2(1, pad));
