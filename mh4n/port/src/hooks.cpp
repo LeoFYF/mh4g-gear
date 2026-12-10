@@ -4411,6 +4411,7 @@ struct DumpGroup {
     std::string name;            // its name (+ 4, as a pane's), "" unreadable
 };
 std::atomic<bool> dump_asked{false};
+std::atomic<bool> dump_any{false};  // (the watch mode's: a dump with no menu open too)
 bool dumping = false;            // this frame's groups go to the dump (game thread)
 float dump_x = NAN, dump_y = NAN;  // the pointer on the top screen (400 x 240), as asked (under game_state_mutex)
 std::vector<DumpGroup> dump_groups;
@@ -4474,8 +4475,13 @@ void DumpGroupDrawn(RCtx* ctx, u32 object, u32 constants, u32 screen, s32 noted)
 }
 
 /// (JapaneseMenuObject) A group drawn on the top screen while a menu is open: its panes noted.
+// (the PC's watch mode: Mh4gSceneGroups) The shown groups of either screen this frame (hash, screen), the last frame's
+std::vector<u32> scene_seen, scene_shown;  // (scene_shown under game_state_mutex)
+constexpr std::size_t SCENE_MAX = 256;
 void NotePanes(RCtx* ctx, u32 object, u32 constants, u32 screen) {
     s32 noted = -1;
+    if (scene_seen.size() < SCENE_MAX && (rd32(ctx, object + PANE.group_flags) & PANE.group_shown_bit))
+        scene_seen.push_back(rd32(ctx, object) ^ (screen ? 0x80000000u : 0u)) ;
     [&] {
         if (!panes_wanted || screen != 0 || groups_seen.size() >= GROUPS_MAX || panes_seen.size() >= PANES_MAX) return;
         if (!(rd32(ctx, object + PANE.group_flags) & PANE.group_shown_bit)) return;  // (the group's flags: shown)
@@ -4762,6 +4768,7 @@ void FrameState(RCtx* ctx) {
 #ifndef __ANDROID__
     groups_shown.swap(groups_seen), panes_shown.swap(panes_seen);
     groups_seen.clear(), panes_seen.clear();
+    scene_shown.swap(scene_seen), scene_seen.clear();
     panes_wanted = menu == 1 || front == 1;  // (the next frame's groups: their panes while a menu is open)
     UpdateActiveList();
     UpdateMenuLR();
@@ -4771,8 +4778,8 @@ void FrameState(RCtx* ctx) {
         dump_text = DumpText(), dump_ready = true;
         dump_groups.clear(), dump_panes.clear();
     }
-    if (dump_asked.load(std::memory_order_relaxed) && menu == 1) {
-        dump_asked = false;
+    if (dump_asked.load(std::memory_order_relaxed) && (menu == 1 || dump_any.load(std::memory_order_relaxed))) {
+        dump_asked = false, dump_any = false;
         dumping = true, dump_groups.clear(), dump_panes.clear();
     }
 #endif
@@ -4834,10 +4841,11 @@ std::vector<std::string> Install(const RCodeInfo& info) {
     mh4g::roster_visible = false;
 #ifndef __ANDROID__
     mh4g::groups_seen.clear(), mh4g::panes_seen.clear(), mh4g::panes_wanted = false, mh4g::moved_object = 0;
+    mh4g::scene_seen.clear();
     mh4g::dumping = false, mh4g::dump_asked = false, mh4g::dump_groups.clear(), mh4g::dump_panes.clear();
     {
         std::lock_guard lock(game_state_mutex);
-        mh4g::groups_shown.clear(), mh4g::panes_shown.clear();
+        mh4g::groups_shown.clear(), mh4g::panes_shown.clear(), mh4g::scene_shown.clear();
         mh4g::menu_lr = -1, mh4g::menu_lr_group = mh4g::menu_lr_pane = 0, mh4g::menu_lr_why.clear();
     }
 #endif
@@ -6746,17 +6754,33 @@ int Mh4gMenuJumpPoll(int* down, int* right) {
     }
 }
 
-bool Mh4gRequestMenuDump(float x, float y) {
+bool Mh4gRequestMenuDump(float x, float y, bool any) {
     if (!japanese_controls) return false;
     {
         std::lock_guard lock(game_state_mutex);
-        if ((game_state.menu != 1 && game_state.front_end != 1)) return false;
+        if (!any && game_state.menu != 1 && game_state.front_end != 1) return false;
         mh4g::dump_x = x >= 0 && x < 400 && y >= 0 && y < 240 ? x : NAN;
         mh4g::dump_y = std::isfinite(mh4g::dump_x) ? y : NAN;
         mh4g::dump_ready = false, mh4g::dump_text.clear();
     }
+    mh4g::dump_any = any;
     mh4g::dump_asked = true;
     return true;
+}
+
+std::uint64_t Mh4gSceneGroups(std::vector<std::uint32_t>* groups) {
+    std::vector<u32> g;
+    {
+        std::lock_guard lock(game_state_mutex);
+        g = mh4g::scene_shown;
+    }
+    std::sort(g.begin(), g.end());
+    g.erase(std::unique(g.begin(), g.end()), g.end());
+    std::uint64_t h = 1469598103934665603ull;  // (FNV-1a over the sorted set)
+    for (u32 v : g)
+        for (int i = 0; i < 4; ++i) h = (h ^ ((v >> (8 * i)) & 0xff)) * 1099511628211ull;
+    if (groups) *groups = std::move(g);
+    return h;
 }
 
 bool Mh4gTakeMenuDump(std::string* text) {

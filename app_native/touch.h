@@ -76,6 +76,12 @@ std::uint32_t touch_menu_wheel_bit(bool up);
 // (the WheelMode key, F6) The wheel mode of that list: L/R, Left/Right, Up/Down in turn, kept and noticed
 void touch_menu_wheel_cycle();
 void touch_menu_dump_poll(const std::string& home);
+// (the Watch key, F9, a diagnostic) The watch mode on or off: each new screen of the game's (its layout groups, place,
+// menu) saved once as a picture and a layouts' dump in watch/<date-time>/ in `home`, with index.txt
+void touch_watch_toggle();  // (in the home touch_menu_dump_poll was given)
+bool touch_watch_on();
+void touch_watch_frame();                         // (each frame, after touch_menu_dump_poll)
+bool touch_watch_take_shot(std::string* path);    // (pc_main: a picture of the window wanted there, once)
 #endif
 void touch_toggle_bottom();
 // Whether the touch screen's corner starts shown (the single-screen mod puts the game's touch menus on the top

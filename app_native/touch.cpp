@@ -61,6 +61,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <initializer_list>
 #include <string>
 #include <unordered_map>
@@ -5402,28 +5403,34 @@ struct MenuDump {
     SDL_FRect top{};
     Rect bottom{};
     bool captured = false;
+    std::string path;  // (the watch mode's: its own file; else menu_dump_<n>.txt in the home)
 } g_dump;
 }  // namespace
 
 void touch_note_pointer(float x, float y) { g_pointer_x = x, g_pointer_y = y; }
+
+namespace {
+bool menu_dump_ask(bool any, const std::string &path) {
+    if (!Port::Hooks::Mh4gMenus() || g_dump.asked) return false;
+    MenuDump d;
+    d.px = g_pointer_x, d.py = g_pointer_y, d.top = g_top, d.bottom = g_bottom;
+    d.captured = controls_mouse_captured();
+    float tx = 0, ty = 0;
+    if (!d.captured && std::isfinite(d.px) && top_point(d.px, d.py, &tx, &ty)) d.tx = tx, d.ty = ty;
+    if (!Port::Hooks::Mh4gRequestMenuDump(d.tx, d.ty, any)) return false;
+    d.asked = true, d.at = SDL_GetTicks(), d.path = path;
+    g_dump = d;
+    return true;
+}
+}  // namespace
 
 void touch_menu_dump_request() {
     if (!Port::Hooks::Mh4gMenus()) {
         fprintf(stderr, "[Info] Frontend: menu dump: not MH4G's menus (no dump)\n");
         return;
     }
-    if (g_dump.asked) return;
-    MenuDump d;
-    d.px = g_pointer_x, d.py = g_pointer_y, d.top = g_top, d.bottom = g_bottom;
-    d.captured = controls_mouse_captured();
-    float tx = 0, ty = 0;
-    if (!d.captured && std::isfinite(d.px) && top_point(d.px, d.py, &tx, &ty)) d.tx = tx, d.ty = ty;
-    if (!Port::Hooks::Mh4gRequestMenuDump(d.tx, d.ty)) {
-        fprintf(stderr, "[Info] Frontend: menu dump: no game menu open (no dump)\n");
-        return;
-    }
-    d.asked = true, d.at = SDL_GetTicks();
-    g_dump = d;
+    // (with no menu open too: the town's touch screen at rest, a scene's buttons)
+    if (!menu_dump_ask(true, "")) fprintf(stderr, "[Info] Frontend: menu dump: one under way already\n");
 }
 
 void touch_menu_dump_poll(const std::string &home) {
@@ -5439,12 +5446,11 @@ void touch_menu_dump_poll(const std::string &home) {
     }
     const MenuDump d = g_dump;
     g_dump.asked = false;
-    std::string path;
-    for (int n = 1; n < 10000; n++) {
+    std::string path = d.path;
+    for (int n = 1; n < 10000 && path.empty(); n++) {
         path = home + "/menu_dump_" + std::to_string(n) + ".txt";
         FILE *f = fopen(path.c_str(), "rb");
-        if (!f) break;
-        fclose(f);
+        if (f) fclose(f), path.clear();
     }
     FILE *f = fopen(path.c_str(), "wb");
     if (!f) {
@@ -5465,6 +5471,99 @@ void touch_menu_dump_poll(const std::string &home) {
     fwrite(text.data(), 1, text.size(), f);
     fclose(f);
     fprintf(stderr, "[Info] Frontend: menu dump written to %s (%zu bytes)\n", path.c_str(), text.size() + strlen(head));
+}
+
+// ---- (the PC's Watch key, F9) The watch mode: while on, each new scene - the set of layout groups shown on the two
+// screens (Port::Hooks::Mh4gSceneGroups) with the game's place, menu and town page, the same for WATCH_SETTLE_MS - is
+// taken once: a picture of the window (<n>.png, pc_main.cpp) and the layouts' dump (<n>.txt, as F8's but with no menu
+// open too) in watch/<date-time>/ in the home, and a line in its index.txt. A scene already taken is not taken again.
+namespace {
+constexpr Uint64 WATCH_SETTLE_MS = 600, WATCH_GAP_MS = 1200;
+constexpr int WATCH_MAX = 600;
+struct Watch {
+    bool on = false;
+    std::string dir;
+    std::uint64_t candidate = 0, last = 0;
+    Uint64 since = 0, shot_at = 0;
+    int n = 0;
+    std::vector<std::uint64_t> taken;
+    std::string shot;  // (the picture asked, for pc_main)
+} g_watch;
+std::uint64_t watch_scene(std::vector<std::uint32_t> *groups, Port::Hooks::GameState *g) {
+    std::uint64_t h = Port::Hooks::Mh4gSceneGroups(groups);
+    *g = Port::Hooks::CurrentGameState();
+    const std::uint64_t extra = (std::uint64_t)(g->place & 0xff) | (std::uint64_t)(g->menu & 0xff) << 8 |
+                                (std::uint64_t)(g->town_panel & 0xff) << 16 | (std::uint64_t)(g->front_end & 0xff) << 24;
+    return h ^ (extra * 0x9E3779B97F4A7C15ull);
+}
+}  // namespace
+
+bool touch_watch_on() { return g_watch.on; }
+
+void touch_watch_toggle() {
+    const std::string home = g_wheel_home.empty() ? std::string(".") : g_wheel_home;
+    g_watch.on = !g_watch.on;
+    if (g_watch.on) {
+        char stamp[32] = "session";
+        const std::time_t now = std::time(nullptr);
+        if (const std::tm *tm = std::localtime(&now)) std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", tm);
+        g_watch.dir = home + "/watch/" + stamp;
+        SDL_CreateDirectory(g_watch.dir.c_str());
+        g_watch.n = 0, g_watch.taken.clear(), g_watch.candidate = g_watch.last = 0, g_watch.since = g_watch.shot_at = 0;
+        settings_panel_notice("Watch mode on: each new screen is saved to watch\\ (F9 stops)",
+                              "Modo vigilancia activado: cada pantalla nueva se guarda en watch\\ (F9 lo detiene)", 4);
+    } else {
+        settings_panel_notice("Watch mode off (" + std::to_string(g_watch.n) + " screens saved)",
+                              "Modo vigilancia desactivado (" + std::to_string(g_watch.n) + " pantallas guardadas)", 4);
+    }
+    fprintf(stderr, "[Info] Frontend: watch mode %s %s\n", g_watch.on ? "on:" : "off,", g_watch.on ? g_watch.dir.c_str() : (std::to_string(g_watch.n) + " screens").c_str());
+}
+
+void touch_watch_frame() {
+    if (!g_watch.on || g_watch.n >= WATCH_MAX) return;
+    std::vector<std::uint32_t> groups;
+    Port::Hooks::GameState g;
+    const std::uint64_t scene = watch_scene(&groups, &g);
+    const Uint64 now = SDL_GetTicks();
+    if (groups.empty()) return;  // (a loading: nothing drawn)
+    if (scene != g_watch.candidate) {
+        g_watch.candidate = scene, g_watch.since = now;
+        return;
+    }
+    if (scene == g_watch.last || now - g_watch.since < WATCH_SETTLE_MS || now - g_watch.shot_at < WATCH_GAP_MS) return;
+    if (std::find(g_watch.taken.begin(), g_watch.taken.end(), scene) != g_watch.taken.end()) {
+        g_watch.last = scene;
+        return;
+    }
+    char base[16];
+    snprintf(base, sizeof base, "/%04d", g_watch.n + 1);
+    const std::string stem = g_watch.dir + base;
+    if (!menu_dump_ask(true, stem + ".txt")) return;  // (a dump under way: the next frame)
+    g_watch.n++, g_watch.last = scene, g_watch.shot_at = now, g_watch.shot = stem + ".png";
+    g_watch.taken.push_back(scene);
+    std::string line;
+    char head[160];
+    const std::time_t t = std::time(nullptr);
+    char clock[16] = "";
+    if (const std::tm *tm = std::localtime(&t)) std::strftime(clock, sizeof clock, "%H:%M:%S", tm);
+    snprintf(head, sizeof head, "%04d %s place %d menu %d town_panel %d front_end %d frame %u groups", g_watch.n, clock, g.place,
+             g.menu, g.town_panel, g.front_end, (unsigned)g.frame);
+    line = head;
+    for (std::uint32_t h : groups) {
+        char one[16];
+        snprintf(one, sizeof one, " %08X", (unsigned)h);  // (the high bit flipped: a touch-screen group's)
+        line += one;
+    }
+    line += "\n";
+    if (FILE *f = fopen((g_watch.dir + "/index.txt").c_str(), "ab")) fputs(line.c_str(), f), fclose(f);
+    fprintf(stderr, "[Info] Frontend: watch: screen %d taken (%zu groups)\n", g_watch.n, groups.size());
+}
+
+bool touch_watch_take_shot(std::string *path) {
+    if (g_watch.shot.empty()) return false;
+    *path = std::move(g_watch.shot);
+    g_watch.shot.clear();
+    return true;
 }
 #endif
 

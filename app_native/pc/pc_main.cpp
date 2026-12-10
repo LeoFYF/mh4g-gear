@@ -1542,6 +1542,7 @@ int main(int argc, char* argv[]) {
         }
         pc_net_frame();
         touch_menu_dump_poll(g_paths.home);  // (the DumpMenu key's dump, once the game has made it: touch.h)
+        touch_watch_frame();                 // (the Watch key's mode: each new screen's picture and dump, touch.h)
         pc_net_test(shown_game_frame, window);  // (tests: MH4U_TEST_NET, pc_net.h)
         RunTestSteps(ScriptClock(shown_game_frame), window);
         {  // MH4U_TEST_MENU=f<frame>:<page>[#<row>],... (tests): the settings opened at that section or page at that game
@@ -1874,6 +1875,9 @@ int main(int argc, char* argv[]) {
             ++next_shot;
         }
         LiveShot(renderer, win_w, win_h);
+        if (std::string watch_png; touch_watch_take_shot(&watch_png)) {  // (the watch mode's picture: touch.h)
+            if (SDL_Surface* s = pc_hdr_on() ? pc_hdr_read(renderer) : SDL_RenderReadPixels(renderer, nullptr)) SavePngLater(s, watch_png);
+        }
         mh4n::pacing::Mark(mh4n::pacing::kAppPresentIn, shown_game_frame);  // (MH4N_PACING_TRACE: the window's presents)
         if (hdr) pc_hdr_present(renderer, pc_display_vsync());
         else SDL_RenderPresent(renderer);

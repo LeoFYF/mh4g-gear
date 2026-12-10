@@ -141,6 +141,12 @@ void pc_bind_help(int i, Row& row) {
                          "menu_dump_<n>.txt beside log.txt, to send with a report on the menu mouse.",
                          "Un diagnóstico: con un menú del juego abierto, escribe sus diseños (los paneles que lee el ratón del "
                          "menú) en menu_dump_<n>.txt junto a log.txt, para enviarlo con un informe sobre el ratón del menú.");
+    if (i == BIND_WATCH)
+        row.help = en_es("A diagnostic: while on, each new screen of the game (a menu, a window, the town's touch screen, a "
+                         "cutscene's buttons) is saved once as a picture and a dump of its layouts in the watch folder beside "
+                         "log.txt, with an index.txt. Press it again to stop.",
+                         "Un diagnóstico: activado, cada pantalla nueva del juego se guarda una vez como imagen y volcado de "
+                         "sus diseños en la carpeta watch junto a log.txt, con un index.txt. Púlsalo otra vez para parar.");
     if (i >= BIND_TOWN_CARDS && i <= BIND_TOWN_HIRE)
         row.help = en_es("In a town, opens it as the town's touch screen does (also in SELECT's list of the town's actions).",
                          "En un pueblo, lo abre como la pantalla táctil del pueblo (también está en la lista de acciones del "

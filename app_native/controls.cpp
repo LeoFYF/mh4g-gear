@@ -1809,7 +1809,7 @@ Keybinds controls_default_binds() {
     for (int i = 0; i < 4; i++) set(BIND_SCREEN_ITEM1 + i, {SDL_SCANCODE_1 + i});
     set(BIND_TOWN_GESTURES, {SDL_SCANCODE_G});
     set(BIND_FREE_MOUSE, {SDL_SCANCODE_F3}), set(BIND_SWAP_SCREENS, {SDL_SCANCODE_F4});
-    set(BIND_WHEEL_MODE, {SDL_SCANCODE_F6}), set(BIND_DUMP_MENU, {SDL_SCANCODE_F8});  // (a diagnostic: the open game menu's layouts to menu_dump_<n>.txt)
+    set(BIND_WHEEL_MODE, {SDL_SCANCODE_F6}), set(BIND_DUMP_MENU, {SDL_SCANCODE_F8}), set(BIND_WATCH, {SDL_SCANCODE_F9});  // (a diagnostic: the open game menu's layouts to menu_dump_<n>.txt)
     // (two sets, Town's in keys and Hunt's in hunt: Town has the left click A, the right click B, Space and F A; Hunt the
     // left click X, the right click A, Space B (the roll), the side buttons R)
     std::memcpy(b.hunt, b.keys, sizeof b.hunt);

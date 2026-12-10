@@ -328,6 +328,10 @@ void pc_bind_pressed(int bind) {
         touch_menu_dump_request();
         return;
     }
+    if (bind == BIND_WATCH) {
+        touch_watch_toggle();
+        return;
+    }
     if (bind >= BIND_TOWN_CARDS && bind <= BIND_TOWN_HIRE) {
         const int a = bind - BIND_TOWN_CARDS;
         if (!town_pick_now(a)) std::fprintf(stderr, "[input] the town's action %d: not now (not in a town, or a menu is up)\n", a);

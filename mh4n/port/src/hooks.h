@@ -350,7 +350,10 @@ int Mh4gMenuJumpPoll(int* down, int* right);
 /// (the PC's menu dump, F8: DumpMenu) While a menu is open, asks for a dump of the next frame's layout groups on either
 /// screen (their constants, moves, panes' raw bytes and the rects read from them, and the menu mouse's reading at the
 /// top screen's (x, y), 400 x 240; outside it: none). False when no menu is open (nothing asked).
-bool Mh4gRequestMenuDump(float x, float y);
+bool Mh4gRequestMenuDump(float x, float y, bool any = false);  // (any: with no menu open too, the watch mode's)
+/// (the PC's watch mode) The layout groups shown on either screen the last frame (name hash, the high bit flipped for the
+/// touch screen's), sorted, and a signature of the set: it changes when a screen's content does.
+std::uint64_t Mh4gSceneGroups(std::vector<std::uint32_t>* groups = nullptr);
 /// The dump's text, once it is written (true once for each dump asked).
 bool Mh4gTakeMenuDump(std::string* text);
 #endif
