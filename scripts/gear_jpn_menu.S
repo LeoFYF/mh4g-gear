@@ -154,6 +154,14 @@ jpn_object:
     mov w3, w22
     mov w4, w23
     bl one_object
+#ifdef GEAR_MENU_LOCALE
+    mov x0, x19
+    mov w1, w20
+    mov w2, w21
+    mov w3, w22
+    mov w4, w23
+    bl jpn_move_item_hud
+#endif
 .Ldone:
     ldp x23, x30, [sp, #32]
     ldp x21, x22, [sp, #16]

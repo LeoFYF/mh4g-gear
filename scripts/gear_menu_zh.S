@@ -2,6 +2,36 @@
 // AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#翻译布局编辑器的动态格式
 .text
 .p2align 2
+.global mh4g_gear_geometry
+mh4g_gear_geometry:
+    // touch.cpp's place_raw is shared by drawing, hit testing and corner precedence.
+    cmp w1, #8                       // C_SETTINGS
+    b.ne .Lusual_geometry
+    stp x0, x1, [sp, #-48]!
+    stp d0, d1, [sp, #16]
+    str x30, [sp, #32]
+    adrp x0, gear_hide_settings_env
+    add x0, x0, :lo12:gear_hide_settings_env
+    bl stock_getenv
+    cbz x0, .Lgear_shown
+    ldrb w8, [x0]
+    cmp w8, #'1'
+    b.ne .Lgear_shown
+    ldr x30, [sp, #32]
+    add sp, sp, #48
+    mov w8, #0xc9800000             // well outside the viewport
+    fmov s0, w8
+    fmov s1, s0
+    fmov s2, wzr
+    ret
+.Lgear_shown:
+    ldr x30, [sp, #32]
+    ldp d0, d1, [sp, #16]
+    ldp x0, x1, [sp], #48
+.Lusual_geometry:
+    sub sp, sp, #0x30
+    b stock_gear_geometry_continue
+
 .global mh4g_settings_tr
 mh4g_settings_tr:
     adrp x8, menu_language

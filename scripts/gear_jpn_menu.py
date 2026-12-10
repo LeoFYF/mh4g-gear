@@ -39,7 +39,7 @@ def linked_callbacks(llvm_bin, linker_script=None, locale_sources=()):
             flags = [] if source.suffix == ".S" else ["-Oz",
                             "-ffreestanding", "-fno-stack-protector", "-fno-pic", "-fno-unwind-tables",
                             "-fno-asynchronous-unwind-tables", "-mno-outline-atomics"]
-            subprocess.run([tool("clang"), "--target=aarch64-linux-android29", "-c", *flags,
+            subprocess.run([tool("clang"), "--target=aarch64-linux-android29", "-c", *menu_defines, *flags,
                             source, "-o", dest], check=True)
             if source in locale_sources:
                 objects.append(dest)

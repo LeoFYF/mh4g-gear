@@ -7004,7 +7004,11 @@ void draw_credits() {
     const Theme& th = theme();
     ImFont* font = ImGui::GetFont();
     ImFont* tf = title_font();
+#ifdef __ANDROID__
+    const char* title = "MH4G Gear";
+#else
     const char* title = MH4U_APP_NAME;
+#endif
     const std::string lines[] = {
         std::string(tr("Version")) + " " MH4U_APP_VERSION "  \xC2\xB7  " + tr("by") + " khorne-hub",
         tr("Free and open source (GPL-3.0)"),

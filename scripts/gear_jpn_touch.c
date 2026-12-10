@@ -19,17 +19,23 @@ typedef struct {
     u64 timestamp, touch_id, finger_id;
 } TouchEvent;
 typedef struct {
+    int shown, seen;
+    float rect[4], offset[2], scale, anchor[2];
+    int hidden;
+} HudPart;
+typedef struct {
     int place, town_panel, menu, front_end, weapon, drawn, action, ranged, bow_type, item_bar_shown;
     float item_bar[4];
     int top_width, items_slot, items_wide, touch_items_slot, touch_items_wide;
     u32 frame;
+    HudPart hud[7];
 } GameState;
 typedef struct {
     Move drawn[5], visible[5];
     u32 item_info_open;
     int tap_x, tap_y;
     u8 item_bar_drawn, navigation_drawn, tap_pending;
-    u8 town_from_subpanel, town_busy_stale;
+    u8 town_from_subpanel, town_busy_stale, item_bar_seen, item_ammo_drawn;
 } TouchState;
 
 _Static_assert(sizeof(TouchState) <= 0xa0, "the Gear ELF reserves 160 bytes for touch state");
@@ -37,6 +43,8 @@ _Static_assert(__builtin_offsetof(Finger, moved) == 56, "Gear finger ABI");
 _Static_assert(__builtin_offsetof(TouchEvent, finger_id) == 24, "SDL touch event ABI");
 _Static_assert(__builtin_offsetof(GameState, item_bar) == 40, "Gear game state ABI");
 _Static_assert(__builtin_offsetof(GameState, frame) == 76, "Gear game state frame ABI");
+_Static_assert(__builtin_offsetof(GameState, hud[6]) == 368 && sizeof(GameState) == 416,
+               "Gear game HUD ABI");
 
 extern TouchState jpn_touch_data;
 extern GameState gear_game_state;
@@ -67,6 +75,74 @@ static u32 call(void *ctx, u32 address, u32 a, u32 b, u32 c, u64 count) {
     return gear_call_game(ctx, address, args, count);
 }
 
+#ifdef GEAR_MENU_LOCALE
+/* The editor writes hud_items through the stock options parser. The Japanese
+ * layout callback uses the same values for the art, the editor box and swipes. */
+extern float gear_item_hud_dx, gear_item_hud_dy, gear_item_hud_size, gear_hud_size;
+extern u8 gear_item_hud_hidden;
+
+__attribute__((section(".text.gear_hud")))
+void jpn_move_item_hud(void *ctx, u32 object, u32 draw, u32 constants, u32 screen) {
+    if (screen != 0) return;
+    u8 *m = memory(ctx);
+    switch (read32(m, object)) {
+    case 0x1833e2c8: /* selection pane */
+    case 0x3c598c15: /* item name */
+    case 0xd329c787: /* count */
+    case 0x18afcc8c: /* bow coating */
+    case 0x68dbff2a: /* bowgun ammo */
+        break;
+    default:
+        return;
+    }
+    float *position = (float *)(m + constants);
+    const float dx = gear_item_hud_dx, dy = gear_item_hud_dy;
+    position[0] -= dx;
+    position[1] -= dy;
+    if (gear_item_hud_hidden) {
+        position[1] += 2000.0f;
+        return;
+    }
+    const float scale = gear_hud_size * gear_item_hud_size;
+    if (scale != 1.0f) {
+        const Move move = {scale, (1.0f - scale) * (200.0f + dx), (1.0f - scale) * (120.0f + dy)};
+        gear_apply_move(ctx, object, draw, &move);
+    }
+}
+
+static float unit(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+
+__attribute__((section(".text.gear_hud"), noinline))
+static void publish_item_hud(int bar) {
+    const float dx = gear_item_hud_dx, dy = gear_item_hud_dy;
+    const float scale = gear_hud_size * gear_item_hud_size;
+    // jpn_frame uses the native 400x240 layout. The frontend maps the
+    // normalized coordinates to the selected display aspect ratio.
+    const float width = 400.0f, right = width + dx, bottom = 240.0f + dy;
+    const int ammo = jpn_touch_data.item_ammo_drawn;
+    HudPart *part = &gear_game_state.hud[6];
+    jpn_touch_data.item_bar_seen |= jpn_touch_data.item_bar_drawn;
+    part->shown = bar;
+    part->seen = jpn_touch_data.item_bar_seen;
+    part->hidden = gear_item_hud_hidden;
+    part->offset[0] = dx;
+    part->offset[1] = dy;
+    part->scale = scale;
+    part->anchor[0] = right / width;
+    part->anchor[1] = bottom / 240.0f;
+    part->rect[0] = (right - (ammo ? 131.0f : 127.0f) * scale) / width;
+    part->rect[1] = (bottom - (ammo ? 61.0f : 47.0f) * scale) / 240.0f;
+    part->rect[2] = (right - (ammo ? 10.0f : 22.0f) * scale) / width;
+    part->rect[3] = (bottom - scale) / 240.0f;
+    gear_game_state.top_width = 400;
+    gear_game_state.item_bar_shown = bar;
+    gear_game_state.item_bar[0] = unit((right - 127.0f * scale) / width);
+    gear_game_state.item_bar[1] = unit((bottom - 47.0f * scale) / 240.0f);
+    gear_game_state.item_bar[2] = unit((right - 22.0f * scale) / width);
+    gear_game_state.item_bar[3] = unit(part->rect[3]);
+}
+#endif
+
 /* The navigable groups can be rendered on either display. Only the item bar
  * needs to be on the top display for the port's swipe target. */
 void jpn_note_layout(void *ctx, u32 object, u32 screen) {
@@ -75,6 +151,10 @@ void jpn_note_layout(void *ctx, u32 object, u32 screen) {
     if (screen == 0 && hash == 0x1833e2c8) { /* ui205_shita_ita */
         jpn_touch_data.item_bar_drawn = 1;
     }
+#ifdef GEAR_MENU_LOCALE
+    if (screen == 0 && (hash == 0x18afcc8c || hash == 0x68dbff2a))
+        jpn_touch_data.item_ammo_drawn = 1;
+#endif
     if (!(read32(m, object + 0x44) & 0x400)) return;
     switch (hash) {
     case 0xddcef529: /* ui400_boxwaku00: item and equipment box grid */
@@ -203,7 +283,10 @@ void jpn_frame_state(void *ctx) {
     if (jpn_touch_data.navigation_drawn) menu = 1;
     for (int i = 0; i < 5; ++i)
         if (jpn_touch_data.drawn[i].scale > 0) menu = 1;
-    const int bar = place == 2 && menu == 0 && hunter && jpn_touch_data.item_bar_drawn;
+    int bar = place == 2 && menu == 0 && hunter && jpn_touch_data.item_bar_drawn;
+#ifdef GEAR_MENU_LOCALE
+    bar = bar && !gear_item_hud_hidden;
+#endif
     item_input(ctx, m, hunter, bar);
 
     gear_lock_mutex(&game_state_mutex);
@@ -219,16 +302,21 @@ void jpn_frame_state(void *ctx) {
     gear_game_state.action = action;
     gear_game_state.ranged = ranged;
     gear_game_state.bow_type = bow;
+#ifdef GEAR_MENU_LOCALE
+    publish_item_hud(bar);
+#else
     gear_game_state.item_bar_shown = bar;
     gear_game_state.item_bar[0] = 273.0f / 400.0f;
     gear_game_state.item_bar[1] = 193.0f / 240.0f;
     gear_game_state.item_bar[2] = 378.0f / 400.0f;
     gear_game_state.item_bar[3] = 239.0f / 240.0f;
+#endif
     for (int i = 0; i < 5; ++i) {
         jpn_touch_data.visible[i] = jpn_touch_data.drawn[i];
         jpn_touch_data.drawn[i].scale = 0;
     }
     jpn_touch_data.item_bar_drawn = 0;
+    jpn_touch_data.item_ammo_drawn = 0;
     jpn_touch_data.navigation_drawn = 0;
     gear_unlock_mutex(&game_state_mutex);
 }

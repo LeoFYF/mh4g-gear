@@ -121,6 +121,12 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     imgui_foreground = 0x6c5cc8;
     imgui_current_font = 0x6d5b48;
     stock_getenv = 0xc46b20;
+    stock_gear_geometry_continue = 0x53f638;
+    gear_item_hud_dx = 0xc91f9c;
+    gear_item_hud_dy = 0xc91fb8;
+    gear_item_hud_size = 0xc91fd4;
+    gear_item_hud_hidden = 0xc91fde;
+    gear_hud_size = 0xc91fe0;
     stock_path_format = 0xbe1858;
     stock_cursor_pos = 0x6d844c;
     stock_cursor_set = 0x6d8468;
@@ -160,7 +166,7 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     symbols = re.sub(r"0x[0-9a-f]+", lambda m: f"{locate(int(m[0], 16)):#x}", symbols)
     return symbols + relocated.replace(
         "    /DISCARD/", f"    . = {CODE+0x2000:#x};\n"
-        "    .locale : { *locale*.o(.text .rodata .rodata.*) }\n    /DISCARD/")
+        "    .locale : { *touch.o(.text.gear_hud) *locale*.o(.text .rodata .rodata.*) }\n    /DISCARD/")
 
 
 def branch(pc: int, destination: int, link: bool = False) -> int:
@@ -288,12 +294,23 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
     for pc, expected, dst, link in HOOKS:
         hook(pc, expected, symbols[dst], link)
     if menu_font:
+        if profile:
+            title = symbols["mh4g_startup_title"]
+            # Only draw_credits' title measurements and draws use the adaptation name.
+            # The shared upstream title and version strings remain available to About.
+            for pc, reg in ((0x5980B8, 1), (0x598640, 1), (0x598708, 4), (0x598734, 4)):
+                old = (_adrp(pc, 0x19F56A, reg), 0x91000000 | (0x56A << 10) | (reg << 5) | reg)
+                if struct.unpack_from("<II", data, pc) != old:
+                    raise ValueError(f"unexpected startup title reference at {pc:#x}")
+                struct.pack_into("<II", data, pc, _adrp(pc, title, reg),
+                                 0x91000000 | ((title & 0xFFF) << 10) | (reg << 5) | reg)
         hook(0x591D94, 0xB0FFDD69, locate(0x591EB0))  # Skip the redundant Import save row.
         hook(0x5968AC, 0xB0003853, locate(0x59693C))  # Preserve startup credits and manually opened cards.
         # Code-writing cheats use the same row styling and toggle as other cheats.
         hook(0x5900CC, 0x34000288, locate(0x59011C))
         hook(0x5901C4, 0x340006E8, locate(0x5902A0))
         for pc, expected, name, link in (
+            (0x53F634, 0xD100C3FF, "mh4g_gear_geometry", False),
             (0x58F1FC, 0x940076D0, "mh4g_cheat_actions", True),
             (0x62B124, 0x94036E25, "mh4g_cheat_list_hook", True),
             (0xA1D9E0, 0xD63F0300, "mh4g_dynamic_init_hook", True),

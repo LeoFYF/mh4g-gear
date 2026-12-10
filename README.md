@@ -49,6 +49,14 @@ python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v46-unsigned.
 
 构建脚本会核对 v36 输入包和上游宿主的 SHA-256，并检查游戏库识别 ID。要安装自己构建的包，先用 `zipalign -P 16 -f 4` 对齐，再用 `apksigner` 签名。
 
+## 配置更新镜像
+
+应用默认向本项目的 GitHub Releases 检查版本。「下载 APK」打开所选版本的安装包链接。自动检查只显示提示，下载由玩家确认。
+
+维护者可以将正式发布工作流签名的 APK 原样同步到自己控制的 HTTPS 站点，再将更新清单的完整地址写入应用的 `mh4u-app.ini`，放在已有的 `[Interface]` 段，键名为 `UpdateSource`。清单使用 GitHub Release 对应的字段 `tag_name` 和 `assets`。每个安装包条目需要 `name` 和 `browser_download_url`，文件名采用该版本的 `MH4G-Gear-v<版本号>.apk`。清单和 APK 使用同一 HTTPS 主机和端口。
+
+先核对镜像 APK 的 SHA-256 和正式签名，再更新清单。清单与 APK 应允许匿名访问，并由该站点直接返回，供维护者从中国大陆网络核对。清空 `UpdateSource` 后会使用 GitHub。
+
 ## 致谢与许可证
 
 运行时和 Android 应用源自 khorne-hub 的 **MH4U for Android and PC**。本项目是面向日版 MH4G 的非官方适配。[上游项目与原版说明](https://github.com/khorne-hub/4u-native) · [本项目源码与问题反馈](https://github.com/LeoFYF/mh4g-gear)

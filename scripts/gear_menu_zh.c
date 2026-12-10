@@ -3,6 +3,8 @@
 /* Position-independent labels and font for the official Android host. */
 typedef unsigned int u32;
 typedef unsigned char u8;
+const char mh4g_startup_title[] = "MH4G Gear";
+const char gear_hide_settings_env[] = "MH4G_HIDE_SETTINGS";
 typedef struct {
     u32 hash, original, translated;
 } Row;
@@ -384,6 +386,8 @@ static void append_activity(void *rows, const char *key, const char *title, cons
 
 void mh4g_append_manual_update(void *rows) {
     append_activity(rows, "update.manual", menu_label("手动检查更新", "Check now", "Buscar ahora"), "checkGearUpdates", 1);
+    append_activity(rows, "gear.button", menu_label("游戏内设置键", "Settings button", "Botón de ajustes"),
+                    "showGearButtonSettings", 1);
 }
 
 void mh4g_cheat_actions(void *rows, const GearString *id, const GearString *title,

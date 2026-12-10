@@ -78,6 +78,7 @@ public class GameActivity extends SDLActivity {
         SaveParts.configureRuntime(this);
         GameImports.fillAspectDefault(this);
         ImportCenter.configureTextures(this);
+        GearHud.configure(this);
         ExtraImportActivity.applyPending(this);  // (imported event quests, before the game reads its extra data)
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -404,6 +405,7 @@ public class GameActivity extends SDLActivity {
     public static void showNewCheat() { ImportCenter.openFromGame(ImportCenter.NEW_CHEAT); }
     public static void showCheatVariables() { ImportCenter.openCheatVariables(); }
     public static void checkGearUpdates() { GearUpdates.checkFromGame(); }
+    public static void showGearButtonSettings() { GearHud.settingsButtonFromGame(); }
 
     /** The layout editor's Picture -> Add pictures (app_native/touch.cpp img_tap): the buttons' own pictures. */
     public static void importPictures() {

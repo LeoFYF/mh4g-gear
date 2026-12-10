@@ -20,7 +20,7 @@ from string import Template
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 50
+APK_VERSION_CODE = 51
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -257,11 +257,18 @@ def patch_smali(decoded):
     invoke-static {{}}, {PACKAGE}GearUpdates;->checkFromGame()V
     return-void
 .end method
+
+.method public static showGearButtonSettings()V
+    .locals 0
+    invoke-static {{}}, {PACKAGE}GearHud;->settingsButtonFromGame()V
+    return-void
+.end method
 """
     text = once(text, f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V",
                 f"    invoke-static {{p0}}, {SAVE_PARTS}->configureRuntime({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {GAME_IMPORTS}->fillAspectDefault({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {CENTER}->configureTextures({CONTEXT})V\n"
+                f"    invoke-static {{p0}}, {PACKAGE}GearHud;->configure({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V")
     write(name, text)
 
@@ -411,7 +418,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck",
+    keep = ("GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud",
             "GearUpdates", "CheatVariables", "CodeVariants")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
