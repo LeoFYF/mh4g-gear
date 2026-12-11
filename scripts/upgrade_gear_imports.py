@@ -20,7 +20,7 @@ from string import Template
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 53
+APK_VERSION_CODE = 54
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -258,9 +258,17 @@ def patch_smali(decoded):
     return-void
 .end method
 
-.method public static toggleGearButton()V
-    .locals 0
-    invoke-static {{}}, {PACKAGE}GearHud;->toggleSettingsButtonFromGame()V
+.method public static showGearButton()V
+    .locals 1
+    const/4 v0, 0x0
+    invoke-static {{v0}}, {PACKAGE}GearHud;->setSettingsButtonHiddenFromGame(Z)V
+    return-void
+.end method
+
+.method public static hideGearButton()V
+    .locals 1
+    const/4 v0, 0x1
+    invoke-static {{v0}}, {PACKAGE}GearHud;->setSettingsButtonHiddenFromGame(Z)V
     return-void
 .end method
 """

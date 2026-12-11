@@ -24,13 +24,11 @@ final class GearHud {
         }
     }
 
-    static void toggleSettingsButtonFromGame() {
+    static void setSettingsButtonHiddenFromGame(boolean hidden) {
         Activity game = org.libsdl.app.SDLActivity.getContext();
         if (game != null) game.runOnUiThread(() -> {
             if (game.isFinishing() || game.isDestroyed()) return;
-            boolean hidden = prefs(game).getBoolean(HIDE_SETTINGS, false);
-            prefs(game).edit().putBoolean(HIDE_SETTINGS, !hidden).apply();
-            configure(game);
+            prefs(game).edit().putBoolean(HIDE_SETTINGS, hidden).apply();
         });
     }
 }

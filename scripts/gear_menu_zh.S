@@ -137,6 +137,19 @@ mh4g_screen_button_rows:
 .Lcombined_buttons:
     b screen_buttons_combined
 
+.global mh4g_store_screen_switch
+mh4g_store_screen_switch:
+    // add_bool's two callbacks share a store, for activation and left/right.
+    adrp x10, gear_settings_shown
+    add x10, x10, :lo12:gear_settings_shown
+    cmp x8, x10
+    b.eq .Lstore_settings_button
+    strb w9, [x8]
+    ret
+.Lstore_settings_button:
+    mov w0, w9
+    b mh4g_store_settings_button
+
 .global mh4g_gear_geometry
 mh4g_gear_geometry:
     // touch.cpp's place_raw is shared by drawing, hit testing and corner precedence.
@@ -294,7 +307,7 @@ mh4g_cheat_wrap_hook:
 mh4g_update_row_hook:
     stp x19, x30, [sp, #-16]!
     mov x19, x0
-    bl stock_update_toggle
+    bl stock_add_bool
     mov x0, x19
     ldp x19, x30, [sp], #16
     b mh4g_append_manual_update

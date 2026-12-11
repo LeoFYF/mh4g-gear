@@ -149,6 +149,7 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     screen_edit_commit_continue = 0x5443b8;
     mh4g_screen_state = 0xd581e0;
     jpn_camera_target = 0xd582e0;
+    gear_settings_shown = 0xd582e4;
     gear_target_button = 0xc91eb8;
     gear_lock_on = 0xd409c8;
     camera_target_ui_continue = 0x8b97a4;
@@ -176,7 +177,7 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     stock_memcpy = 0xc47600;
     stock_interpret_missing = 0xa1bfb0;
     mh4g_dynamic_state = 0xd581a0;
-    stock_update_toggle = 0x5bf52c;
+    stock_add_bool = 0x5bf52c;
     stock_section_action = 0x5acd3c;
     stock_action_vtable = 0xc5c900;
     mh4g_activity_vtable = 0xd58120;
@@ -346,6 +347,8 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             (0x52E3C8, 0x941C6726, "mh4g_touch_frame", True),
             (0x5443B4, 0x71002F9F, "mh4g_screen_edit_commit", False),
             (0x5CFFC4, 0x360059A8, "mh4g_screen_button_rows", False),
+            (0x5BF790, 0x39000109, "mh4g_store_screen_switch", False),
+            (0x5BF820, 0x39000109, "mh4g_store_screen_switch", False),
             (0x8B97A0, 0x38744B48, "mh4g_camera_target_ui", False),
             (0x8B9854, 0x38744B4A, "mh4g_camera_target_match", False),
             (0x8B991C, 0x113422A8, "mh4g_camera_choose_z", False),
