@@ -23,6 +23,7 @@ import gear_vertex_cache_host
 OFFICIAL_HOST_SHA256 = "34535a88ddb0da92727577b500a80103896ec8b752594ae0e087e5d7d2195849"
 PAGE = 0x4000
 STATE = 0xD57FA0
+STATE_BYTES = 0x340
 SEGMENT = 0xD5C000
 CODE = SEGMENT + 0x400
 LAYOUT = CODE + 0x1000
@@ -127,6 +128,36 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     gear_item_hud_size = 0xc91fd4;
     gear_item_hud_hidden = 0xc91fde;
     gear_hud_size = 0xc91fe0;
+    gear_map_hud_dx = 0xc91f94;
+    gear_map_hud_dy = 0xc91fb0;
+    gear_map_hud_size = 0xc91fcc;
+    gear_map_hud_hidden = 0xc91fdc;
+    stock_compute_layout_continue = 0x51e050;
+    stock_cut_left = 0xc935d8;
+    stock_cut_right = 0xc935dc;
+    stock_touch_editing = 0x538178;
+    stock_hud_moved_ns = 0xc98818;
+    stock_editor_panel = 0xc8fa20;
+    stock_touch_frame = 0x532070;
+    stock_setting_int = 0x610e6c;
+    stock_setting_set_int = 0x6115d4;
+    stock_settings_save = 0x610814;
+    stock_menu_translate = 0x5ab8bc;
+    stock_combos_alone = 0xc9f8b8;
+    idle_settings_continue = 0x5172e0;
+    idle_settings_redraw = 0x5172f8;
+    screen_edit_commit_continue = 0x5443b8;
+    mh4g_screen_state = 0xd581e0;
+    jpn_camera_target = 0xd582e0;
+    gear_target_button = 0xc91eb8;
+    gear_lock_on = 0xd409c8;
+    camera_target_ui_continue = 0x8b97a4;
+    camera_target_match_continue = 0x8b9858;
+    camera_choose_z_continue = 0x8b9920;
+    camera_choose_x_continue = 0x8b9928;
+    camera_aim_z_continue = 0x8b9a7c;
+    camera_aim_x_continue = 0x8b9a84;
+    camera_aim_y_continue = 0x8b9ab8;
     stock_path_format = 0xbe1858;
     stock_cursor_pos = 0x6d844c;
     stock_cursor_set = 0x6d8468;
@@ -166,7 +197,7 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     symbols = re.sub(r"0x[0-9a-f]+", lambda m: f"{locate(int(m[0], 16)):#x}", symbols)
     return symbols + relocated.replace(
         "    /DISCARD/", f"    . = {CODE+0x2000:#x};\n"
-        "    .locale : { *touch.o(.text.gear_hud) *locale*.o(.text .rodata .rodata.*) }\n    /DISCARD/")
+        "    .locale : { *touch.o(.text.gear_hud) *aids.o(.text.gear_hud) *locale*.o(.text .rodata .rodata.*) }\n    /DISCARD/")
 
 
 def branch(pc: int, destination: int, link: bool = False) -> int:
@@ -223,8 +254,8 @@ def _append_executable_segment(data: bytearray, payload: bytes, state=STATE) -> 
     headers = [list(struct.unpack_from("<II6Q", data, phoff+i*entsize)) for i in range(count)]
     if headers[0][0] != 6 or headers[3][0:2] != [1, 6] or headers[3][3]+headers[3][6] != state:
         raise ValueError("unexpected official ELF writable segment")
-    headers[3][6] += 0x100
-    if ((state + 0x240 + PAGE - 1) & -PAGE) > SEGMENT:
+    headers[3][6] += STATE_BYTES
+    if ((state + STATE_BYTES + PAGE - 1) & -PAGE) > SEGMENT:
         raise ValueError("official callback writable state overlaps executable segment")
     offset = (len(data)+PAGE-1) & -PAGE
     table_size = (count+1)*entsize
@@ -310,6 +341,18 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         hook(0x5900CC, 0x34000288, locate(0x59011C))
         hook(0x5901C4, 0x340006E8, locate(0x5902A0))
         for pc, expected, name, link in (
+            (0x51E04C, 0xB94000E9, "mh4g_compute_layout", False),
+            (0x5172DC, 0x370000E0, "mh4g_idle_settings_check", False),
+            (0x52E3C8, 0x941C6726, "mh4g_touch_frame", True),
+            (0x5443B4, 0x71002F9F, "mh4g_screen_edit_commit", False),
+            (0x5D2150, 0x97FF65DB, "mh4g_screen_button_back", True),
+            (0x8B97A0, 0x38744B48, "mh4g_camera_target_ui", False),
+            (0x8B9854, 0x38744B4A, "mh4g_camera_target_match", False),
+            (0x8B991C, 0x113422A8, "mh4g_camera_choose_z", False),
+            (0x8B9924, 0x113402A8, "mh4g_camera_choose_x", False),
+            (0x8B9A78, 0x11342288, "mh4g_camera_aim_z", False),
+            (0x8B9A80, 0x11340288, "mh4g_camera_aim_x", False),
+            (0x8B9AB4, 0x11341288, "mh4g_camera_aim_y", False),
             (0x53F634, 0xD100C3FF, "mh4g_gear_geometry", False),
             (0x58F1FC, 0x940076D0, "mh4g_cheat_actions", True),
             (0x62B124, 0x94036E25, "mh4g_cheat_list_hook", True),

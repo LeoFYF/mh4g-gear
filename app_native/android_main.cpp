@@ -1482,7 +1482,8 @@ int main(int argc, char* argv[]) {
         {
             const u64 now = SDL_GetTicks();
             const bool recent_input = now - last_input_ms < 400;
-            const bool due = now - last_present_ms >= (recent_input ? 33u : 250u);
+            const bool idle_menu = paused_for_menu && ui_settings_open() && !recent_input;
+            const bool due = now - last_present_ms >= (idle_menu ? 67u : recent_input ? 33u : 250u);
             // MH4U_DEBUG_NO_PRESENT=1 (a measurement aid): nothing is drawn or presented, the game runs alone
             static const bool no_present = [] {
                 const char* v = std::getenv("MH4U_DEBUG_NO_PRESENT");
@@ -1493,7 +1494,7 @@ int main(int argc, char* argv[]) {
             // controls' look goes with the next frame's present, within a frame, and their input is taken now
             // (ui_update). A window with all its buffers waiting made the present wait for one to come back, and the next
             // frame's present and the controls with it (a Moto g06 at 30 FPS: 28 ms, an Anbernic GPU-bound at 52: 16 ms).
-            const bool nothing_new = !new_picture && !ui_settings_open() && problem.empty() &&
+            const bool nothing_new = !new_picture && (!ui_settings_open() || idle_menu) && problem.empty() &&
                                      !(second_active && second_screen_needs_draw());
             const bool frames_come = now - last_frame_present_ms < 40 || present_pacing_frame_pending();
             if (no_present || (nothing_new && ((!had_events && !due) || frames_come))) {

@@ -405,7 +405,7 @@ public class GameActivity extends SDLActivity {
     public static void showNewCheat() { ImportCenter.openFromGame(ImportCenter.NEW_CHEAT); }
     public static void showCheatVariables() { ImportCenter.openCheatVariables(); }
     public static void checkGearUpdates() { GearUpdates.checkFromGame(); }
-    public static void showGearButtonSettings() { GearHud.settingsButtonFromGame(); }
+    public static void toggleGearButton() { GearHud.toggleSettingsButtonFromGame(); }
 
     /** The layout editor's Picture -> Add pictures (app_native/touch.cpp img_tap): the buttons' own pictures. */
     public static void importPictures() {

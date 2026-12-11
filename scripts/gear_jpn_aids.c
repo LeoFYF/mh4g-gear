@@ -24,11 +24,24 @@ extern u8 gear_skip_offered, gear_end_requested, gear_end_cut;
 extern void *gear_platform;
 extern u8 jpn_roster_visible, jpn_overlay_saved, gear_bottom_touch, gear_bottom_pad;
 extern _Bool gear_touch_bottom_wanted(void);
+#ifdef GEAR_MENU_LOCALE
+extern u8 gear_one_screen;
+extern _Bool stock_touch_editing(void);
+extern void jpn_lock_input(void *, u32);
+#define LOCALE_CODE __attribute__((section(".text.gear_hud"), noinline))
+#else
+#define LOCALE_CODE
+#endif
 
 static u8 *memory(void *ctx) { return *(u8 **)((u8 *)ctx + 0xf8); }
 static u32 r32(const u8 *m, u32 a) { return *(const u32 *)(m + a); }
 
-_Bool jpn_lobby_bottom_wanted(int display_mode) {
+LOCALE_CODE _Bool jpn_lobby_bottom_wanted(int display_mode) {
+#ifdef GEAR_MENU_LOCALE
+    if (display_mode == 1 || display_mode == 2 ||
+        (display_mode == 0 && (!gear_one_screen || stock_touch_editing())))
+        return 1;
+#endif
     const _Bool roster_in_overlay = display_mode == 0 && /* DisplayOptions::Overlay */
         __atomic_load_n(&jpn_roster_visible, __ATOMIC_ACQUIRE);
     if (roster_in_overlay && !jpn_overlay_saved) {
@@ -121,10 +134,14 @@ static void jpn_projection(void *ctx, GuestFunction original) {
     stock_projection(ctx, camera, matrix);
 }
 
-static void jpn_pad(void *ctx, GuestFunction original) {
+static LOCALE_CODE void jpn_pad(void *ctx, GuestFunction original) {
     const u32 pad = ((u32 *)ctx)[0];
     original(ctx);
     jpn_pad_buttons = r32(memory(ctx), pad + 0x8c);
+#ifdef GEAR_MENU_LOCALE
+    jpn_lock_input(ctx, jpn_pad_buttons |
+            __atomic_load_n(&gear_host_triggers, __ATOMIC_RELAXED));
+#endif
 }
 
 /* Match 4U's hold timer and vote mechanism. The stock QuestPlaying checks

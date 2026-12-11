@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import zlib
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -34,6 +35,35 @@ def fnv(data):
     return result
 
 
+def map_hashes():
+    # Match the stock HUD editor's quest-map groups in hooks.cpp.
+    layers = ("area", "area_1", "area_2", "area_3", "area_4", "area_5", "area_6",
+              "icon", "map1", "map2", "yaji", "koware", "suuji", "tsuta")
+    area = [f"ui{m}a{a:02}_l_{layer}" for m in range(270, 303)
+            for a in range(13) for layer in layers]
+    area += [f"ui{m}a{a:02}_{layer}" for m in range(270, 303)
+             for a in range(13) for layer in ("koware", "rajyan")]
+    whole = [f"ui{m}_l_{layer}" for m in range(250, 303)
+             for layer in ("area", "map", "map01", "map02")]
+    icons = [f"ui250_l_icon_{i:03}" for i in range(18)] + [f"ui250_sign_{i}" for i in range(1, 5)]
+    present = bytearray(8192)
+    asm = []
+    for family, names in (("area", area), ("whole", whole), ("icons", icons)):
+        values = sorted({zlib.crc32(name.encode("ascii")) ^ 0xFFFFFFFF for name in names})
+        for value in values:
+            index = value & 0xFFFF
+            present[index >> 3] |= 1 << (index & 7)
+        symbol = f"gear_map_{family}"
+        asm.extend([f".global {symbol}, {symbol}_count",
+                    f"{symbol}_count: .word {len(values)}", f"{symbol}:"])
+        for at in range(0, len(values), 12):
+            asm.append("    .word " + ", ".join(f"{value:#x}" for value in values[at:at+12]))
+    asm.extend([".global gear_map_presence", "gear_map_presence:"])
+    for at in range(0, len(present), 20):
+        asm.append("    .byte " + ", ".join(str(value) for value in present[at:at+20]))
+    return "\n".join(asm)
+
+
 def locale_sources(work, font_path):
     from fontTools import subset
     from fontTools.ttLib import TTFont
@@ -43,7 +73,7 @@ def locale_sources(work, font_path):
         raise ValueError("unexpected upstream Noto Sans SC font")
     texts = catalog()
     glyphs = set(range(32, 0x250))
-    glyphs.update(ord(c) for c in "".join(texts.values()) + "✓▶◆→←↑↓⇦⇧⇨⇩⊕×⋯")
+    glyphs.update(ord(c) for c in "".join(texts.values()) + "✓▶◆→←↑↓↔⇦⇧⇨⇩⊕×⋯")
     font = TTFont(font_path, recalcTimestamp=False)
     cmap = font.getBestCmap()
     if not glyphs.intersection(range(0x4E00, 0xA000)).issubset(cmap):
@@ -89,9 +119,11 @@ gear_zh_rows:
 gear_zh_pool:
     .incbin {strings_asm}
 .p2align 2
+{map_hashes()}
+.p2align 2
 gear_zh_font:
     .incbin {font_asm}
 gear_zh_font_end:
 """, encoding="ascii")
-    return (SCRIPTS / "gear_menu_zh.S", SCRIPTS / "gear_menu_zh.c", SCRIPTS / "gear_dynamic_cheats.S",
+    return (SCRIPTS / "gear_menu_zh.S", SCRIPTS / "gear_menu_zh.c", SCRIPTS / "gear_screen_edit.c", SCRIPTS / "gear_dynamic_cheats.S",
             SCRIPTS / "gear_dynamic_cheats.c", asm)

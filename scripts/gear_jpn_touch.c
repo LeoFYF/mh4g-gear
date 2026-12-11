@@ -17,6 +17,7 @@ typedef struct {
 typedef struct {
     u32 type, reserved;
     u64 timestamp, touch_id, finger_id;
+    float x, y;
 } TouchEvent;
 typedef struct {
     int shown, seen;
@@ -36,6 +37,7 @@ typedef struct {
     int tap_x, tap_y;
     u8 item_bar_drawn, navigation_drawn, tap_pending;
     u8 town_from_subpanel, town_busy_stale, item_bar_seen, item_ammo_drawn;
+    u8 map_drawn, map_seen, lock_held;
 } TouchState;
 
 _Static_assert(sizeof(TouchState) <= 0xa0, "the Gear ELF reserves 160 bytes for touch state");
@@ -65,6 +67,11 @@ extern _Bool gear_touch_event(const TouchEvent *, const void *);
 extern Finger *gear_find_finger(u64);
 extern int gear_town_touch(int *, int *);
 
+#ifdef GEAR_MENU_LOCALE
+#define LOCALE_CODE __attribute__((section(".text.gear_hud"), noinline))
+#else
+#define LOCALE_CODE
+#endif
 static int japanese(void) { return layout_manager_address == 0x01037ea0; }
 static int heap(u32 p) { return (p & 0xf8000003u) == 0x08000000u; }
 static u8 *memory(void *ctx) { return *(u8 **)((u8 *)ctx + 0xf8); }
@@ -76,16 +83,76 @@ static u32 call(void *ctx, u32 address, u32 a, u32 b, u32 c, u64 count) {
 }
 
 #ifdef GEAR_MENU_LOCALE
+extern _Bool mh4g_screen_touch(const TouchEvent *);
+extern u32 jpn_camera_target, gear_target_button, gear_hunt_enemy_address;
+extern u8 gear_lock_on;
+
+__attribute__((section(".text.gear_hud"), noinline))
+static int data_pointer(u32 p) {
+    return (p & 3) == 0 && ((p >= 0x00100000 && p < 0x01100000) || heap(p) ||
+           (p >= 0x14000000 && p < 0x1c000000) || (p >= 0x30000000 && p < 0x38000000));
+}
+
+__attribute__((section(".text.gear_hud")))
+void jpn_lock_input(void *ctx, u32 buttons) {
+    const u8 *m = memory(ctx);
+    const int held = (buttons & gear_target_button) != 0;
+    const int pressed = held && !jpn_touch_data.lock_held;
+    jpn_touch_data.lock_held = held;
+    if (!__atomic_load_n(&gear_lock_on, __ATOMIC_RELAXED) || gear_hunt_enemy_address != 0xf12214) {
+        jpn_camera_target = 0;
+        return;
+    }
+    if (!pressed || gear_game_state.place != 2 || gear_game_state.menu) return;
+    const u32 enemies = read32(m, 0xf12214), table = read32(m, 0xf1a230), control = read32(m, 0xf976b8);
+    if (!heap(enemies) || !data_pointer(table) || !heap(control)) return;
+    const u32 area = read32(m, control + 0xc90);
+    u32 ordinal = 0;
+    for (u32 i = 0; i < 32; ++i) {
+        const u32 monster = read32(m, enemies + 0x18 + 4 * i);
+        const u32 info = heap(monster) ? read32(m, monster + 0xe28) : 0;
+        if (!heap(info)) continue;
+        const u32 entry = read32(m, table + 4 * m[info + 0x1c0]);
+        const u32 row = data_pointer(entry) ? read32(m, entry) : 0;
+        if (!data_pointer(row) || !(read32(m, row) & 1)) continue;
+        ++ordinal;
+        const u8 state = m[info + 0x1ca];
+        const int dead = state == 0xb || state == 0xe || (state == 0xc && m[info + 0x1cb] == 0xff);
+        if (ordinal > jpn_camera_target && m[info + 0x14c] == area && !dead) {
+            jpn_camera_target = ordinal;
+            return;
+        }
+    }
+    jpn_camera_target = 0;  // (the stock solver chooses the nearest one)
+}
 /* The editor writes hud_items through the stock options parser. The Japanese
  * layout callback uses the same values for the art, the editor box and swipes. */
 extern float gear_item_hud_dx, gear_item_hud_dy, gear_item_hud_size, gear_hud_size;
 extern u8 gear_item_hud_hidden;
+extern float gear_map_hud_dx, gear_map_hud_dy, gear_map_hud_size;
+extern u8 gear_map_hud_hidden;
+extern const u32 gear_map_area[], gear_map_whole[], gear_map_icons[];
+extern const u32 gear_map_area_count, gear_map_whole_count, gear_map_icons_count;
+extern const u8 gear_map_presence[];
+
+__attribute__((section(".text.gear_hud"), noinline))
+static int contains(u32 hash, const u32 *values, u32 count) {
+    u32 first = 0, last = count;
+    while (first < last) {
+        const u32 middle = first + (last - first) / 2;
+        if (values[middle] < hash) first = middle + 1;
+        else last = middle;
+    }
+    return first < count && values[first] == hash;
+}
 
 __attribute__((section(".text.gear_hud")))
-void jpn_move_item_hud(void *ctx, u32 object, u32 draw, u32 constants, u32 screen) {
+void jpn_move_hud(void *ctx, u32 object, u32 draw, u32 constants, u32 screen) {
     if (screen != 0) return;
     u8 *m = memory(ctx);
-    switch (read32(m, object)) {
+    const u32 hash = read32(m, object);
+    int map = 0;
+    switch (hash) {
     case 0x1833e2c8: /* selection pane */
     case 0x3c598c15: /* item name */
     case 0xd329c787: /* count */
@@ -93,24 +160,55 @@ void jpn_move_item_hud(void *ctx, u32 object, u32 draw, u32 constants, u32 scree
     case 0x68dbff2a: /* bowgun ammo */
         break;
     default:
-        return;
+        if (gear_game_state.place != 2 ||
+            !(gear_map_presence[(hash & 0xFFFF) >> 3] & (1u << (hash & 7)))) return;
+        if (contains(hash, gear_map_whole, gear_map_whole_count)) map = 2;
+        else if (contains(hash, gear_map_area, gear_map_area_count)) map = 1;
+        else if (contains(hash, gear_map_icons, gear_map_icons_count)) map = 3;
+        else return;
+        if (map < 3 && map > jpn_touch_data.map_drawn) jpn_touch_data.map_drawn = map;
     }
     float *position = (float *)(m + constants);
-    const float dx = gear_item_hud_dx, dy = gear_item_hud_dy;
+    const float dx = map ? gear_map_hud_dx : gear_item_hud_dx;
+    const float dy = map ? gear_map_hud_dy : gear_item_hud_dy;
     position[0] -= dx;
     position[1] -= dy;
-    if (gear_item_hud_hidden) {
+    if (map ? gear_map_hud_hidden : gear_item_hud_hidden) {
         position[1] += 2000.0f;
         return;
     }
-    const float scale = gear_hud_size * gear_item_hud_size;
+    const float scale = gear_hud_size * (map ? gear_map_hud_size : gear_item_hud_size);
     if (scale != 1.0f) {
-        const Move move = {scale, (1.0f - scale) * (200.0f + dx), (1.0f - scale) * (120.0f + dy)};
+        const Move move = {scale, (1.0f - scale) * (200.0f + dx),
+                          (1.0f - scale) * ((map ? -120.0f : 120.0f) + dy)};
         gear_apply_move(ctx, object, draw, &move);
     }
 }
 
 static float unit(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+
+__attribute__((section(".text.gear_hud"), noinline))
+static void publish_map_hud(int hunting) {
+    const int drawn = jpn_touch_data.map_drawn;
+    if (drawn) jpn_touch_data.map_seen = drawn;
+    const int whole = jpn_touch_data.map_seen == 2;
+    const float dx = gear_map_hud_dx, dy = gear_map_hud_dy;
+    const float scale = gear_hud_size * gear_map_hud_size;
+    const float right = 400 + dx;
+    HudPart *part = &gear_game_state.hud[4];
+    part->seen = jpn_touch_data.map_seen != 0;
+    part->shown = hunting && drawn && !gear_map_hud_hidden;
+    part->hidden = gear_map_hud_hidden;
+    part->offset[0] = dx;
+    part->offset[1] = dy;
+    part->scale = scale;
+    part->anchor[0] = right / 400;
+    part->anchor[1] = dy / 240;
+    part->rect[0] = (right - (whole ? 128 : 100) * scale) / 400;
+    part->rect[1] = (dy + (whole ? 16 : 44) * scale) / 240;
+    part->rect[2] = (right - (whole ? 0 : 33) * scale) / 400;
+    part->rect[3] = (dy + (whole ? 144 : 121) * scale) / 240;
+}
 
 __attribute__((section(".text.gear_hud"), noinline))
 static void publish_item_hud(int bar) {
@@ -222,7 +320,7 @@ static int town_navigation(const u8 *m, u32 lobby, int *panel) {
     return busy && !jpn_touch_data.town_busy_stale;
 }
 
-void jpn_frame_state(void *ctx) {
+LOCALE_CODE void jpn_frame_state(void *ctx) {
     u8 *m = memory(ctx);
     const u32 control = read32(m, 0x00f976b8);
     const u8 mode = heap(control) ? m[control + 0x2b] : 0;
@@ -304,6 +402,11 @@ void jpn_frame_state(void *ctx) {
     gear_game_state.bow_type = bow;
 #ifdef GEAR_MENU_LOCALE
     publish_item_hud(bar);
+    publish_map_hud(place == 2 && !menu);
+    if (place == 0 || place == 1) {
+        __atomic_store_n(&gear_lock_on, 0, __ATOMIC_RELAXED);
+        jpn_camera_target = 0;
+    }
 #else
     gear_game_state.item_bar_shown = bar;
     gear_game_state.item_bar[0] = 273.0f / 400.0f;
@@ -317,6 +420,7 @@ void jpn_frame_state(void *ctx) {
     }
     jpn_touch_data.item_bar_drawn = 0;
     jpn_touch_data.item_ammo_drawn = 0;
+    jpn_touch_data.map_drawn = 0;
     jpn_touch_data.navigation_drawn = 0;
     gear_unlock_mutex(&game_state_mutex);
 }
@@ -339,7 +443,10 @@ _Bool jpn_menu_projection(void *ctx, u32 object, u32 draw, const Move *move) {
 
 /* Only a tap on a finger already assigned to the game picture becomes a stylus
  * press. Swipes and button touches stay in the stock controller. */
-_Bool jpn_touch_event(const TouchEvent *event, const void *screens) {
+LOCALE_CODE _Bool jpn_touch_event(const TouchEvent *event, const void *screens) {
+#ifdef GEAR_MENU_LOCALE
+    if (mh4g_screen_touch(event)) return 1;
+#endif
     if (event->type != 0x701 || !gear_one_screen || !japanese())
         return gear_touch_event(event, screens);
     const Finger *finger = gear_find_finger(event->finger_id);

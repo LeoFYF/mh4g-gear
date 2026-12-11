@@ -20,7 +20,7 @@ from string import Template
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 51
+APK_VERSION_CODE = 52
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -258,9 +258,9 @@ def patch_smali(decoded):
     return-void
 .end method
 
-.method public static showGearButtonSettings()V
+.method public static toggleGearButton()V
     .locals 0
-    invoke-static {{}}, {PACKAGE}GearHud;->settingsButtonFromGame()V
+    invoke-static {{}}, {PACKAGE}GearHud;->toggleSettingsButtonFromGame()V
     return-void
 .end method
 """
@@ -371,6 +371,7 @@ def patch_native(data, locate):
     data = once(data, b"/extdata/00000000/%08x\0", b"/extitle/00000000/%08x\0")
     # The original texture note is a registered callback with a fixed footprint.
     from keystone import Ks, KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN
+    from gear_official_host import STATE, STATE_BYTES
 
     address = locate(0x60DB88)
     vtable = locate(0xC5C900)
@@ -386,7 +387,7 @@ def patch_native(data, locate):
     capsule, _ = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(source, address, as_bytes=True)
     if len(capsule) > locate(0x60DDF8) - address or data[address:address + 4] != bytes.fromhex("ff4302d1"):
         raise ValueError("unexpected texture settings callback")
-    # The original RW segment ends at the first byte used by Gear's vtables.
+    # The host adapter already reserves all writable state, including the texture vtable.
     payload = bytearray(data)
     phoff, = struct.unpack_from("<Q", payload, 32)
     size, count = struct.unpack_from("<HH", payload, 54)
@@ -394,12 +395,10 @@ def patch_native(data, locate):
     for index in range(count):
         off = phoff + index * size
         kind, flags, _, va, _, _, mem, _ = struct.unpack_from("<II6Q", payload, off)
-        if (kind, flags, va + mem) == (1, 6, state):
-            candidates.append((off, mem))
+        if (kind, flags, va + mem) == (1, 6, locate(STATE) + STATE_BYTES):
+            candidates.append(off)
     if len(candidates) != 1:
         raise ValueError("unexpected Gear writable ELF segment")
-    off, mem = candidates[0]
-    struct.pack_into("<Q", payload, off + 40, mem + 0x140)
     payload[address:address + len(capsule)] = capsule
     return payload
 

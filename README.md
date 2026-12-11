@@ -57,6 +57,12 @@ python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v46-unsigned.
 
 先核对镜像 APK 的 SHA-256 和正式签名，再更新清单。清单与 APK 应允许匿名访问，并由该站点直接返回，供维护者从中国大陆网络核对。清空 `UpdateSource` 后会使用 GitHub。
 
+## 调整屏幕位置和大小
+
+进入「操作 → 调整按键位置和 HUD」。拖动屏幕角上的箭头改变位置，拖动加号改变大小，点「保存」应用。取消会恢复本次打开编辑器前的布局。关闭单屏后，默认使用左右双屏，主画面在左，下屏在右下，两个屏幕可以分别调整。单屏模式只调整叠加的下屏。
+
+狩猎时显示在主画面上的地图沿用 HUD 编辑器的移动和缩放。「操作 → 屏幕按键」里可隐藏设置键，之后可用 Android 返回键或手柄 START + SELECT 打开设置。
+
 ## 致谢与许可证
 
 运行时和 Android 应用源自 khorne-hub 的 **MH4U for Android and PC**。本项目是面向日版 MH4G 的非官方适配。[上游项目与原版说明](https://github.com/khorne-hub/4u-native) · [本项目源码与问题反馈](https://github.com/LeoFYF/mh4g-gear)

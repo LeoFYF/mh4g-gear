@@ -24,19 +24,13 @@ final class GearHud {
         }
     }
 
-    static void settingsButtonFromGame() {
+    static void toggleSettingsButtonFromGame() {
         Activity game = org.libsdl.app.SDLActivity.getContext();
         if (game != null) game.runOnUiThread(() -> {
             if (game.isFinishing() || game.isDestroyed()) return;
             boolean hidden = prefs(game).getBoolean(HIDE_SETTINGS, false);
-            Look.notice(game, "游戏内设置键",
-                    hidden ? "设置键已隐藏。"
-                            : "隐藏后，可用 Android 返回键或手柄的 START + SELECT 打开设置。",
-                    new Look.Choice(hidden ? "显示设置键" : "隐藏设置键", true, () -> {
-                        prefs(game).edit().putBoolean(HIDE_SETTINGS, !hidden).apply();
-                        configure(game);
-                    }),
-                    new Look.Choice("取消", false, null));
+            prefs(game).edit().putBoolean(HIDE_SETTINGS, !hidden).apply();
+            configure(game);
         });
     }
 }

@@ -2,6 +2,126 @@
 // AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261203#FIX#翻译布局编辑器的动态格式
 .text
 .p2align 2
+
+.global stock_compute_layout
+stock_compute_layout:
+    ldr w9, [x7]
+    b stock_compute_layout_continue
+
+.global mh4g_idle_settings_check
+mh4g_idle_settings_check:
+    tbnz w0, #0, .Lsettings_open
+    b idle_settings_continue
+.Lsettings_open:
+    cmp x26, #400                   // the stock time since the last window event
+    b.lo .Lsettings_redraw
+    ldr w8, [sp, #0xc4]            // the game was paused by the settings
+    tbz w8, #0, .Lsettings_redraw
+    mov w19, #67                    // idle menu redraw interval, in ms
+    b idle_settings_continue
+.Lsettings_redraw:
+    b idle_settings_redraw
+
+.global mh4g_screen_button_back
+mh4g_screen_button_back:
+    ldr x1, [sp, #0x28]            // the row vector in View::Buttons
+    b mh4g_screen_button_label
+
+// The stock solver uses the USA target byte and the feet as its aim origin.
+// MH4G selects an ordinal in the host and uses its hunting HUD's model centre.
+.macro jpn_camera_layout label
+    adrp x14, layout_manager_address
+    ldr w14, [x14, :lo12:layout_manager_address]
+    mov w15, #0x7ea0
+    movk w15, #0x103, lsl #16
+    cmp w14, w15
+    b.ne \label
+.endm
+
+.macro camera_target name, reg, resume
+.global \name
+\name:
+    jpn_camera_layout 1f
+    adrp x14, jpn_camera_target
+    ldr \reg, [x14, :lo12:jpn_camera_target]
+    b \resume
+1:
+    ldrb \reg, [x26, w20, uxtw]
+    b \resume
+.endm
+camera_target mh4g_camera_target_ui, w8, camera_target_ui_continue
+camera_target mh4g_camera_target_match, w10, camera_target_match_continue
+
+.macro camera_position name, monster, legacy, jpn, resume
+.global \name
+\name:
+    jpn_camera_layout 1f
+    add w8, \monster, #\jpn
+    b \resume
+1:
+    add w8, \monster, #\legacy
+    b \resume
+.endm
+camera_position mh4g_camera_choose_z, w21, 0xd08, 0x170, camera_choose_z_continue
+camera_position mh4g_camera_choose_x, w21, 0xd00, 0x168, camera_choose_x_continue
+camera_position mh4g_camera_aim_z, w20, 0xd08, 0x170, camera_aim_z_continue
+camera_position mh4g_camera_aim_x, w20, 0xd00, 0x168, camera_aim_x_continue
+camera_position mh4g_camera_aim_y, w20, 0xd04, 0x16c, camera_aim_y_continue
+
+.global mh4g_screen_edit_commit
+mh4g_screen_edit_commit:
+    sub sp, sp, #544
+    stp x0, x1, [sp]
+    stp x2, x3, [sp, #16]
+    stp x4, x5, [sp, #32]
+    stp x6, x7, [sp, #48]
+    stp x8, x9, [sp, #64]
+    stp x10, x11, [sp, #80]
+    stp x12, x13, [sp, #96]
+    stp x14, x15, [sp, #112]
+    stp x16, x17, [sp, #128]
+    stp x18, x30, [sp, #144]
+    stp q0, q1, [sp, #160]
+    stp q2, q3, [sp, #192]
+    stp q4, q5, [sp, #224]
+    stp q6, q7, [sp, #256]
+    stp q16, q17, [sp, #288]
+    stp q18, q19, [sp, #320]
+    stp q20, q21, [sp, #352]
+    stp q22, q23, [sp, #384]
+    stp q24, q25, [sp, #416]
+    stp q26, q27, [sp, #448]
+    stp q28, q29, [sp, #480]
+    stp q30, q31, [sp, #512]
+    cmp w28, #11                    // E_SAVE, as opposed to E_CANCEL
+    cset w0, eq
+    bl mh4g_finish_screen_edit
+    ldp q30, q31, [sp, #512]
+    ldp q28, q29, [sp, #480]
+    ldp q26, q27, [sp, #448]
+    ldp q24, q25, [sp, #416]
+    ldp q22, q23, [sp, #384]
+    ldp q20, q21, [sp, #352]
+    ldp q18, q19, [sp, #320]
+    ldp q16, q17, [sp, #288]
+    ldp q6, q7, [sp, #256]
+    ldp q4, q5, [sp, #224]
+    ldp q2, q3, [sp, #192]
+    ldp q0, q1, [sp, #160]
+    ldp x18, x30, [sp, #144]
+    ldp x16, x17, [sp, #128]
+    ldp x14, x15, [sp, #112]
+    ldp x12, x13, [sp, #96]
+    ldp x10, x11, [sp, #80]
+    ldp x8, x9, [sp, #64]
+    ldp x6, x7, [sp, #48]
+    ldp x4, x5, [sp, #32]
+    ldp x2, x3, [sp, #16]
+    ldp x0, x1, [sp]
+    add sp, sp, #544
+    cmp w28, #11
+    b screen_edit_commit_continue
+
 .global mh4g_gear_geometry
 mh4g_gear_geometry:
     // touch.cpp's place_raw is shared by drawing, hit testing and corner precedence.

@@ -160,7 +160,7 @@ jpn_object:
     mov w2, w21
     mov w3, w22
     mov w4, w23
-    bl jpn_move_item_hud
+    bl jpn_move_hud
 #endif
 .Ldone:
     ldp x23, x30, [sp, #32]
@@ -168,8 +168,8 @@ jpn_object:
     ldp x19, x20, [sp], #64
     ret
 
-// Keep the original analog camera arithmetic and skip the unrelated lock-on
-// logic for the region whose other camera fields have not been mapped.
+// The stock camera turn already uses the same input and rig offsets on MH4G.
+// Older Japanese libraries without the hunting table still use manual turns.
 .global camera_scope
 camera_scope:
     adrp x9, layout_manager_address
@@ -178,6 +178,14 @@ camera_scope:
     movk w10, #0x103, lsl #16
     cmp w9, w10
     b.ne .Lcamera_original
+#ifdef GEAR_MENU_LOCALE
+    adrp x9, gear_hunt_enemy_address
+    ldr w9, [x9, :lo12:gear_hunt_enemy_address]
+    mov w10, #0x2214
+    movk w10, #0xf1, lsl #16
+    cmp w9, w10
+    b.eq .Lcamera_original
+#endif
     ldr x26, [x19, #0xf8]
     b gear_camera_view
 .Lcamera_original:
