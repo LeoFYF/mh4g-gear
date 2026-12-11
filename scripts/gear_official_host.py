@@ -142,8 +142,8 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     stock_setting_int = 0x610e6c;
     stock_setting_set_int = 0x6115d4;
     stock_settings_save = 0x610814;
-    stock_menu_translate = 0x5ab8bc;
-    stock_combos_alone = 0xc9f8b8;
+    screen_buttons_list = 0x5d0af8;
+    screen_buttons_combined = 0x5cffc8;
     idle_settings_continue = 0x5172e0;
     idle_settings_redraw = 0x5172f8;
     screen_edit_commit_continue = 0x5443b8;
@@ -345,7 +345,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             (0x5172DC, 0x370000E0, "mh4g_idle_settings_check", False),
             (0x52E3C8, 0x941C6726, "mh4g_touch_frame", True),
             (0x5443B4, 0x71002F9F, "mh4g_screen_edit_commit", False),
-            (0x5D2150, 0x97FF65DB, "mh4g_screen_button_back", True),
+            (0x5CFFC4, 0x360059A8, "mh4g_screen_button_rows", False),
             (0x8B97A0, 0x38744B48, "mh4g_camera_target_ui", False),
             (0x8B9854, 0x38744B4A, "mh4g_camera_target_match", False),
             (0x8B991C, 0x113422A8, "mh4g_camera_choose_z", False),

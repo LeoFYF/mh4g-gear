@@ -22,11 +22,6 @@ mh4g_idle_settings_check:
 .Lsettings_redraw:
     b idle_settings_redraw
 
-.global mh4g_screen_button_back
-mh4g_screen_button_back:
-    ldr x1, [sp, #0x28]            // the row vector in View::Buttons
-    b mh4g_screen_button_label
-
 // The stock solver uses the USA target byte and the feet as its aim origin.
 // MH4G selects an ordinal in the host and uses its hunting HUD's model centre.
 .macro jpn_camera_layout label
@@ -68,9 +63,9 @@ camera_position mh4g_camera_aim_z, w20, 0xd08, 0x170, camera_aim_z_continue
 camera_position mh4g_camera_aim_x, w20, 0xd00, 0x168, camera_aim_x_continue
 camera_position mh4g_camera_aim_y, w20, 0xd04, 0x16c, camera_aim_y_continue
 
-.global mh4g_screen_edit_commit
-mh4g_screen_edit_commit:
-    sub sp, sp, #544
+.equ callback_frame_size, 544
+.macro save_callback_registers
+    sub sp, sp, #callback_frame_size
     stp x0, x1, [sp]
     stp x2, x3, [sp, #16]
     stp x4, x5, [sp, #32]
@@ -93,9 +88,9 @@ mh4g_screen_edit_commit:
     stp q26, q27, [sp, #448]
     stp q28, q29, [sp, #480]
     stp q30, q31, [sp, #512]
-    cmp w28, #11                    // E_SAVE, as opposed to E_CANCEL
-    cset w0, eq
-    bl mh4g_finish_screen_edit
+.endm
+
+.macro restore_callback_registers
     ldp q30, q31, [sp, #512]
     ldp q28, q29, [sp, #480]
     ldp q26, q27, [sp, #448]
@@ -118,9 +113,29 @@ mh4g_screen_edit_commit:
     ldp x4, x5, [sp, #32]
     ldp x2, x3, [sp, #16]
     ldp x0, x1, [sp]
-    add sp, sp, #544
+    add sp, sp, #callback_frame_size
+.endm
+
+.global mh4g_screen_edit_commit
+mh4g_screen_edit_commit:
+    save_callback_registers
+    cmp w28, #11                    // E_SAVE, as opposed to E_CANCEL
+    cset w0, eq
+    bl mh4g_finish_screen_edit
+    restore_callback_registers
     cmp w28, #11
     b screen_edit_commit_continue
+
+.global mh4g_screen_button_rows
+mh4g_screen_button_rows:
+    tbnz w8, #0, .Lcombined_buttons // s_combos_alone, in View::Buttons
+    save_callback_registers
+    ldr x0, [sp, #(callback_frame_size + 0x28)] // the page's row vector
+    bl mh4g_append_settings_button
+    restore_callback_registers
+    b screen_buttons_list
+.Lcombined_buttons:
+    b screen_buttons_combined
 
 .global mh4g_gear_geometry
 mh4g_gear_geometry:

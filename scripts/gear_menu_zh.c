@@ -388,18 +388,13 @@ void mh4g_append_manual_update(void *rows) {
     append_activity(rows, "update.manual", menu_label("手动检查更新", "Check now", "Buscar ahora"), "checkGearUpdates", 1);
 }
 
-extern const char *stock_menu_translate(const char *);
-extern u8 stock_combos_alone;
 extern const char *stock_getenv(const char *);
-const char *mh4g_screen_button_label(const char *back, void *rows) {
-    if (!stock_combos_alone) {
-        const char *hidden = stock_getenv("MH4G_HIDE_SETTINGS");
-        const char *label = hidden && *hidden == '1'
-            ? menu_label("显示设置键", "Show settings button", "Mostrar botón")
-            : menu_label("隐藏设置键", "Hide settings button", "Ocultar botón");
-        append_activity(rows, "gear.button", label, "toggleGearButton", 1);
-    }
-    return stock_menu_translate(back);
+void mh4g_append_settings_button(void *rows) {
+    const char *hidden = stock_getenv(gear_hide_settings_env);
+    const char *label = hidden && *hidden == '1'
+        ? menu_label("显示设置键", "Show settings button", "Mostrar botón")
+        : menu_label("隐藏设置键", "Hide settings button", "Ocultar botón");
+    append_activity(rows, "gear.button", label, "toggleGearButton", 1);
 }
 
 void mh4g_cheat_actions(void *rows, const GearString *id, const GearString *title,
