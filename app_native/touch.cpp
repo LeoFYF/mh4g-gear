@@ -103,6 +103,8 @@
 #include "mh4n/registry.h"
 #include "mh4n/runtime.h"
 
+extern ImFont *g_ui_key_font;  // (ui.cpp: the key names' rounded face)
+
 namespace {
 
 const float PI = 3.14159265f;
@@ -5045,17 +5047,17 @@ int world_map_button_at(float x, float y) {
         if (world_map_button(i).in(x, y)) return i;
     return -1;
 }
-// A key in the game's prompt look: a white disc (one letter) or a white plate (a word) with the key in dark ink, a soft
-// shadow under it; its right end at (x1, cy)
-void game_key_cap(ImDrawList *dl, ImFont *font, float x1, float cy, float h, const std::string &key) {
-    const float fs = h * .62f;
+// A key's name as the game letters its prompts: white, a black edge around it, in a rounded face (ui.cpp's key font,
+// M PLUS Rounded), no plate; its right end at (x1, cy)
+void game_key_cap(ImDrawList *dl, ImFont *font, float x1, float cy, float fs, const std::string &key) {
     const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, key.c_str());
-    const float w = std::max(h, ts.x + h * .5f), r = h * .22f;
-    const ImVec2 p0(x1 - w, cy - r), p1(x1, cy + r);
-    dl->AddRectFilled(ImVec2(p0.x + h * .06f, p0.y + h * .08f), ImVec2(p1.x + h * .06f, p1.y + h * .08f), IM_COL32(0, 0, 0, 120), r);
-    dl->AddRectFilled(p0, p1, IM_COL32(246, 244, 236, 255), r);
-    dl->AddRect(p0, p1, IM_COL32(40, 30, 24, 255), r, std::max(1.0f, h * .07f));
-    dl->AddText(font, fs, ImVec2((p0.x + p1.x - ts.x) * .5f, cy - ts.y * .5f), IM_COL32(34, 26, 22, 255), key.c_str());
+    const ImVec2 at(x1 - ts.x, cy - ts.y * .5f);
+    const float e = std::max(1.0f, fs * .09f);  // (the edge: the text drawn black around, then white over it)
+    for (int k = 0; k < 16; k++) {
+        const float a = k * 0.39269908f;
+        dl->AddText(font, fs, ImVec2(at.x + e * std::cos(a), at.y + e * std::sin(a)), IM_COL32(16, 12, 10, 255), key.c_str());
+    }
+    dl->AddText(font, fs, at, IM_COL32(255, 255, 255, 255), key.c_str());
 }
 // A button's outline in the window (closed, clockwise): the World Map's octagon (its corners cut as the game's), the Menu's
 // plate with rounded corners; the picture is cut to it (pc_main.cpp) and its frame drawn on it
@@ -5099,15 +5101,15 @@ void town_button_frame(ImDrawList *dl, int i) {
     dl->AddPolyline(pts, n, IM_COL32(34, 22, 14, 255), 2.0f * px, ImDrawFlags_Closed);
 }
 void draw_world_map_button(ImDrawList *dl, ImFont *font) {
-    ImFont *f = g_title_font ? g_title_font : font;  // (the serif: the game's own titles' look)
+    ImFont *f = g_ui_key_font ? g_ui_key_font : font;  // (rounded, as the game's lettering)
     for (int i = 0; i < TOWNB_COUNT; i++) {
         const Rect r = world_map_button(i);
         if (!r.ok) return;
         town_button_frame(dl, i);
         const std::string key = pc_bind_label(i == TOWNB_WORLD_MAP ? BIND_WORLD_MAP : BIND_START);
         if (key.empty()) continue;
-        const float H = g_top.h, h = .018f * H;  // (a small key, as the player marked; just left of its button)
-        game_key_cap(dl, f, r.x0 - .012f * H, (r.y0 + r.y1) * .5f, h, key);
+        const float H = g_top.h;  // (small, as the player marked; just left of its button)
+        game_key_cap(dl, f, r.x0 - .01f * H, (r.y0 + r.y1) * .5f, .026f * H, key);
     }
 }
 #endif

@@ -97,6 +97,9 @@ static void ui_merge_chinese_font(ImGuiIO& io, float size) {
 static void ui_merge_chinese_font(ImGuiIO&, float) {}
 #endif
 
+#include "key_font.inc"
+ImFont* g_ui_key_font = nullptr;  // (touch.cpp)
+
 void ui_init(SDL_Window* window, SDL_Renderer* renderer, const std::string& data_dir) {
     g_renderer = renderer;
     g_window = window;
@@ -123,6 +126,12 @@ void ui_init(SDL_Window* window, SDL_Renderer* renderer, const std::string& data
     if (serif) {
         io.Fonts->AddFontFromFileTTF(serif, cfg.SizePixels, &cfg);  // (Fonts[1]: touch.cpp's titles)
         ui_merge_chinese_font(io, cfg.SizePixels);
+    }
+    {  // (g_ui_key_font: the key names beside the town's buttons, rounded: key_font.inc; ASCII alone)
+        ImFontConfig key;
+        key.FontDataOwnedByAtlas = false;
+        key.SizePixels = cfg.SizePixels;
+        g_ui_key_font = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kKeyFontTtf), sizeof kKeyFontTtf, key.SizePixels, &key);
     }
     std::fprintf(stderr, "[Info] App: ImGui %s, font %s, titles %s\n", IMGUI_VERSION, sans ? sans : "ImGui's",
                  serif ? serif : "the same");
