@@ -5610,7 +5610,16 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
             return false;
         const Box t = OnTop(g, g.x0, g.y0, g.x1, g.y1);
         if (t.x1 - t.x0 >= 360 && t.y1 - t.y0 >= 200) return false;
-        return x >= t.x0 && x < t.x1 && y >= t.y0 && y < t.y1;
+        if (!(x >= t.x0 && x < t.x1 && y >= t.y0 && y < t.y1)) return false;
+        // (on one of its drawn sprites, not only in its box: the details' box starts left of where they are drawn)
+        const auto& P = mh4g::panes_shown;
+        for (u32 i = g.first; i < g.first + g.count && i < P.size(); ++i) {
+            if (!P[i].solid || P[i].kind == 1) continue;
+            const Box p = PaneTop(g, P[i]);
+            if (p.x1 - p.x0 >= 360 && p.y1 - p.y0 >= 200) continue;
+            if (x >= p.x0 && x < p.x1 && y >= p.y0 && y < p.y1) return true;
+        }
+        return false;
     };
     const bool top_own = std::any_of(G.begin(), G.end(), top_own_at);
     // the touch screen's place of (x, y) through group g's move, if it is on g, a real touch menu: on its shown panes'
@@ -5628,6 +5637,11 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
             if (m.hash == g.hash && !whole) on |= Box{m.bounds[0], m.bounds[1], m.bounds[2], m.bounds[3]}.in(bx, by);
         }
         if (!on) return false;
+        {  // (a touch-screen backdrop across the whole top screen (the quest board's, the canteen's): no stylus on it, its
+           // bare places are the top screen's, A; and its scale is not its menu's, a tap through it lands elsewhere)
+            const Box t = OnTop(g, b.x0, b.y0, b.x1, b.y1);
+            if (t.x1 - t.x0 >= 360 && t.y1 - t.y0 >= 200) return false;
+        }
         hit->group = g.hash, hit->scale = g.move.scale, hit->tx = g.move.tx, hit->ty = g.move.ty;
         hit->touch_x = std::clamp(static_cast<int>(bx), 0, 319), hit->touch_y = std::clamp(static_cast<int>(by), 0, 239);
         if (!quiet) {
