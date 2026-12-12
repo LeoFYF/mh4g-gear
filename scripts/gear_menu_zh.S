@@ -63,6 +63,33 @@ camera_position mh4g_camera_aim_z, w20, 0xd08, 0x170, camera_aim_z_continue
 camera_position mh4g_camera_aim_x, w20, 0xd00, 0x168, camera_aim_x_continue
 camera_position mh4g_camera_aim_y, w20, 0xd04, 0x16c, camera_aim_y_continue
 
+.global mh4g_camera_follow_yaw
+mh4g_camera_follow_yaw:
+    jpn_camera_layout 1f
+    fcvtas x27, s2                  // the stock, smoothed yaw step
+    ldr x11, [sp, #0x8]             // keep the lock-on indicator's follow time
+    adrp x9, camera_followed_at
+    str x11, [x9, :lo12:camera_followed_at]
+    cbz w27, 2f
+    add w9, w21, w27                // input yaw, also applied to both render rig copies
+    and w9, w9, #0xffff
+    str w9, [x26, w20, uxtw]
+    add w10, w23, #0xec4
+    ldr w9, [x26, w10, uxtw]
+    add w9, w9, w27
+    and w9, w9, #0xffff
+    str w9, [x26, w10, uxtw]
+    add w10, w23, #0xecc
+    ldr w9, [x26, w10, uxtw]
+    add w9, w9, w27
+    and w9, w9, #0xffff
+    str w9, [x26, w10, uxtw]
+2:
+    b camera_follow_finish
+1:
+    fneg s0, s0
+    b camera_pitch_continue
+
 .equ callback_frame_size, 544
 .macro save_callback_registers
     sub sp, sp, #callback_frame_size

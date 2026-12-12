@@ -159,6 +159,9 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     camera_aim_z_continue = 0x8b9a7c;
     camera_aim_x_continue = 0x8b9a84;
     camera_aim_y_continue = 0x8b9ab8;
+    camera_pitch_continue = 0x8b9b9c;
+    camera_follow_finish = 0x8b9cd0;
+    camera_followed_at = 0xd409d0;
     stock_path_format = 0xbe1858;
     stock_cursor_pos = 0x6d844c;
     stock_cursor_set = 0x6d8468;
@@ -356,6 +359,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             (0x8B9A78, 0x11342288, "mh4g_camera_aim_z", False),
             (0x8B9A80, 0x11340288, "mh4g_camera_aim_x", False),
             (0x8B9AB4, 0x11341288, "mh4g_camera_aim_y", False),
+            (0x8B9B98, 0x1E214000, "mh4g_camera_follow_yaw", False),
             (0x53F634, 0xD100C3FF, "mh4g_gear_geometry", False),
             (0x58F1FC, 0x940076D0, "mh4g_cheat_actions", True),
             (0x62B124, 0x94036E25, "mh4g_cheat_list_hook", True),
