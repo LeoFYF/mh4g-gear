@@ -5024,15 +5024,33 @@ enum { TOWNB_WORLD_MAP, TOWNB_MENU, TOWNB_COUNT };
 // (the World Map's octagon whole; of the Menu's plate, which the screen's edges cut at its top and right, the green inside
 // it alone: its frame drawn whole here, all four sides and corners)
 constexpr float TOWNB_CROP[TOWNB_COUNT][4] = {{258, 165, 320, 237}, {258, 1, 319, 27}};
+// The touch screen's top bar (ui002_up_bar00, the Menu button's; on the touch screen: the hash's high bit) shown: away from
+// the map page too, as while the Felyne's meal is eaten in a village's canteen (not the Gathering Hall's or the Elder's
+// Hall's), when its button reads SKIP (the game's own picture: shown as it is). Asked at most every 100 ms
+bool town_top_bar_shown() {
+    static Uint64 at = 0;
+    static bool shown = false;
+    const Uint64 now = SDL_GetTicks();
+    if (at && now - at < 100) return shown;
+    at = now;
+    std::vector<std::uint32_t> groups;
+    Port::Hooks::Mh4gSceneGroups(&groups);
+    shown = std::binary_search(groups.begin(), groups.end(), 0x0FC2D1CBu ^ 0x80000000u);
+    return shown;
+}
 Rect world_map_button(int i = -1) {  // (-1: the two's box)
     if (g_s.edit || g_bottom.ok || g_top.w <= 0 || g_top.h <= 0 || !Port::Hooks::Mh4gMenus()) return {0, 0, 0, 0, false};
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
-    if (g.place != Port::Hooks::GameState::PLACE_TOWN || g.town_panel != 2 || g.menu != 0) return {0, 0, 0, 0, false};
+    if (g.place != Port::Hooks::GameState::PLACE_TOWN || g.menu != 0) return {0, 0, 0, 0, false};
+    // (the World Map on the map page alone; the Menu (or SKIP) there and wherever the top bar shows)
+    const bool map_page = g.town_panel == 2;
+    if (!map_page && (i == TOWNB_WORLD_MAP || i < 0 || !town_top_bar_shown())) return {0, 0, 0, 0, false};
     const float u = std::min(g_top.w, g_top.h * 400.0f / 240.0f);  // (the console's 400 x 240 inside the picture)
     // (the sizes the player marked: the octagon 8.2% of the picture's height, the plate 4.2%, each its own picture's
     // shape; at the corner, the plate over the octagon, their right sides in line)
     const float H = g_top.h;
-    const float right = g_top.x + (g_top.w + u) * .5f - .011f * H, bottom = g_top.y + g_top.h - .007f * H;
+    (void)u;
+    const float right = g_top.x + g_top.w, bottom = g_top.y + g_top.h - .007f * H;
     const float wm_h = .082f * H, mn_h = .042f * H;
     const float wm_w = wm_h * (TOWNB_CROP[0][2] - TOWNB_CROP[0][0]) / (TOWNB_CROP[0][3] - TOWNB_CROP[0][1]);
     const float mn_w = mn_h * (TOWNB_CROP[1][2] - TOWNB_CROP[1][0]) / (TOWNB_CROP[1][3] - TOWNB_CROP[1][1]);
@@ -5104,7 +5122,7 @@ void draw_world_map_button(ImDrawList *dl, ImFont *font) {
     ImFont *f = g_ui_key_font ? g_ui_key_font : font;  // (rounded, as the game's lettering)
     for (int i = 0; i < TOWNB_COUNT; i++) {
         const Rect r = world_map_button(i);
-        if (!r.ok) return;
+        if (!r.ok) continue;
         town_button_frame(dl, i);
         const std::string key = pc_bind_label(i == TOWNB_WORLD_MAP ? BIND_WORLD_MAP : BIND_START);
         if (key.empty()) continue;
@@ -5532,15 +5550,16 @@ struct MenuDump {
 
 void touch_note_pointer(float x, float y) { g_pointer_x = x, g_pointer_y = y; }
 
-bool touch_town_buttons_parts(SDL_FRect crops[2], SDL_FRect rects[2]) {
+bool touch_town_buttons_parts(SDL_FRect crops[2], SDL_FRect rects[2]) {  // (true: either shows; outline 0: not it)
+    bool any = false;
     for (int i = 0; i < TOWNB_COUNT; i++) {
         const Rect r = world_map_button(i);
-        if (!r.ok) return false;
+        any |= r.ok;
         const float *c = TOWNB_CROP[i];
         crops[i] = SDL_FRect{c[0] / 320.0f, c[1] / 240.0f, (c[2] - c[0]) / 320.0f, (c[3] - c[1]) / 240.0f};
         rects[i] = SDL_FRect{r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0};
     }
-    return true;
+    return any;
 }
 int touch_town_button_outline(int i, SDL_FPoint out[32]) {
     ImVec2 pts[32];
