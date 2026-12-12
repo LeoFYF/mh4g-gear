@@ -36,9 +36,9 @@
 
 ## 从源码复现 v46 APK
 
-向 `mh4g` 分支提交 Android 更新时，提高 `scripts/upgrade_gear_imports.py` 中的 `APK_VERSION_CODE`。GitHub Actions 会签名并校验 APK，然后将安装包和 SHA-256 校验文件发布为最新版本。
+向 `mh4g` 分支提交 Android 更新时，提高 `scripts/upgrade_gear_imports.py` 中的 `APK_VERSION_CODE`，并在 `android/app/src/main/assets/gear-release-notes.json` 添加该版本的更新说明。APK 内的更新记录和 GitHub Release 使用同一份说明。GitHub Actions 会签名并校验 APK，然后将安装包和 SHA-256 校验文件发布为最新版本。
 
-在源码根目录运行下方命令。以 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 为打包输入，从 [上游 MH4U Android 1.0.2.5 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2.5) 提取包含顶点缓存的宿主。构建需要 Python（`fonttools==4.62.1`、`keystone-engine==0.9.2`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
+在源码根目录运行下方命令。以 [v36 APK](https://github.com/LeoFYF/mh4g-gear/releases/tag/v1.0.2-mh4g.36) 为打包输入，从 [上游 MH4U Android 1.0.2.5 APK](https://github.com/khorne-hub/4u-native/releases/tag/v1.0.2.5) 提取包含顶点缓存的宿主。构建需要 Python（`fonttools==4.62.1`）、Java 21、Apktool 2.11.1、Android SDK 36、Build Tools 36.1.0、Android NDK r27 的 LLVM 和 [Noto Sans SC 可变字体](https://github.com/google/fonts/blob/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)。
 
 ```sh
 python scripts/upgrade_gear_imports.py MH4G-Gear-v36.apk MH4G-Gear-v46-unsigned.apk \

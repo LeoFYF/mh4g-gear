@@ -166,6 +166,7 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     mh4g_screen_state = 0xd581e0;
     jpn_camera_target = 0xd582e0;
     gear_settings_shown = 0xd582e4;
+    gear_textures_enabled = 0xd582e5;
     gear_target_button = 0xc91eb8;
     gear_lock_on = 0xd409c8;
     camera_target_ui_continue = 0x8b97a4;
@@ -239,6 +240,36 @@ def _patch_branch(data: bytearray, pc: int, expected: int, target: int, link: bo
     struct.pack_into("<I", data, pc, branch(pc, target, link))
 
 
+def _credits_reference(data, pc, old, new, register=0):
+    def address_words(address):
+        return _adrp(pc, address, register), 0x91000000 | ((address & 0xfff) << 10) | (register << 5) | register
+
+    if struct.unpack_from("<II", data, pc) != address_words(old):
+        raise ValueError(f"unexpected startup credits reference at {pc:#x}")
+    struct.pack_into("<II", data, pc, *address_words(new))
+
+
+def _patch_startup_credits(data, symbols):
+    # Keep the stock card drawing, measure/draw text consistently and leave About intact.
+    for pc, register in ((0x5980B8, 1), (0x598640, 1), (0x598708, 4), (0x598734, 4)):
+        _credits_reference(data, pc, 0x19F56A, symbols["mh4g_startup_title"], register)
+    for pc, old, label in (
+        (0x597D00, 0x13995E, "author"),
+        (0x597DB4, 0x19E3C5, "empty"),
+        (0x597E24, 0x19E3C8, "source"),
+        (0x597EA0, 0x11B352, "upstream_author"),
+        (0x597F48, 0x15954E, "upstream_source"),
+    ):
+        _credits_reference(data, pc, old, symbols["mh4g_startup_" + label])
+    # The four lines are complete strings. Keep the original license and basis
+    # as the stock card's two footer lines.
+    _code(data, 0x597D88, "528001c2", "52800002")
+    _code(data, 0x597E00, "52800162", "52800002")
+    _code(data, 0x597F20, "52800402", "52800002")
+    _credits_reference(data, 0x597FF0, 0x171D64, 0x19E3C8)
+    _credits_reference(data, 0x598004, 0x0FEDFF, 0x15954E)
+
+
 def _layout(data: bytearray, locate=identity) -> bytes:
     table_start = locate(0x29041C + 49 * 24)
     table = bytearray(data[table_start:table_start + 16 * 24])
@@ -294,7 +325,7 @@ def _append_executable_segment(data: bytearray, payload: bytes, state=STATE) -> 
     data[start:start+len(payload)] = payload
 
 
-def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, vertex_cache=False) -> bytes:
+def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, vertex_cache=False, version=None) -> bytes:
     profile = gear_vertex_cache_host if vertex_cache else None
     if hashlib.sha256(original).hexdigest() != (profile.SHA256 if profile else OFFICIAL_HOST_SHA256):
         raise ValueError("unexpected official Android libmain.so")
@@ -342,7 +373,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
     _immediate(data, locate(0x567438), 0x7534, 0x6734)
 
     with tempfile.TemporaryDirectory() as temp:
-        sources = locale_sources(Path(temp), menu_font) if menu_font else ()
+        sources = locale_sources(Path(temp), menu_font, version) if menu_font else ()
         code, symbols = linked_callbacks(llvm_bin, official_linker_script(bool(sources), locate), sources)
     if symbols["register_menu_hook"] != CODE:
         raise ValueError("unexpected official callback load address")
@@ -353,6 +384,8 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         raise ValueError("official callbacks intersect the layout adapter")
     payload[start:start+len(layout)] = layout
     for pc, expected, dst, link in HOOKS:
+        if profile and menu_font and version is not None and dst == "append_credits_site":
+            continue
         hook(pc, expected, symbols[dst], link)
     if menu_font:
         if profile:
@@ -361,15 +394,9 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             _code(data, 0x51767C, "794c43e8 3dc183e0 3dc187e1 7907a3e8",
                   "794c43f8 3dc183e0 3dc187e1 7907a3f8")
             _code(data, 0x5176F0, "b94113e9", "395883e9")
-            title = symbols["mh4g_startup_title"]
-            # Only draw_credits' title measurements and draws use the adaptation name.
-            # The shared upstream title and version strings remain available to About.
-            for pc, reg in ((0x5980B8, 1), (0x598640, 1), (0x598708, 4), (0x598734, 4)):
-                old = (_adrp(pc, 0x19F56A, reg), 0x91000000 | (0x56A << 10) | (reg << 5) | reg)
-                if struct.unpack_from("<II", data, pc) != old:
-                    raise ValueError(f"unexpected startup title reference at {pc:#x}")
-                struct.pack_into("<II", data, pc, _adrp(pc, title, reg),
-                                 0x91000000 | ((title & 0xFFF) << 10) | (reg << 5) | reg)
+            if version is not None:
+                _patch_startup_credits(data, symbols)
+                hook(0x60DB88, 0xD10243FF, symbols["mh4g_texture_rows"])
         hook(0x591D94, 0xB0FFDD69, locate(0x591EB0))  # Skip the redundant Import save row.
         hook(0x5968AC, 0xB0003853, locate(0x59693C))  # Preserve startup credits and manually opened cards.
         # Code-writing cheats use the same row styling and toggle as other cheats.

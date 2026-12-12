@@ -8,6 +8,7 @@ Align the output with zipalign and sign it with the upgrade signing key.
 """
 import argparse
 import hashlib
+import json
 import re
 import struct
 import sys
@@ -15,12 +16,12 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
-from string import Template
 
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 61
+APK_VERSION_CODE = 62
+RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -230,6 +231,7 @@ def patch_smali(decoded):
     sdl_activity = "Lorg/libsdl/app/SDLActivity;"
     power_log = PACKAGE + "GearPowerLog;"
     updates = PACKAGE + "GearUpdates;"
+    version = PACKAGE + "GearVersion;"
     text = in_method(text, "onResume()", lambda s: add_after(s,
         f"    invoke-direct {{p0}}, {PACKAGE}GameActivity;->pickRefreshRate()V",
         f"    invoke-static {{p0}}, {power_log}->start({ACTIVITY})V\n"
@@ -273,6 +275,34 @@ def patch_smali(decoded):
 .method public static checkGearUpdates()V
     .locals 0
     invoke-static {{}}, {PACKAGE}GearUpdates;->checkFromGame()V
+    return-void
+.end method
+
+.method public static showGearVersion()V
+    .locals 1
+    const/4 v0, 0x0
+    invoke-static {{v0}}, {version}->showFromGame(Z)V
+    return-void
+.end method
+
+.method public static showGearHistory()V
+    .locals 1
+    const/4 v0, 0x1
+    invoke-static {{v0}}, {version}->showFromGame(Z)V
+    return-void
+.end method
+
+.method public static enableGearTextures()V
+    .locals 1
+    const/4 v0, 0x1
+    invoke-static {{v0}}, {CENTER}->setTexturesFromGame(Z)V
+    return-void
+.end method
+
+.method public static disableGearTextures()V
+    .locals 1
+    const/4 v0, 0x0
+    invoke-static {{v0}}, {CENTER}->setTexturesFromGame(Z)V
     return-void
 .end method
 
@@ -383,7 +413,7 @@ def patch_smali(decoded):
         file.unlink()
 
 
-def patch_native(data, locate):
+def patch_native(data):
     # Keep the pinned host's native first-run writer and the regular 16:9 renderer option.
     prior = b"# the top screen as wide as the phone's screen\nwidescreen = match\nwide_render = 1"
     options = b"\nwidescreen = 16:9\nwide_render = 1"
@@ -393,39 +423,7 @@ def patch_native(data, locate):
         original = b"{}Nintendo 3DS/{}/{}/extdata" + suffix + b"\0"
         replacement = original.replace(b"extdata", b"extitle")
         data = once(data, original, replacement)
-    data = once(data, b"/extdata/00000000/%08x\0", b"/extitle/00000000/%08x\0")
-    # The original texture note is a registered callback with a fixed footprint.
-    from keystone import Ks, KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN
-    from gear_official_host import STATE, STATE_BYTES
-
-    address = locate(0x60DB88)
-    vtable = locate(0xC5C900)
-    state = locate(0xD580A0)
-    source = (ROOT / "scripts/gear_texture_folder.S").read_text(encoding="utf-8")
-    source = "\n".join(line.split("//", 1)[0] for line in source.splitlines())
-    source = Template(source).substitute(
-        vtable_page=hex(vtable & ~0xFFF), vtable_offset=hex(vtable & 0xFFF),
-        state_page=hex(state & ~0xFFF), state_offset=hex(state & 0xFFF),
-        action=hex(locate(0x5ACD3C)), stack_failure=hex(locate(0xC46970)),
-        allocate=hex(locate(0xC3FD10)), activity=hex(locate(0xC46940)),
-    )
-    capsule, _ = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(source, address, as_bytes=True)
-    if len(capsule) > locate(0x60DDF8) - address or data[address:address + 4] != bytes.fromhex("ff4302d1"):
-        raise ValueError("unexpected texture settings callback")
-    # The host adapter already reserves all writable state, including the texture vtable.
-    payload = bytearray(data)
-    phoff, = struct.unpack_from("<Q", payload, 32)
-    size, count = struct.unpack_from("<HH", payload, 54)
-    candidates = []
-    for index in range(count):
-        off = phoff + index * size
-        kind, flags, _, va, _, _, mem, _ = struct.unpack_from("<II6Q", payload, off)
-        if (kind, flags, va + mem) == (1, 6, locate(STATE) + STATE_BYTES):
-            candidates.append(off)
-    if len(candidates) != 1:
-        raise ValueError("unexpected Gear writable ELF segment")
-    payload[address:address + len(capsule)] = capsule
-    return payload
+    return once(data, b"/extdata/00000000/%08x\0", b"/extitle/00000000/%08x\0")
 
 
 def compile_extension(work, java, javac, android_jar, d8):
@@ -443,7 +441,7 @@ def compile_extension(work, java, javac, android_jar, d8):
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
     keep = ("GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
-            "GearUpdates", "CheatVariables", "CodeVariants")
+            "GearUpdates", "GearVersion", "CheatVariables", "CodeVariants")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
             if file.stem.split("$", 1)[0] in keep:
@@ -471,6 +469,12 @@ def main():
     args = parser.parse_args()
     if hashlib.sha256(args.original.read_bytes()).hexdigest() != SOURCE_SHA256:
         parser.error("the APK does not match the verified v36")
+    notes = RELEASE_NOTES.read_bytes()
+    entries = json.loads(notes)
+    if (str(APK_VERSION_CODE) not in entries or not all(
+            re.fullmatch(r"[1-9][0-9]*", key) and isinstance(value, str) and value.strip()
+            for key, value in entries.items())):
+        parser.error(f"missing or invalid release notes for v{APK_VERSION_CODE}")
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(args.original) as original:
         work = Path(tmp)
         extension = compile_extension(work, args.java, args.javac, args.android_jar, args.d8)
@@ -494,15 +498,15 @@ def main():
         lib = "lib/arm64-v8a/libmain.so"
         sys.path.insert(0, str(args.public_source.resolve() / "scripts"))
         from gear_official_host import patch_official_host
-        from gear_vertex_cache_host import address
         from patch_local_gear_apk import BUILDER_ASSET, builder_library_id, patch_builder_zip
 
         with zipfile.ZipFile(args.upstream_apk) as source:
-            localized_host = patch_official_host(source.read(lib), args.llvm_bin, args.font, vertex_cache=True)
+            localized_host = patch_official_host(source.read(lib), args.llvm_bin, args.font, vertex_cache=True,
+                                                version=APK_VERSION_CODE)
         builder = patch_builder_zip(original.read(BUILDER_ASSET), upgrade=True)
         if builder_library_id(builder).strip() != original.read("assets/code_library_id.txt").strip():
             raise ValueError("the upgraded builder changed the code library ABI")
-        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_native(localized_host, address),
+        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_native(localized_host),
                         BUILDER_ASSET: builder}
         with zipfile.ZipFile(args.output, "x") as output:
             for entry in original.infolist():
@@ -510,6 +514,7 @@ def main():
                     data = replacements[entry.filename] if entry.filename in replacements else original.read(entry)
                     output.writestr(entry, data)
             output.writestr("classes2.dex", extension, compress_type=zipfile.ZIP_DEFLATED)
+            output.writestr("assets/" + RELEASE_NOTES.name, notes, compress_type=zipfile.ZIP_DEFLATED)
 
 
 if __name__ == "__main__":

@@ -63,8 +63,7 @@ jobs:
           sdkmanager 'platforms;android-36' 'build-tools;36.1.0' 'ndk;27.0.12077973'
           curl --fail --location --retry 3 -o release/MH4G-Gear-v36.apk \
             'https://github.com/LeoFYF/mh4g-gear/releases/download/v1.0.2-mh4g.36/MH4G-Gear-v36.apk'
-          python3 -m pip install --disable-pip-version-check --target release/python-tools \
-            fonttools==4.62.1 keystone-engine==0.9.2
+          python3 -m pip install --disable-pip-version-check --target release/python-tools fonttools==4.62.1
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           PYTHONPATH="$PWD/release/python-tools" python3 source/scripts/upgrade_gear_imports.py \
@@ -129,7 +128,8 @@ jobs:
           digest=$(cut -d ' ' -f 1 release/SHA256SUMS.txt)
           {
             printf '## 下载\n\n[下载 %s](https://github.com/%s/releases/download/%s/%s)，适用于 Android ARM64。\n\n' "$apk" "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$apk"
-            git -C source show -s --format=%B "$GITHUB_SHA"
+            printf '## 本次更新\n\n'
+            jq -er --arg version "$version" '.[$version]' source/android/app/src/main/assets/gear-release-notes.json
             printf '\n[对应源码](https://github.com/%s/tree/%s)\n\nAPK SHA-256 `%s`\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$digest"
           } > release/notes.md
           releases="repos/$GITHUB_REPOSITORY/releases"

@@ -410,10 +410,18 @@ public class GameActivity extends SDLActivity {
     /** Settings -> Cheats -> Import cheats (app_native/content.cpp): ImportActivity, over the game. */
     public static void showTextureFolder() { ImportCenter.openFromGame(ImportCenter.TEXTURES); }
 
+    public static void enableGearTextures() { ImportCenter.setTexturesFromGame(true); }
+
+    public static void disableGearTextures() { ImportCenter.setTexturesFromGame(false); }
+
     public static void showCheatImport() { showImport(ImportActivity.CHEATS); }
     public static void showNewCheat() { ImportCenter.openFromGame(ImportCenter.NEW_CHEAT); }
     public static void showCheatVariables() { ImportCenter.openCheatVariables(); }
     public static void checkGearUpdates() { GearUpdates.checkFromGame(); }
+
+    public static void showGearVersion() { GearVersion.showFromGame(false); }
+
+    public static void showGearHistory() { GearVersion.showFromGame(true); }
     public static void showGearButton() { GearHud.setSettingsButtonHiddenFromGame(false); }
     public static void hideGearButton() { GearHud.setSettingsButtonHiddenFromGame(true); }
 

@@ -47,6 +47,7 @@ final class ImportCenter {
     private static final int MAX_CHEATS = 4 << 20;
     private static final String CHEAT_PENDING = "cheats_edit_pending.txt";
     private static final String TEXTURES_ENABLED = "enabled";
+    private static final String TEXTURES_SWITCH_ENV = "MH4G_TEXTURES_ENABLED";
     private final ImportActivity activity;
     private final int mode;
     private TextView status;
@@ -276,10 +277,12 @@ final class ImportCenter {
     }
 
     static void configureTextures(Context c) {
+        boolean enabled = texturePrefs(c).getBoolean(TEXTURES_ENABLED, true);
+        syncTextureSwitch(enabled);
         try {
-            boolean enabled = texturePrefs(c).getBoolean(TEXTURES_ENABLED, true);
             android.system.Os.setenv("MH4N_HD_TEXTURES", enabled ? "1" : "0", true);
             if (enabled) android.system.Os.setenv("MH4N_TEXTURE_PACKS", textures(c).getAbsolutePath(), true);
+            else android.system.Os.unsetenv("MH4N_TEXTURE_PACKS");
         } catch (android.system.ErrnoException e) {
             android.util.Log.w("MH4G", "Cannot configure custom textures", e);
         }
@@ -287,6 +290,26 @@ final class ImportCenter {
 
     private static SharedPreferences texturePrefs(Context c) {
         return c.getSharedPreferences("mh4g_textures", Context.MODE_PRIVATE);
+    }
+
+    private static void syncTextureSwitch(boolean enabled) {
+        try {
+            android.system.Os.setenv(TEXTURES_SWITCH_ENV, enabled ? "1" : "0", true);
+        } catch (android.system.ErrnoException e) {
+            android.util.Log.w("MH4G", "Cannot sync custom texture setting", e);
+        }
+    }
+
+    private static String saveTextureSwitch(Context c, boolean enabled) {
+        texturePrefs(c).edit().putBoolean(TEXTURES_ENABLED, enabled).apply();
+        syncTextureSwitch(enabled);
+        return enabled ? "已启用，重启游戏后加载自定义材质" : "已停用，重启游戏后使用原版材质";
+    }
+
+    static void setTexturesFromGame(boolean enabled) {
+        Activity game = org.libsdl.app.SDLActivity.getContext();
+        if (game != null) game.runOnUiThread(() ->
+                Toast.makeText(game, saveTextureSwitch(game, enabled), Toast.LENGTH_SHORT).show());
     }
 
     static File textures(Context c) {
@@ -318,10 +341,7 @@ final class ImportCenter {
         enabled.setThumbTintList(new ColorStateList(states, new int[]{Look.GOLD, Look.CREAM}));
         enabled.setTrackTintList(new ColorStateList(states, new int[]{Look.EDGE, Look.BRONZE}));
         enabled.setChecked(prefs.getBoolean(TEXTURES_ENABLED, true));
-        enabled.setOnCheckedChangeListener((button, checked) -> {
-            prefs.edit().putBoolean(TEXTURES_ENABLED, checked).apply();
-            report(true, checked ? "已启用，重启游戏后加载自定义材质" : "已停用，重启游戏后使用原版材质");
-        });
+        enabled.setOnCheckedChangeListener((button, checked) -> report(true, saveTextureSwitch(activity, checked)));
         page.addView(enabled);
         File path = textures(activity);
         page.addView(Look.text(activity, path.getAbsolutePath(), 14, Look.CREAM, false));

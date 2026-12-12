@@ -64,7 +64,7 @@ def map_hashes():
     return "\n".join(asm)
 
 
-def locale_sources(work, font_path):
+def locale_sources(work, font_path, version=None):
     from fontTools import subset
     from fontTools.ttLib import TTFont
     from fontTools.varLib.instancer import instantiateVariableFont
@@ -108,6 +108,7 @@ def locale_sources(work, font_path):
     strings_asm = json.dumps(strings.resolve().as_posix())
     font_asm = json.dumps(trimmed.resolve().as_posix())
     asm = work / "locale_data.S"
+    startup_title = "MH4G Gear" if version is None else f"MH4G Gear v{version:d}"
     table = "\n".join("    .word " + ", ".join(str(x) for x in row) for row in sorted(rows))
     asm.write_text(f""".section .rodata
 .p2align 2
@@ -124,6 +125,11 @@ gear_zh_pool:
 gear_zh_font:
     .incbin {font_asm}
 gear_zh_font_end:
+.global mh4g_startup_title, mh4g_version_ui
+mh4g_version_ui:
+    .byte {int(version is not None)}
+mh4g_startup_title:
+    .asciz "{startup_title}"
 """, encoding="ascii")
     return (SCRIPTS / "gear_menu_zh.S", SCRIPTS / "gear_menu_zh.c", SCRIPTS / "gear_screen_edit.c", SCRIPTS / "gear_dynamic_cheats.S",
             SCRIPTS / "gear_dynamic_cheats.c", asm)

@@ -8,7 +8,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -68,14 +67,6 @@ final class GearUpdates {
 
     static boolean isNewer(String tag, long installed) {
         return installed > 0 && releaseCode(tag) > installed;
-    }
-
-    private static long installed(Context c) {
-        try {
-            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).getLongVersionCode();
-        } catch (PackageManager.NameNotFoundException e) {
-            return 0;
-        }
     }
 
     private static String updateSource(Context c) {
@@ -155,7 +146,7 @@ final class GearUpdates {
             activity.runOnUiThread(() -> {
                 manualCheck = false;
                 if (activity.isFinishing() || activity.isDestroyed()) return;
-                long mine = installed(activity);
+                long mine = GearVersion.installed(activity);
                 if (release == null && !API.equals(source)) {
                     Look.notice(activity, "国内更新源不可用", "请检查网络和更新源配置。也可以尝试从 GitHub 检查。",
                             new Look.Choice("从 GitHub 检查", true, () -> checkNow(activity, API)),
@@ -254,7 +245,10 @@ final class GearUpdates {
     }
 
     static void beforeGame(Activity a, Runnable next) {
-        if (!showAutomaticUpdate(a, next)) next.run();
+        Runnable check = () -> {
+            if (!showAutomaticUpdate(a, next)) next.run();
+        };
+        if (!GearVersion.showAfterUpdate(a, check)) check.run();
     }
 
     private static void markShown(Activity a, Release release) {
@@ -265,7 +259,7 @@ final class GearUpdates {
         Release release = automaticRelease;
         if (release == null || manualCheck || a.isFinishing() || a.isDestroyed() || !Notices.updatesOn(a)
                 || !release.source.equals(updateSource(a))) return false;
-        long mine = installed(a);
+        long mine = GearVersion.installed(a);
         if (!isNewer(release.tag, mine)) return false;
 
         SharedPreferences p = prefs(a);

@@ -256,11 +256,18 @@ mh4g_store_screen_switch:
     add x10, x10, :lo12:gear_settings_shown
     cmp x8, x10
     b.eq .Lstore_settings_button
+    adrp x10, gear_textures_enabled
+    add x10, x10, :lo12:gear_textures_enabled
+    cmp x8, x10
+    b.eq .Lstore_textures_switch
     strb w9, [x8]
     ret
 .Lstore_settings_button:
     mov w0, w9
     b mh4g_store_settings_button
+.Lstore_textures_switch:
+    mov w0, w9
+    b mh4g_store_textures_switch
 
 .global mh4g_gear_geometry
 mh4g_gear_geometry:

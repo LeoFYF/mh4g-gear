@@ -3,7 +3,11 @@
 /* Position-independent labels and font for the official Android host. */
 typedef unsigned int u32;
 typedef unsigned char u8;
-const char mh4g_startup_title[] = "MH4G Gear";
+const char mh4g_startup_author[] = "日版MH4G适配-花露水企鹅";
+const char mh4g_startup_source[] = "https://github.com/LeoFYF/mh4g-gear";
+const char mh4g_startup_upstream_author[] = "原作者 - khorne-hub";
+const char mh4g_startup_upstream_source[] = "https://github.com/khorne-hub/4u-native";
+const char mh4g_startup_empty[] = "";
 const char mh4g_controls_page[] = "controls";
 const char gear_hide_settings_env[] = "MH4G_HIDE_SETTINGS";
 typedef struct {
@@ -12,6 +16,7 @@ typedef struct {
 extern const Row gear_zh_rows[];
 extern const u32 gear_zh_count;
 extern const u8 gear_zh_pool[], gear_zh_font[], gear_zh_font_end[];
+extern const u8 mh4g_version_ui;
 /* The pinned ARM64 host's ImFontConfig layout, as used by AddFontFromFileTTF. */
 typedef struct {
     char name[40];
@@ -387,6 +392,10 @@ static void append_activity(void *rows, const char *key, const char *title, cons
 
 void mh4g_append_system_actions(void *rows) {
     append_activity(rows, "update.manual", menu_label("手动检查更新", "Check now", "Buscar ahora"), "checkGearUpdates", 1, 0);
+    if (mh4g_version_ui) {
+        append_activity(rows, "update.current", menu_label("查看当前版本", "View current version", "Versión actual"), "showGearVersion", 1, 0);
+        append_activity(rows, "update.history", menu_label("版本更新记录", "Version history", "Historial de versiones"), "showGearHistory", 1, 0);
+    }
     append_activity(rows, "log.share", menu_label("导出日志", "Share log", "Compartir registro"), "showShareLog", 1, "log");
 }
 
@@ -397,7 +406,27 @@ const char *mh4g_log_location(void) {
 }
 
 extern _Bool gear_settings_shown;
+extern _Bool gear_textures_enabled;
 extern void stock_add_bool(void *rows, const char *id, const char *title, _Bool *value, const char *key);
+
+static const char texture_switch_env[] = "MH4G_TEXTURES_ENABLED";
+
+void mh4g_texture_rows(void *callback, void *rows) {
+    (void)callback;
+    const char *enabled = stock_getenv(texture_switch_env);
+    gear_textures_enabled = !enabled || *enabled != '0';
+    stock_add_bool(rows, "textures.enabled", menu_label("启用自定义材质", "Use custom textures", "Usar texturas propias"),
+                   &gear_textures_enabled, 0);
+    append_activity(rows, "textures.folder", menu_label("自定义材质", "Custom textures", "Texturas propias"),
+                    "showTextureFolder", 1, 0);
+}
+
+void mh4g_store_textures_switch(_Bool enabled) {
+    if (enabled != gear_textures_enabled && stock_setenv(texture_switch_env, enabled ? "1" : "0", 1) == 0) {
+        gear_textures_enabled = enabled;
+        stock_activity(enabled ? "enableGearTextures" : "disableGearTextures");
+    }
+}
 
 void mh4g_append_settings_button(void *rows) {
     const char *hidden = stock_getenv(gear_hide_settings_env);
