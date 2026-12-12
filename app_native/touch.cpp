@@ -5283,12 +5283,25 @@ bool top_point(float x, float y, float *tx, float *ty) {
     *tx = 400 * (x - g_top.x) / g_top.w, *ty = 240 * (y - g_top.y) / g_top.h;
     return *tx >= 0 && *tx < 400 && *ty >= 0 && *ty < 240;
 }
+// The last click that was the stylus on the touch screen's content drawn on the top screen: a second click there soon
+// after (a double click) is A instead (menu_mouse_double)
+struct StylusClick {
+    Uint64 ns = 0;
+    float x = 0, y = 0;
+} g_stylus_click;
+bool menu_mouse_double(float x, float y) {
+    const StylusClick c = g_stylus_click;
+    if (!c.ns || SDL_GetTicksNS() - c.ns > 450 * MS) return false;
+    const float near = std::max(6.0f, .03f * g_top.h);
+    return std::fabs(x - c.x) <= near && std::fabs(y - c.y) <= near;
+}
 void menu_mouse_top_click(float x, float y) {
     float tx = 0, ty = 0;
     if (!Port::Hooks::Mh4gMenus() || !top_point(x, y, &tx, &ty)) return;
     Port::Hooks::ProjectedTouch p;
     if (Port::Hooks::Mh4gProjectedTouchAt(tx, ty, &p)) {
         g_stylus = {true, false, p, p.touch_x, p.touch_y, SDL_GetTicksNS()};
+        g_stylus_click = {g_stylus.down_ns, x, y};
         g_mouse_tap_picture = false;  // (no A: the click is the stylus's)
         fprintf(stderr, "[touch] menu mouse: the stylus on group %08X at %d,%d (the top screen's %.0f,%.0f)\n", p.group,
                 p.touch_x, p.touch_y, tx, ty);
@@ -5786,7 +5799,12 @@ bool touch_event(const SDL_Event &e, const UiScreens &screens) {
         const bool taken = finger_event(e);
         // (the touch screen's click is the stylus, as before; the top screen's: menu_mouse_top_click, else A, controls.cpp)
         if (menu_mouse_on_bottom(x, y)) menu_mouse_click(x, y);
-        else if (g_mouse_tap_picture) {
+        else if (g_mouse_tap_picture && menu_mouse_double(x, y)) {
+            // (a double click on the touch screen's content: A, controls.cpp's (g_mouse_tap_picture kept), no 2nd tap)
+            if (g_stylus.on) g_stylus.up = true;
+            g_stylus_click = {};
+            fprintf(stderr, "[touch] menu mouse: a double click on the touch screen's content: A\n");
+        } else if (g_mouse_tap_picture) {
             if (g_stylus.on && g_stylus.up && SDL_GetTicksNS() - g_stylus.down_ns > 1000 * MS) touch_menu_stylus_end();
             if (!g_stylus.on) menu_mouse_top_click(x, y);
             else g_mouse_tap_picture = false;  // (the last click's stylus not up yet: this one waits for nothing, no A)
