@@ -1130,7 +1130,13 @@ bool save() {
     // (S45) the touch screen's corner follows single-screen mode turned on or off: hidden with the menus on the top
     // screen, shown again without them (as at the start, android_main.cpp)
     if (d.single_screen != o.single_screen) {
+#ifdef __ANDROID__
+        // Keep an explicit edit to the lower-screen setting in the same save.
+        if (d.screen_shown == o.screen_shown) s.draft.screen_shown = !is_on(d.single_screen);
+        ui_set_bottom_default(d.screen_shown);
+#else
         ui_set_bottom_default(!is_on(d.single_screen));
+#endif
         bool code_mod = false;  // (onescreen_code_mod's: a code mod on keeps them on the top screen, the row can't change)
         for (const auto& m : g_mod_info) code_mod |= m.on && m.code;
         if (!code_mod) ui_set_one_screen(is_on(d.single_screen) && content_has_menu_layout());

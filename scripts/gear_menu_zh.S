@@ -80,6 +80,19 @@ mh4g_bottom_touch_priority:
 .Ltouch_priority_unclaimed:
     b stock_touch_unclaimed
 
+// Keep the draft used for persistence and the live screen state in agreement.
+// w0 is the new single-screen mode's lower-screen default.
+.global mh4g_save_single_screen
+mh4g_save_single_screen:
+    adrp x8, stock_draft_lower_screen
+    ldrb w9, [x8, :lo12:stock_draft_lower_screen]
+    adrp x10, stock_saved_lower_screen
+    ldrb w10, [x10, :lo12:stock_saved_lower_screen]
+    cmp w9, w10
+    csel w0, w0, w9, eq
+    strb w0, [x8, :lo12:stock_draft_lower_screen]
+    b stock_set_lower_screen
+
 .global mh4g_idle_settings_check
 mh4g_idle_settings_check:
     tbnz w0, #0, .Lsettings_open

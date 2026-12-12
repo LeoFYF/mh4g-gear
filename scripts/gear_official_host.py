@@ -152,6 +152,9 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     stock_touch_quick_items = 0x52edbc;
     stock_touch_unclaimed = 0x52edd0;
     stock_touch_assign_finger = 0x52ef54;
+    stock_draft_lower_screen = 0xc9d977;
+    stock_saved_lower_screen = 0xc9e277;
+    stock_set_lower_screen = 0x52e7a4;
     stock_setting_int = 0x610e6c;
     stock_setting_set_int = 0x6115d4;
     stock_settings_save = 0x610814;
@@ -375,6 +378,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             (0x52EDB8, 0x540000C0, "mh4g_bottom_touch_priority", False),
             (0x52F754, 0x94005DFD, "mh4g_item_swipe", True),
             (0x52F794, 0x94005DED, "mh4g_item_swipe", True),
+            (0x5DF634, 0x94199D4F, "mh4g_save_single_screen", True),
             (0x5443B4, 0x71002F9F, "mh4g_screen_edit_commit", False),
             (0x5CFFC4, 0x360059A8, "mh4g_screen_button_rows", False),
             (0x5BF790, 0x39000109, "mh4g_store_screen_switch", False),
