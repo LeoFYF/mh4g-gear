@@ -110,7 +110,7 @@ inline constexpr const char* kBindNames[BINDS] = {
     "Combo14Key", "Combo15Key",
 #ifndef __ANDROID__
     "Run", "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
-    "HuntersForHire", "FreeMouse", "SwapScreens", "DumpMenu", "WheelMode", "Watch", "WorldMap", "Skip",
+    "HuntersForHire", "FreeMouse", "SwapScreens", "DumpMenu", "WheelMode", "Watch", "WorldMap", "TouchCorner",
 #endif
 };
 constexpr int kBindKeys = 3;  // (three: O and F were both A before there were keybinds, and the right click joins them)
@@ -139,6 +139,8 @@ int controls_take_key();
 #ifndef __ANDROID__
 // (the PC) the mouse captured for the camera now; let go of it (the HUD editor, a window of the app's over the game)
 bool controls_mouse_captured();
+// A tap of these game buttons (mh4n::kPad*), as a key's press (the PC's on-screen buttons)
+void controls_press(std::uint32_t bits);
 void controls_mouse_let_go(const char* why);
 // The pointer (not captured) is over the touch screen's picture: no capture then, a click there is a touch (pc_main.cpp)
 void controls_pointer_on_touch_screen(bool on);

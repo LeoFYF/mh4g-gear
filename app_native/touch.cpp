@@ -2888,7 +2888,8 @@ bool finger_event(const SDL_Event &e) {
     if (e.tfinger.touchID == SDL_MOUSE_TOUCHID && e.type == SDL_EVENT_FINGER_DOWN) {  // (the town's buttons: their keys, no A)
         const int b = world_map_button_at(x, y);
         if (b >= 0) {
-            pc_bind_pressed(b == 0 ? BIND_WORLD_MAP : BIND_SKIP);
+            if (b == 0) pc_bind_pressed(BIND_WORLD_MAP);
+            else controls_press(mh4n::kPadStart);  // (Menu: START opens the town's menu, as the touch screen's button)
             return true;
         }
     }
@@ -5013,7 +5014,8 @@ void hide_cues(ImDrawList *dl, ImFont *font, const State &s, float w, float h, u
 #ifndef __ANDROID__
 // (MH4G, the PC) The town's touch screen's two buttons, World Map (bottom right there) and Menu (top right), as buttons at
 // the top screen's bottom left while the touch screen is hidden and would show its map page: a click on one is its
-// keybind (WorldMap, Skip: pc_input.cpp), the game gets no A. Each shows its key, the settings' own (pc_bind_label).
+// keybind (WorldMap: pc_input.cpp; Menu is START, which opens the same menu and skips a scene), the game gets no A. Each
+// shows its key, the settings' own (pc_bind_label).
 enum { TOWNB_WORLD_MAP, TOWNB_MENU, TOWNB_COUNT };
 Rect world_map_button(int i = -1) {  // (-1: the two's box)
     if (g_s.edit || g_bottom.ok || g_top.w <= 0 || g_top.h <= 0 || !Port::Hooks::Mh4gMenus()) return {0, 0, 0, 0, false};
@@ -5055,7 +5057,7 @@ void draw_world_map_button(ImDrawList *dl, ImFont *font) {
         const float tx0 = r.x0 + h * 1.05f;
         dl->AddText(font, fs, ImVec2(tx0, c.y - ts.y * .5f), ink, label);
         // (its key, in a cap at the right end)
-        const std::string key = pc_bind_label(i == TOWNB_WORLD_MAP ? BIND_WORLD_MAP : BIND_SKIP);
+        const std::string key = pc_bind_label(i == TOWNB_WORLD_MAP ? BIND_WORLD_MAP : BIND_START);
         if (key.empty()) continue;
         const float ks = h * .44f;
         const ImVec2 kt = font->CalcTextSizeA(ks, FLT_MAX, 0, key.c_str());
