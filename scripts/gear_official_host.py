@@ -356,6 +356,11 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         hook(pc, expected, symbols[dst], link)
     if menu_font:
         if profile:
+            # The Gear editor can force the lower screen visible in dual mode.
+            # Use the resulting Layout::shown for the shortcut crop and GPU mode.
+            _code(data, 0x51767C, "794c43e8 3dc183e0 3dc187e1 7907a3e8",
+                  "794c43f8 3dc183e0 3dc187e1 7907a3f8")
+            _code(data, 0x5176F0, "b94113e9", "395883e9")
             title = symbols["mh4g_startup_title"]
             # Only draw_credits' title measurements and draws use the adaptation name.
             # The shared upstream title and version strings remain available to About.

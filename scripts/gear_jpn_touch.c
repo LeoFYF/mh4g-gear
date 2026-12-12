@@ -38,12 +38,15 @@ typedef struct {
     u8 item_bar_drawn, navigation_drawn, tap_pending;
     u8 town_from_subpanel, town_busy_stale, item_bar_seen, item_ammo_drawn;
     u8 map_drawn, map_seen, lock_held;
+    u8 quick_slots_drawn;
+    u32 quick_panels;
 } TouchState;
 
 _Static_assert(sizeof(TouchState) <= 0xa0, "the Gear ELF reserves 160 bytes for touch state");
 _Static_assert(__builtin_offsetof(Finger, moved) == 56, "Gear finger ABI");
 _Static_assert(__builtin_offsetof(TouchEvent, finger_id) == 24, "SDL touch event ABI");
 _Static_assert(__builtin_offsetof(GameState, item_bar) == 40, "Gear game state ABI");
+_Static_assert(__builtin_offsetof(GameState, items_slot) == 60, "Gear shortcut panel ABI");
 _Static_assert(__builtin_offsetof(GameState, frame) == 76, "Gear game state frame ABI");
 _Static_assert(__builtin_offsetof(GameState, hud[6]) == 368 && sizeof(GameState) == 416,
                "Gear game HUD ABI");
@@ -187,6 +190,56 @@ void jpn_move_hud(void *ctx, u32 object, u32 draw, u32 constants, u32 screen) {
 
 static float unit(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
+enum { QUICK_PANEL_TYPES = 0x7a, QUICK_PANEL_HIDDEN = 0xb1,
+       QUICK_PANEL_NARROW = 16, QUICK_PANEL_WIDE = 17 };
+
+static LOCALE_CODE u32 quick_panels_address(const u8 *m) {
+    /* The Japanese shift table maps getQuestPanels from 0x001287a4 to
+     * 0x001288f4. Read its static address only if it is an ARM literal getter. */
+    const u32 getter = 0x001288f4;
+    const u32 load = read32(m, getter);
+    if ((load & 0xff7ff000u) != 0xe51f0000u || read32(m, getter + 4) != 0xe12fff1eu)
+        return 0;
+    const u32 offset = load & 0xfff;
+    const u32 literal = getter + 8 + ((load & (1u << 23)) ? offset : -offset);
+    if (literal & 3) return 0;
+    const u32 panels = read32(m, literal);
+    return !(panels & 3) && panels >= 0x00ea0000 && panels < 0x010fc4b8 - QUICK_PANEL_HIDDEN ? panels : 0;
+}
+
+static LOCALE_CODE int quick_items_slot(const u8 *m, int *wide) {
+    if (!jpn_touch_data.quick_panels) jpn_touch_data.quick_panels = quick_panels_address(m);
+    const u32 panels = jpn_touch_data.quick_panels;
+    if (!panels) return -1;
+    const u8 drawn = jpn_touch_data.quick_slots_drawn & ~m[panels + QUICK_PANEL_HIDDEN];
+    for (int slot = 0; slot < 6; ++slot) {
+        if (!(drawn & (1u << slot))) continue;
+        const u16 type = read16(m, panels + QUICK_PANEL_TYPES + 2 * slot);
+        if (type == QUICK_PANEL_NARROW || (type == QUICK_PANEL_WIDE && slot < 3)) {
+            *wide = type == QUICK_PANEL_WIDE;
+            return slot;
+        }
+    }
+    return -1;
+}
+
+static LOCALE_CODE void note_quick_slot(const u8 *m, u32 constants) {
+    /* Panel objects are drawn at one of the six slot origins (columns of
+     * three). Checking the draw also excludes the other bottom-screen pages. */
+    const float *position = (const float *)(m + constants);
+    const float x = position[0] + 160.0f;
+    const int column = x > -0.5f && x < 0.5f ? 3 : 0;
+    const float left = position[0];
+    if (!column && !(left > -0.5f && left < 0.5f)) return;
+    for (int row = 0; row < 3; ++row) {
+        const float y = position[1] + (36 + 68 * row);
+        if (y > -0.5f && y < 0.5f) {
+            jpn_touch_data.quick_slots_drawn |= 1u << (column + row);
+            return;
+        }
+    }
+}
+
 __attribute__((section(".text.gear_hud"), noinline))
 static void publish_map_hud(int hunting) {
     const int drawn = jpn_touch_data.map_drawn;
@@ -243,13 +296,15 @@ static void publish_item_hud(int bar) {
 
 /* The navigable groups can be rendered on either display. Only the item bar
  * needs to be on the top display for the port's swipe target. */
-void jpn_note_layout(void *ctx, u32 object, u32 screen) {
+void jpn_note_layout(void *ctx, u32 object, u32 screen, u32 constants) {
     const u8 *m = memory(ctx);
     const u32 hash = read32(m, object);
     if (screen == 0 && hash == 0x1833e2c8) { /* ui205_shita_ita */
         jpn_touch_data.item_bar_drawn = 1;
     }
 #ifdef GEAR_MENU_LOCALE
+    if (screen == 7 && gear_game_state.place == 2)
+        note_quick_slot(m, constants);
     if (screen == 0 && (hash == 0x18afcc8c || hash == 0x68dbff2a))
         jpn_touch_data.item_ammo_drawn = 1;
 #endif
@@ -384,6 +439,10 @@ LOCALE_CODE void jpn_frame_state(void *ctx) {
     int bar = place == 2 && menu == 0 && hunter && jpn_touch_data.item_bar_drawn;
 #ifdef GEAR_MENU_LOCALE
     bar = bar && !gear_item_hud_hidden;
+    int quick_wide = 0, quick_slot = -1;
+    if (place == 2 && !menu && m[0x0106317c] == 2 && jpn_touch_data.quick_slots_drawn)
+        quick_slot = quick_items_slot(m, &quick_wide);
+    jpn_touch_data.quick_slots_drawn = 0;
 #endif
     item_input(ctx, m, hunter, bar);
 
@@ -401,6 +460,8 @@ LOCALE_CODE void jpn_frame_state(void *ctx) {
     gear_game_state.ranged = ranged;
     gear_game_state.bow_type = bow;
 #ifdef GEAR_MENU_LOCALE
+    gear_game_state.items_slot = gear_game_state.touch_items_slot = quick_slot;
+    gear_game_state.items_wide = gear_game_state.touch_items_wide = quick_wide;
     publish_item_hud(bar);
     publish_map_hud(place == 2 && !menu);
     if (place == 0 || place == 1) {

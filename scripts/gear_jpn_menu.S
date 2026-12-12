@@ -140,6 +140,7 @@ jpn_object:
     mov x0, x19
     mov w1, w20
     mov w2, w23
+    mov w3, w22
     bl jpn_note_layout
 .Lscissor:
     mov x0, x19
