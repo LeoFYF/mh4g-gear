@@ -19,6 +19,8 @@ RODATA_END = RODATA_START + 0x32F77C
 # change third-party credits, the common chat protocol, environment names, the
 # profile ZIP format, old settings filenames or JNI class names.
 MESSAGES = {
+    "At most once a day the app asks GitHub": "The app checks for updates each time it starts. When a newer version is available, you can choose to open its APK download.",
+    "Como mucho una vez al día la app le pregunta a GitHub": "La app busca actualizaciones cada vez que se inicia. Si hay una versión nueva, puedes abrir la descarga de su APK.",
     "This is Monster Hunter 4G (Japan).": "This adaptation requires the Japanese MH4G base game and its matching 1.2 Chinese update.",
     "Esto es Monster Hunter 4G (Japón).": "Esta adaptación requiere el juego base japonés MH4G y su actualización china 1.2.",
     "This copy of the game has no hubs": "Online hubs are unavailable for Japanese MH4G.",
@@ -65,7 +67,10 @@ def patch_runtime_messages(result: bytearray, rodata_start: int, rodata_end: int
     rodata = result[rodata_start:rodata_end]
     for match in re.finditer(rb"[^\0]+", rodata):
         raw = match[0]
-        if not any(token in raw for token in (b"MH4U", b"mh4u", b"Monster Hunter", b"MH4G", b"1.3.0", b"0004000000126300", b"Everyone needs the same region", b"Todos necesitan la misma regi")):
+        if not (raw.startswith((b"At most once a day the app asks GitHub", b"Como mucho una vez al d"))
+                or any(token in raw for token in (b"MH4U", b"mh4u", b"Monster Hunter", b"MH4G", b"1.3.0",
+                                                  b"0004000000126300", b"Everyone needs the same region",
+                                                  b"Todos necesitan la misma regi"))):
             continue
         try:
             value = raw.decode("utf-8")

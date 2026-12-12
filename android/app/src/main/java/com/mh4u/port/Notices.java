@@ -21,10 +21,8 @@ import java.util.Locale;
  * file differ):
  *  - Unofficial build: the APK's signing certificate is not khorne-hub's (its SHA-256 is in the README's Official
  *    downloads). Once per version; Continue goes on to the game: it never stops it.
- *  - Update: at most once a day, in the background, one GET of the latest MH4G Gear release (no
- *    other data is sent); a newer tag than this version is shown at the next start, at most once a day: View opens
- *    the release page, Later goes on. Settings -> Check for updates (mh4u-app.ini [Interface] Updates = off)
- *    turns it off. Offline, or any error: nothing is said.
+ *  - Update: fetch the latest MH4G Gear release in the background on startup. Show a new version before or
+ *    after entering the game, at most once a day per version. Settings -> Check for updates turns it off.
  */
 final class Notices {
     private static final String TAG = "MH4U";

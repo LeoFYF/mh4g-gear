@@ -809,6 +809,8 @@ static inline const char* settings_text(int language, const char* english) {
         {"What to do", "Qué hacer"},
         {"The full list is in the log: System › Your game › Share log.",
          "La lista completa está en el registro: Sistema › Tu partida › Compartir registro."},
+        {"The full list is in the log: System › Share log.",
+         "La lista completa está en el registro: Sistema › Compartir registro."},
         {"Check again", "Volver a comprobar"},
     };
     for (unsigned i = 0; i < sizeof messages / sizeof *messages; ++i)

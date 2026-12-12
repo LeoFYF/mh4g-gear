@@ -4,6 +4,7 @@
 typedef unsigned int u32;
 typedef unsigned char u8;
 const char mh4g_startup_title[] = "MH4G Gear";
+const char mh4g_controls_page[] = "controls";
 const char gear_hide_settings_env[] = "MH4G_HIDE_SETTINGS";
 typedef struct {
     u32 hash, original, translated;
@@ -370,7 +371,7 @@ static GearString small_string(const char *text) {
     return result;
 }
 
-static void append_activity(void *rows, const char *key, const char *title, const char *method, _Bool enabled) {
+static void append_activity(void *rows, const char *key, const char *title, const char *method, _Bool enabled, const char *icon) {
     void **vtable = mh4g_activity_vtable_addr();
     for (int i = 0; i < 9; ++i) vtable[i] = stock_action_vtable[i];
     vtable[2] = (void *)clone_activity;
@@ -380,12 +381,19 @@ static void append_activity(void *rows, const char *key, const char *title, cons
     action.self = &action;
     const GearString id = small_string(key);
     const GearString label = small_string(title);
-    stock_section_action(rows, &id, &label, &action, enabled, 0);
+    stock_section_action(rows, &id, &label, &action, enabled, icon);
     if (action.self && action.self != &action) stock_free(action.self);
 }
 
-void mh4g_append_manual_update(void *rows) {
-    append_activity(rows, "update.manual", menu_label("手动检查更新", "Check now", "Buscar ahora"), "checkGearUpdates", 1);
+void mh4g_append_system_actions(void *rows) {
+    append_activity(rows, "update.manual", menu_label("手动检查更新", "Check now", "Buscar ahora"), "checkGearUpdates", 1, 0);
+    append_activity(rows, "log.share", menu_label("导出日志", "Share log", "Compartir registro"), "showShareLog", 1, "log");
+}
+
+const char *mh4g_log_location(void) {
+    return menu_label("完整结果见日志，可从「系统 → 导出日志」打开。",
+                      "The full list is in the log: System › Share log.",
+                      "La lista completa está en el registro: Sistema › Compartir registro.");
 }
 
 extern _Bool gear_settings_shown;
@@ -408,5 +416,5 @@ void mh4g_store_settings_button(_Bool shown) {
 void mh4g_cheat_actions(void *rows, const GearString *id, const GearString *title,
                         GearAction *editor, _Bool ready, const char *help) {
     stock_section_action(rows, id, title, editor, ready, help);
-    append_activity(rows, "cheats.new", menu_label("新建金手指", "New cheat", "Nuevo truco"), "showNewCheat", ready);
+    append_activity(rows, "cheats.new", menu_label("新建金手指", "New cheat", "Nuevo truco"), "showNewCheat", ready, 0);
 }

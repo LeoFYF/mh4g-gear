@@ -186,6 +186,7 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     mh4g_dynamic_state = 0xd581a0;
     stock_add_bool = 0x5bf52c;
     stock_section_action = 0x5acd3c;
+    stock_menu_entry = 0x56b440;
     stock_action_vtable = 0xc5c900;
     mh4g_activity_vtable = 0xd58120;
     stock_new = 0xc3fd10;
@@ -353,6 +354,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         # Code-writing cheats use the same row styling and toggle as other cheats.
         hook(0x5900CC, 0x34000288, locate(0x59011C))
         hook(0x5901C4, 0x340006E8, locate(0x5902A0))
+        hook(0x591FCC, 0xB0FFDCE9, locate(0x5920E0))  # The log action now lives on the main System page.
         for pc, expected, name, link in (
             (0x51E04C, 0xB94000E9, "mh4g_compute_layout", False),
             (0x5172DC, 0x370000E0, "mh4g_idle_settings_check", False),
@@ -382,6 +384,8 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             (0x5DBF18, 0x940479EE, "mh4g_cheat_row_hook", True),
             (0x5DD418, 0x94040CFC, "mh4g_cheat_row_draw", True),
             (0x590D48, 0x1400B9F9, "mh4g_update_row_hook", False),
+            (0x5D4484, 0x97FF5D0E, "mh4g_log_location", True),
+            (0x606898, 0x97FD92EA, "mh4g_onescreen_menu_entry", True),
             (0x99FA14, 0x94090791, "mh4g_main_save", True),
             (0x99FB34, 0x94090749, "mh4g_main_meta", True),
             (0x99B940, 0x940917C6, "mh4g_extra_save", True),

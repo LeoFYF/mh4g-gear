@@ -7,7 +7,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -22,6 +24,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -43,6 +46,7 @@ final class ImportCenter {
     private static final int GOOD = 0xffa2dfa2, BAD = 0xffff9680;
     private static final int MAX_CHEATS = 4 << 20;
     private static final String CHEAT_PENDING = "cheats_edit_pending.txt";
+    private static final String TEXTURES_ENABLED = "enabled";
     private final ImportActivity activity;
     private final int mode;
     private TextView status;
@@ -273,10 +277,16 @@ final class ImportCenter {
 
     static void configureTextures(Context c) {
         try {
-            android.system.Os.setenv("MH4N_TEXTURE_PACKS", textures(c).getAbsolutePath(), true);
+            boolean enabled = texturePrefs(c).getBoolean(TEXTURES_ENABLED, true);
+            android.system.Os.setenv("MH4N_HD_TEXTURES", enabled ? "1" : "0", true);
+            if (enabled) android.system.Os.setenv("MH4N_TEXTURE_PACKS", textures(c).getAbsolutePath(), true);
         } catch (android.system.ErrnoException e) {
-            android.util.Log.w("MH4G", "Cannot set the texture folder", e);
+            android.util.Log.w("MH4G", "Cannot configure custom textures", e);
         }
+    }
+
+    private static SharedPreferences texturePrefs(Context c) {
+        return c.getSharedPreferences("mh4g_textures", Context.MODE_PRIVATE);
     }
 
     static File textures(Context c) {
@@ -298,6 +308,21 @@ final class ImportCenter {
 
     private void showTextures() {
         LinearLayout page = page(activity, "自定义材质");
+        SharedPreferences prefs = texturePrefs(activity);
+        Switch enabled = new Switch(activity);
+        enabled.setText("启用自定义材质");
+        enabled.setTextColor(Look.CREAM);
+        enabled.setTextSize(15);
+        enabled.setMinHeight(Look.dp(activity, 48));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        enabled.setThumbTintList(new ColorStateList(states, new int[]{Look.GOLD, Look.CREAM}));
+        enabled.setTrackTintList(new ColorStateList(states, new int[]{Look.EDGE, Look.BRONZE}));
+        enabled.setChecked(prefs.getBoolean(TEXTURES_ENABLED, true));
+        enabled.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean(TEXTURES_ENABLED, checked).apply();
+            report(true, checked ? "已启用，重启游戏后加载自定义材质" : "已停用，重启游戏后使用原版材质");
+        });
+        page.addView(enabled);
         File path = textures(activity);
         page.addView(Look.text(activity, path.getAbsolutePath(), 14, Look.CREAM, false));
         TextView result = Look.text(activity, "正在检测材质包…", 13, Look.CREAM, false);
@@ -307,7 +332,7 @@ final class ImportCenter {
         button(activity, actions, "复制路径", () -> copyPath(path));
         button(activity, actions, "更改路径", this::chooseTextures);
         storageSection(activity, page);
-        page.addView(Look.text(activity, "把解压后的材质包放入此处，重启游戏后加载。", 13, Look.CREAM, false));
+        page.addView(Look.text(activity, "将解压后的材质包放在此目录，启用后重启游戏即可加载。", 13, Look.CREAM, false));
         addStatus(page);
         TextView pageStatus = status;
         new Thread(() -> {

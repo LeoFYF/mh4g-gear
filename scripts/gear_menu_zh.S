@@ -359,7 +359,15 @@ mh4g_update_row_hook:
     bl stock_add_bool
     mov x0, x19
     ldp x19, x30, [sp], #16
-    b mh4g_append_manual_update
+    b mh4g_append_system_actions
+
+// Move the original single-screen entry, including its stock row and reset callbacks.
+.global mh4g_onescreen_menu_entry
+mh4g_onescreen_menu_entry:
+    adrp x0, mh4g_controls_page
+    add x0, x0, :lo12:mh4g_controls_page
+    mov w1, #35
+    b stock_menu_entry
 
 .global mh4g_activity_vtable_addr
 mh4g_activity_vtable_addr:

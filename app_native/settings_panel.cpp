@@ -239,7 +239,7 @@ struct Draft {
     int gyro_sens = 10;
     int language = 0, theme = THEME_HUNTER, menu_scale = 100;
     bool pause_background = true;
-    bool updates = true;  // [Interface] Updates: the start looks for a newer release once a day (Notices.java)
+    bool updates = true;  // [Interface] Updates: look for a newer release on startup (Notices.java)
     bool pause_menu = true;  // [Interface] PauseInMenu: the game waits while this menu is open, playing alone (android_main)
     // the touch controls (touch_layout.txt)
     int controls = 0, touch_opacity = 80, attack_style = 0;
@@ -4110,8 +4110,11 @@ void onescreen_rows(std::vector<Row>& r, Draft& c) {
 void reset_onescreen() {  // (not while a code mod is on: its row can't change then either)
     if (!onescreen_code_mod()) s.draft.single_screen = defaults().single_screen;
 }
-// (MENU.md 3.2: first on Screen and HUD)
+#ifdef __ANDROID__
+MENU_ENTRY("controls", 35, [](std::vector<Row>& r) { onescreen_rows(r, s.draft); }, reset_onescreen);
+#else
 MENU_ENTRY("graphics/screen", 5, [](std::vector<Row>& r) { onescreen_rows(r, s.draft); }, reset_onescreen);
+#endif
 #ifndef __ANDROID__
 #include "pc/settings_pc_files.inc"  // (the PC's: the log's folder, the builder's and the licenses' help, the textures)
 #endif
@@ -4167,6 +4170,11 @@ MENU_ENTRY("system", 50, rows_system_50, reset_system_50);
 void rows_system_70(std::vector<Row>& r) { add_bool(r, "updates", "Check for updates", &s.draft.updates, "Updates"); }
 void reset_system_70() { s.draft.updates = defaults().updates; }
 MENU_ENTRY("system", 70, rows_system_70, reset_system_70);
+#ifdef __ANDROID__
+MENU_ENTRY("system", 71, [](std::vector<Row>& r) {
+    action(r, "log.share", tr("Share log"), []() { app_call_activity("showShareLog"); }, true, "log");
+});
+#endif
 void rows_system_90(std::vector<Row>& r) {
     header(r, "app.head", tr("The app"));
     action(r, "restart", tr("Restart"), []() { push(View::Restart, "dialog.cancel"); }, true, "restart");
@@ -4260,7 +4268,11 @@ void verify_rows(std::vector<Row>& r) {
             r.back().mark = theme().accent;
         }
     }
+#ifdef __ANDROID__
+    note(r, "verify.log", tr("The full list is in the log: System › Share log."), k.dim);
+#else
     note(r, "verify.log", tr("The full list is in the log: System › Your game › Share log."), k.dim);
+#endif
     action(r, "verify.again", tr("Check again"), []() {
         verify_files_start();
         focus("verify.cancel");
@@ -4280,9 +4292,7 @@ void rows_system_game_10(std::vector<Row>& r) {
     action(r, "save.import", tr("Import save"), []() { app_call_activity("showSaveImport"); }, true, "import");
 #endif
     action(r, "save.export", tr("Export save"), []() { app_call_activity("showSaveExport"); }, true, "export");
-#ifdef __ANDROID__
-    action(r, "log.share", tr("Share log"), []() { app_call_activity("showShareLog"); }, true, "log");
-#else
+#ifndef __ANDROID__
     pc_log_row(r);
 #endif
 }
@@ -5325,8 +5335,13 @@ const Help HELP[] = {
      "El juego se detiene mientras estás en otra app, y sigue donde estaba al volver. Apagado: sigue corriendo, como lo necesita una cacería en línea con otros; mientras tanto gasta batería."},
     {"PauseInMenu", "The game waits while this menu is open, when you play alone. With others in a room it goes on.",
      "El juego espera mientras este menú está abierto, cuando juegas solo. Con otros en una sala, sigue."},
+#ifdef __ANDROID__
+    {"Updates", "The app checks for updates each time it starts. When a newer version is available, you can choose to open its APK download.",
+     "La app busca actualizaciones cada vez que se inicia. Si hay una versión nueva, puedes abrir la descarga de su APK."},
+#else
     {"Updates", "At most once a day the app asks GitHub for the latest version (nothing else is sent) and tells you at the next start when there is a new one. It never downloads or installs anything by itself.",
      "Como mucho una vez al día la app le pregunta a GitHub cuál es la última versión (no se envía nada más) y te avisa al abrir el juego cuando hay una nueva. Nunca descarga ni instala nada por su cuenta."},
+#endif
     {"savefolder", "Where your save is kept. Choose a folder that a sync app shares with your other devices to carry your hunt between them. Your save is copied there first, and the game restarts to use it. The guild cards, event quests and the Palico go with it.",
      "Dónde se guarda tu partida. Elige una carpeta que una app de sincronización comparta con tus otros dispositivos para llevar tu cacería entre ellos. Antes se copia ahí tu partida, y el juego se reinicia para usarla. Las tarjetas de gremio, las misiones de evento y el Felyne van con ella."},
     {"import", "Brings your save from an emulator or another device. It replaces the one on this device, and the current save is kept in a copy.",

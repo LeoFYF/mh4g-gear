@@ -385,7 +385,7 @@ Game folder	游戏文件
 Save folder	存档管理
 Check for updates	检查更新
 Pause in this menu	在此菜单暂停
-Share log	分享日志
+Share log	导出日志
 Licenses	许可证
 Credits & Licenses	致谢与许可证
 Official download:	原版官方下载：
@@ -647,7 +647,7 @@ A lobby's address, as http://name:port.	房间列表服务器地址，格式为 
 Button %d (no name)	按键 %d（未命名）
 Press a controller button for combined button %d (8 seconds)	请在 8 秒内为组合键 %d 按下一个手柄键
 Presses %s together while held: the buttons of combined button %d.	长按时同时按下 %s，为组合键 %d 的按键。
-The full list is in the log: System › Your game › Share log.	完整结果见日志，可从「系统 → 你的游戏 → 分享日志」打开。
+The full list is in the log: System › Share log.	完整结果见日志，可从「系统 → 导出日志」打开。
 You can leave this page or close the menu: the check goes on.	离开此页或关闭菜单后，检查仍会在后台继续。
 The game folder isn't there: no folder was chosen, or it was moved or deleted.	找不到游戏目录。请选择目录，或确认原目录是否已移动或删除。
 The game started from files that aren't there now (moved or deleted).	启动游戏时使用的文件已移动或删除。
@@ -863,7 +863,7 @@ The colours of this menu.	更改设置菜单的配色。
 The size of this menu, 50 % to 200 %.	将菜单大小调整为 50 % 到 200 %。
 The game stops while you are in another app, and goes on where it was when you come back. Off: it keeps running, as a hunt with others online needs; it uses battery meanwhile.	切换到其他应用时暂停游戏。联机需要保持游戏运行，可以关闭此项。
 The game waits while this menu is open, when you play alone. With others in a room it goes on.	单人游戏中打开设置菜单时暂停画面，联机时继续运行。
-At most once a day the app asks GitHub for the latest version (nothing else is sent) and tells you at the next start when there is a new one. It never downloads or installs anything by itself.	应用会查询 GitHub 的最新版本并提示更新。安装需要你手动操作。
+The app checks for updates each time it starts. When a newer version is available, you can choose to open its APK download.	每次冷启动都会检查更新。发现新版本时，可以选择打开 APK 下载链接。
 Where your save is kept. Choose a folder that a sync app shares with your other devices to carry your hunt between them. Your save is copied there first, and the game restarts to use it. The guild cards, event quests and the Palico go with it.	选择存档存放位置。更换目录时会复制主存档与额外存档，并重启游戏。
 Brings your save from an emulator or another device. It replaces the one on this device, and the current save is kept in a copy.	从模拟器或另一台设备导入存档。现有存档会先备份，再由导入内容替换。
 Copies your save to a folder you choose, to take it to an emulator or another device.	将存档复制到你选择的目录，以便在模拟器或另一台设备上使用。

@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -38,20 +40,24 @@ final class GearUpdates {
     private static final int MAX_RESPONSE = 256 << 10;
     private static final Pattern TAG = Pattern.compile("v[0-9]+\\.[0-9]+\\.[0-9]+-mh4g\\.([1-9][0-9]{0,9})");
     private static boolean manualCheck;
+    private static boolean automaticCheck;
+    private static Release automaticRelease;
+    private static Activity resumedGame;
 
     private static final class Release {
-        final String tag, apk;
+        final String tag, apk, source;
 
-        Release(String tag, String apk) {
+        Release(String tag, String apk, String source) {
             this.tag = tag;
             this.apk = apk;
+            this.source = source;
         }
     }
 
     private GearUpdates() {}
 
     private static SharedPreferences prefs(Context c) {
-        // Start with an empty cache when upgrading from the upstream check.
+        // Keep Gear's prompt history separate from the upstream updater.
         return c.getSharedPreferences("mh4g_release_updates", Context.MODE_PRIVATE);
     }
 
@@ -95,47 +101,59 @@ final class GearUpdates {
         return source;
     }
 
-    static synchronized void check(Context context) {
+    // The launcher and activity lifecycle callbacks call this class on the main thread.
+    static void check(Context context) {
         Context app = context.getApplicationContext();
-        if (manualCheck || !Notices.updatesOn(app)) return;
-        SharedPreferences p = prefs(app);
+        if (automaticCheck || !Notices.updatesOn(app)) return;
+        automaticCheck = true;
+        automaticRelease = null;
+        Handler main = new Handler(Looper.getMainLooper());
         String source = updateSource(app);
-        long now = System.currentTimeMillis();
-        long last = p.getLong("checked_at", 0L);
-        if (source.equals(p.getString("checked_source", "")) && last <= now && now - last < DAY) return;
-        p.edit().putString("checked_source", source).putLong("checked_at", now).apply();
         new Thread(() -> {
+            Release found = null;
             try {
-                remember(app, source, latestRelease(source));
-            } catch (Exception e) {
+                found = latestRelease(source);
+                Log.i("MH4G", "Gear update check: latest v" + releaseCode(found.tag));
+            } catch (IOException | JSONException e) {
                 Log.i("MH4G", "Gear update check: " + e.getClass().getSimpleName());
+            } finally {
+                Release result = found;
+                main.post(() -> {
+                    automaticCheck = false;
+                    automaticRelease = result;
+                    if (resumedGame != null) showAutomaticUpdate(resumedGame, null);
+                });
             }
         }, "gear-update-check").start();
+    }
+
+    static void resumeGame(Activity activity) {
+        resumedGame = activity;
+        showAutomaticUpdate(activity, null);
+    }
+
+    static void pauseGame(Activity activity) {
+        if (resumedGame == activity) resumedGame = null;
     }
 
     static void checkNow(Activity activity) {
         checkNow(activity, updateSource(activity));
     }
 
-    private static synchronized void checkNow(Activity activity, String source) {
+    private static void checkNow(Activity activity, String source) {
         if (manualCheck) return;
         manualCheck = true;
         Toast.makeText(activity, "正在检测更新…", Toast.LENGTH_SHORT).show();
-        Context app = activity.getApplicationContext();
         new Thread(() -> {
             Release found = null;
             try {
                 found = latestRelease(source);
-                remember(app, source, found);
             } catch (IOException | JSONException e) {
                 Log.i("MH4G", "Manual update check: " + e.getClass().getSimpleName());
-            } finally {
-                synchronized (GearUpdates.class) {
-                    manualCheck = false;
-                }
             }
             Release release = found;
             activity.runOnUiThread(() -> {
+                manualCheck = false;
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 long mine = installed(activity);
                 if (release == null && !API.equals(source)) {
@@ -149,6 +167,7 @@ final class GearUpdates {
                     Look.notice(activity, "已是最新版本", "当前版本为 v" + mine + "。",
                             new Look.Choice("关闭", true, null));
                 } else {
+                    markShown(activity, release);
                     Look.notice(activity, "发现新版本", "v" + releaseCode(release.tag) + " 已发布，当前版本为 v" + mine + "。",
                             new Look.Choice("下载 APK", true, () -> openDownload(activity, release, null)),
                             new Look.Choice("关闭", false, null));
@@ -160,13 +179,6 @@ final class GearUpdates {
     static void checkFromGame() {
         Activity game = org.libsdl.app.SDLActivity.getContext();
         if (game != null) game.runOnUiThread(() -> checkNow(game));
-    }
-
-    private static void remember(Context c, String source, Release release) {
-        if (!source.equals(updateSource(c))) return;
-        prefs(c).edit().putString("latest", release.tag).putString("latest_apk", release.apk)
-                .putString("release_source", source).putString("checked_source", source)
-                .putLong("checked_at", System.currentTimeMillis()).apply();
     }
 
     private static void openDownload(Activity activity, Release release, Runnable next) {
@@ -207,11 +219,11 @@ final class GearUpdates {
             if (asset == null || !filename.equals(asset.optString("name"))) continue;
             String apk = asset.optString("browser_download_url");
             if (API.equals(source)) {
-                if (apk.equals(RELEASES + "/download/" + tag + "/" + filename)) return new Release(tag, apk);
+                if (apk.equals(RELEASES + "/download/" + tag + "/" + filename)) return new Release(tag, apk, source);
             } else {
                 URI mirror = https(source), download = https(apk);
                 if (mirror.getHost().equalsIgnoreCase(download.getHost()) && port(mirror) == port(download)
-                        && download.getPath().endsWith("/" + filename)) return new Release(tag, apk);
+                        && download.getPath().endsWith("/" + filename)) return new Release(tag, apk, source);
             }
         }
         throw new IOException("Missing versioned APK in update manifest");
@@ -242,23 +254,30 @@ final class GearUpdates {
     }
 
     static void beforeGame(Activity a, Runnable next) {
-        SharedPreferences p = prefs(a);
-        String tag = p.getString("latest", "");
-        String apk = p.getString("latest_apk", "");
+        if (!showAutomaticUpdate(a, next)) next.run();
+    }
+
+    private static void markShown(Activity a, Release release) {
+        prefs(a).edit().putLong("shown_at", System.currentTimeMillis()).putString("shown_tag", release.tag).apply();
+    }
+
+    private static boolean showAutomaticUpdate(Activity a, Runnable next) {
+        Release release = automaticRelease;
+        if (release == null || manualCheck || a.isFinishing() || a.isDestroyed() || !Notices.updatesOn(a)
+                || !release.source.equals(updateSource(a))) return false;
         long mine = installed(a);
+        if (!isNewer(release.tag, mine)) return false;
+
+        SharedPreferences p = prefs(a);
         long now = System.currentTimeMillis();
         long shown = p.getLong("shown_at", 0L);
-        boolean alreadyShown = tag.equals(p.getString("shown_tag", "")) && shown <= now && now - shown < DAY;
-        if (!Notices.updatesOn(a) || !updateSource(a).equals(p.getString("release_source", ""))
-                || apk.isEmpty() || !isNewer(tag, mine) || alreadyShown) {
-            next.run();
-            return;
-        }
+        if (release.tag.equals(p.getString("shown_tag", "")) && shown <= now && now - shown < DAY) return false;
 
-        p.edit().putLong("shown_at", now).putString("shown_tag", tag).apply();
+        markShown(a, release);
         Look.notice(a, "MH4G Gear 有新版本",
-                "v" + releaseCode(tag) + " 已发布，当前版本为 v" + mine + "。",
-                new Look.Choice("下载 APK", true, () -> openDownload(a, new Release(tag, apk), next)),
+                "v" + releaseCode(release.tag) + " 已发布，当前版本为 v" + mine + "。",
+                new Look.Choice("下载 APK", true, () -> openDownload(a, release, next)),
                 new Look.Choice("稍后", false, next));
+        return true;
     }
 }

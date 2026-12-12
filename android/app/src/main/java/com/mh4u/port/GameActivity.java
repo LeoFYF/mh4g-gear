@@ -197,10 +197,12 @@ public class GameActivity extends SDLActivity {
         super.onResume();
         pickRefreshRate();
         GearPowerLog.start(this);
+        GearUpdates.resumeGame(this);
     }
 
     @Override
     protected void onPause() {
+        GearUpdates.pauseGame(this);
         GearPowerLog.stop(this);
         super.onPause();
     }
