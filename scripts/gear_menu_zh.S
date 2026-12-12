@@ -8,6 +8,28 @@ stock_compute_layout:
     ldr w9, [x7]
     b stock_compute_layout_continue
 
+// A horizontal item-HUD swipe uses the same native preview and release as a long press.
+.global mh4g_item_swipe
+mh4g_item_swipe:
+    adrp x8, stock_touch_item_state
+    add x8, x8, :lo12:stock_touch_item_state
+    ldr w9, [x8, #0x18]             // hunt
+    cmp w9, #2
+    b.ne .Litem_swipe
+    ldr w9, [x8]                    // item HUD visible
+    cmp w9, #1
+    b.ne .Litem_swipe
+    adrp x8, stock_touch_bar_open
+    ldrb w9, [x8, :lo12:stock_touch_bar_open]
+    cbnz w9, .Litem_swipe
+    ldr x9, [x21]                   // active finger ID from touch_event
+    adrp x10, stock_touch_bar_finger
+    str x9, [x10, :lo12:stock_touch_bar_finger]
+    mov w9, #1
+    strb w9, [x8, :lo12:stock_touch_bar_open]
+.Litem_swipe:
+    b stock_item_swipe
+
 .global mh4g_idle_settings_check
 mh4g_idle_settings_check:
     tbnz w0, #0, .Lsettings_open

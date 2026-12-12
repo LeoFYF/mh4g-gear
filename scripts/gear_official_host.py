@@ -139,6 +139,10 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     stock_hud_moved_ns = 0xc98818;
     stock_editor_panel = 0xc8fa20;
     stock_touch_frame = 0x532070;
+    stock_touch_item_state = 0xc8f840;
+    stock_touch_bar_finger = 0xc94440;
+    stock_touch_bar_open = 0xc94448;
+    stock_item_swipe = 0x546f48;
     stock_setting_int = 0x610e6c;
     stock_setting_set_int = 0x6115d4;
     stock_settings_save = 0x610814;
@@ -316,6 +320,8 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
     # update_shift has reset both sides to the saved geometry at this point.
     # Always take its existing early return so drawing and hit testing agree.
     hook(0x531D88, 0x34001508, locate(0x532028))
+    # A tap still takes the stock glow branch. Skip the directional swipe overlay.
+    hook(0x535334, 0x1E220100, locate(0x5354EC))
     _immediate(data, locate(0x567438), 0x7534, 0x6734)
 
     with tempfile.TemporaryDirectory() as temp:
@@ -351,6 +357,8 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             (0x51E04C, 0xB94000E9, "mh4g_compute_layout", False),
             (0x5172DC, 0x370000E0, "mh4g_idle_settings_check", False),
             (0x52E3C8, 0x941C6726, "mh4g_touch_frame", True),
+            (0x52F754, 0x94005DFD, "mh4g_item_swipe", True),
+            (0x52F794, 0x94005DED, "mh4g_item_swipe", True),
             (0x5443B4, 0x71002F9F, "mh4g_screen_edit_commit", False),
             (0x5CFFC4, 0x360059A8, "mh4g_screen_button_rows", False),
             (0x5BF790, 0x39000109, "mh4g_store_screen_switch", False),

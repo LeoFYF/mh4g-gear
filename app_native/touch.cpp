@@ -1514,9 +1514,9 @@ struct State {
     int item_dir;            // the bar's last turn (-1, 1), 0 the item used
     uint64_t use_until, use_at;  // the item to use once the weapon is away (item_use): until when, and when it went
     int use_action;              // away, with the hunter's action then (putting the weapon away)
-    SDL_FingerID bar_finger;     // the finger whose long press holds the bar open
-    bool bar_open;           // a long press holds the bar open (Port::Hooks::HoldItemBarOpen)
-    bool bar_held;           // the hooks hold it open now (the long press: frame_input)
+    SDL_FingerID bar_finger;     // the finger holding the bar open
+    bool bar_open;           // a long press or Android swipe holds the bar open
+    bool bar_held;           // the hooks have applied the request (frame_input)
     int stick_part;          // in a menu: the direction the stick is pressing (dpad_part)
     uint64_t menu_off_ns;    // when the last menu closed (the menu pad goes: MPAD_HOLD, MPAD_OUT)
     int lit_ctl = -1, lit_part;  // a quick tap of the menu pad's group pressing now (lit until lit_until)
@@ -3023,6 +3023,10 @@ bool finger_event(const SDL_Event &e) {
                 ammo_step(s, f->swipe_y < 0 ? 1 : -1), haptics_tap();
                 f->done = true;  // (one step a swipe: each takes a moment, and two would look like none)
             }
+#ifdef __ANDROID__
+            if (!f->done && !s.bar_open && fabsf(f->swipe) >= step && item_direct())
+                s.bar_open = true, s.bar_finger = f->id;
+#endif
             while (!f->done && f->swipe >= step) item_swipe(s, 1), f->swipe -= step, haptics_tap();
             while (!f->done && f->swipe <= -step) item_swipe(s, -1), f->swipe += step, haptics_tap();
         } else if (f->kind == F_BUTTON && is_dpad(f->ctl)) {  // the d-pad: the direction the thumb is in now
@@ -4920,6 +4924,7 @@ void item_hint(ImDrawList *dl, const State &s, const Rect &item, float h, float 
         dl->AddRect(ImVec2(item.x0 - r * .6f, item.y0 - r * .6f), ImVec2(item.x1 + r * .6f, item.y1 + r * .6f), fade(GLOW, t * .3f), r, .004f * h);
         return;
     }
+#ifndef __ANDROID__
     float d = (float)s.item_dir, ch = .05f * h, cx = (item.x0 + item.x1) * .5f + d * .03f * h, cy = (item.y0 + item.y1) * .5f;
     for (int k = 0; k < 2; k++) {  // (two chevrons, the leading one brighter)
         float x = cx + d * k * ch * .7f;
@@ -4927,6 +4932,7 @@ void item_hint(ImDrawList *dl, const State &s, const Rect &item, float h, float 
         dl->AddPolyline(p, 3, fade(IM_COL32(0, 0, 0, 255), t * .6f), ch * .4f, 0);
         dl->AddPolyline(p, 3, fade(GLOW, t * (k ? 1.0f : .6f)), ch * .24f, 0);
     }
+#endif
 }
 
 // The target camera's icon while the lock-on is on: a gold ring round it, pulsing while the camera follows a monster
