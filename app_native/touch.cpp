@@ -5027,13 +5027,15 @@ Rect world_map_button(int i = -1) {  // (-1: the two's box)
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
     if (g.place != Port::Hooks::GameState::PLACE_TOWN || g.town_panel != 2 || g.menu != 0) return {0, 0, 0, 0, false};
     const float u = std::min(g_top.w, g_top.h * 400.0f / 240.0f);  // (the console's 400 x 240 inside the picture)
-    const float px = u / 400.0f * 1.1f;                             // (a touch-screen pixel, a little larger)
-    const float right = g_top.x + (g_top.w + u) * .5f - 6 * px, bottom = g_top.y + g_top.h - 6 * px;
-    const float wm_w = (TOWNB_CROP[0][2] - TOWNB_CROP[0][0]) * px, wm_h = (TOWNB_CROP[0][3] - TOWNB_CROP[0][1]) * px;
-    const float mn_w = (TOWNB_CROP[1][2] - TOWNB_CROP[1][0]) * px, mn_h = (TOWNB_CROP[1][3] - TOWNB_CROP[1][1]) * px;
+    // (the sizes the player marked: the octagon 8.2% of the picture's height, the plate 4.2%, each its own picture's
+    // shape; at the corner, the plate over the octagon, their right sides in line)
+    const float H = g_top.h;
+    const float right = g_top.x + (g_top.w + u) * .5f - .011f * H, bottom = g_top.y + g_top.h - .007f * H;
+    const float wm_h = .082f * H, mn_h = .042f * H;
+    const float wm_w = wm_h * (TOWNB_CROP[0][2] - TOWNB_CROP[0][0]) / (TOWNB_CROP[0][3] - TOWNB_CROP[0][1]);
+    const float mn_w = mn_h * (TOWNB_CROP[1][2] - TOWNB_CROP[1][0]) / (TOWNB_CROP[1][3] - TOWNB_CROP[1][1]);
     const Rect wm{right - wm_w, bottom - wm_h, right, bottom, true};
-    (void)mn_w;  // (the plate as wide as the octagon: one column, its sides in line)
-    const Rect mn{right - wm_w, wm.y0 - 5 * px - mn_h, right, wm.y0 - 5 * px, true};
+    const Rect mn{right - mn_w, wm.y0 - .025f * H - mn_h, right, wm.y0 - .025f * H, true};
     if (i == TOWNB_WORLD_MAP) return wm;
     if (i == TOWNB_MENU) return mn;
     return {std::min(wm.x0, mn.x0), mn.y0, right, bottom, true};
@@ -5048,7 +5050,7 @@ int world_map_button_at(float x, float y) {
 void game_key_cap(ImDrawList *dl, ImFont *font, float x1, float cy, float h, const std::string &key) {
     const float fs = h * .62f;
     const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, key.c_str());
-    const float w = std::max(h, ts.x + h * .55f), r = h * .5f;
+    const float w = std::max(h, ts.x + h * .5f), r = h * .22f;
     const ImVec2 p0(x1 - w, cy - r), p1(x1, cy + r);
     dl->AddRectFilled(ImVec2(p0.x + h * .06f, p0.y + h * .08f), ImVec2(p1.x + h * .06f, p1.y + h * .08f), IM_COL32(0, 0, 0, 120), r);
     dl->AddRectFilled(p0, p1, IM_COL32(246, 244, 236, 255), r);
@@ -5085,7 +5087,7 @@ void town_button_frame(ImDrawList *dl, int i) {
     const int n = town_button_outline(i, pts);
     const Rect r = world_map_button(i);
     if (n < 3 || !r.ok) return;
-    const float px = (r.x1 - r.x0) / (TOWNB_CROP[TOWNB_WORLD_MAP][2] - TOWNB_CROP[TOWNB_WORLD_MAP][0]);
+    const float px = std::max(.6f, (r.y1 - r.y0) / (TOWNB_CROP[i][3] - TOWNB_CROP[i][1]) * .7f);
     const ImVec2 mid((r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f);
     ImVec2 in[32];
     for (int k = 0; k < n; k++) {  // (the rim: a little inside the line)
@@ -5104,8 +5106,8 @@ void draw_world_map_button(ImDrawList *dl, ImFont *font) {
         town_button_frame(dl, i);
         const std::string key = pc_bind_label(i == TOWNB_WORLD_MAP ? BIND_WORLD_MAP : BIND_START);
         if (key.empty()) continue;
-        const float h = std::min(r.y1 - r.y0, (world_map_button(TOWNB_MENU).y1 - world_map_button(TOWNB_MENU).y0)) * .9f;
-        game_key_cap(dl, f, r.x0 - h * .25f, (r.y0 + r.y1) * .5f, h, key);
+        const float H = g_top.h, h = .018f * H;  // (a small key, as the player marked; just left of its button)
+        game_key_cap(dl, f, r.x0 - .012f * H, (r.y0 + r.y1) * .5f, h, key);
     }
 }
 #endif
