@@ -141,6 +141,9 @@ void pc_bind_help(int i, Row& row) {
                          "menu_dump_<n>.txt beside log.txt, to send with a report on the menu mouse.",
                          "Un diagnóstico: con un menú del juego abierto, escribe sus diseños (los paneles que lee el ratón del "
                          "menú) en menu_dump_<n>.txt junto a log.txt, para enviarlo con un informe sobre el ratón del menú.");
+    if (i == BIND_WORLD_MAP)
+        row.help = en_es("In a town, opens the World Map, as its button at the touch screen's bottom right does.",
+                         "En un pueblo, abre el mapa del mundo, como su botón abajo a la derecha de la pantalla táctil.");
     if (i == BIND_WATCH)
         row.help = en_es("A diagnostic: while on, each new screen of the game (a menu, a window, the town's touch screen, a "
                          "cutscene's buttons) is saved once as a picture and a dump of its layouts in the watch folder beside "

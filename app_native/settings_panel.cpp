@@ -4822,7 +4822,7 @@ const char* const BIND_TITLES[BINDS] = {
     "Combined button 13", "Combined button 14", "Combined button 15",
 #ifndef __ANDROID__
     "Run", "List of the controls", "Item shortcut 1", "Item shortcut 2", "Item shortcut 3", "Item shortcut 4",
-    "Guild Cards", "Gestures", "Friends", "Hunters for Hire", "Free mouse", "Swap screens", "Dump the game menu", "Menu wheel mode", "Watch mode",
+    "Guild Cards", "Gestures", "Friends", "Hunters for Hire", "Free mouse", "Swap screens", "Dump the game menu", "Menu wheel mode", "Watch mode", "World map",
 #endif
 };
 int s_capture_bind = 0;  // (View::KeyCapture: the keybind a key is chosen for, and whether it is added to its keys)

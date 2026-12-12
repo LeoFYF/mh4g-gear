@@ -203,6 +203,13 @@ bool roster_kept = false;              // LobbyRosterKept: this frame's
 // (MH4G) The Gathering Hall's player list, ui500_PL_list: its table block (onescreen_table.h), and sGameControl's mode in
 // a town
 constexpr u32 LOBBY_ROSTER_HASH = 0xF5D23813u;
+// (MH4G) The START menu's Settings in a town: the touch screen's three buttons beside the top screen's list (Panel
+// customisation, My panel sets, the hunter search's place), not in Heavenfall's table. While one is shown they go to the
+// top screen's left, at 3/4 (the touch screen's 320 x 240 to 0,60 - 240,240 there; the list is at its right, ui006's
+// description panel at its foot from x 186), clicked there as the stylus (Hooks' menu mouse)
+constexpr u32 TOWN_SETTINGS_GROUPS[] = {0xB386A59Eu /* ui002_custum */, 0x31E7A2CAu /* ui002_myset */,
+                                        0xA901EFD9u /* ui002_seach */};
+constexpr int TOWN_SETTINGS_BLOCK = -1;  // (their own place, in Frame, not a table block)
 constexpr u32 MODE_TOWN = 2;
 std::string unmoved_line;
 
@@ -431,12 +438,19 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     std::vector<bool> shown(Table::kNameCount, false);
     std::vector<std::pair<u32, int>> placed;  // (group, block)
     placed.reserve(256);
+    bool town_settings = false;  // (one of TOWN_SETTINGS_GROUPS shown)
     for (u32 i = 0; i < count; ++i) {
         const u32 group = rd32(ctx, list + 4 * i);
         if (group == 0) continue;
         // ui540_yajirushi uses ui540_help's identical default placement.
         // Neither participates in a rule; state remains per actual group.
         const u32 hash = rd32(ctx, group);
+        if (jpn && std::find(std::begin(TOWN_SETTINGS_GROUPS), std::end(TOWN_SETTINGS_GROUPS), hash) !=
+                       std::end(TOWN_SETTINGS_GROUPS)) {
+            placed.emplace_back(group, TOWN_SETTINGS_BLOCK);
+            town_settings |= (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) != 0;
+            continue;
+        }
         const int n = NameIndex(jpn && hash == 0x0202B801u ? 0xFA2EEEF5u : hash);
         if (n < 0) continue;
         if (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) shown[n] = true;
@@ -489,8 +503,11 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
 
     for (const auto& [group, block] : placed) {
         const u32 hash = rd32(ctx, group);
-        Place place = Table::kDefaults[block];
-        for (int c = 0; c < kChannels; ++c) {
+        const bool own = block == TOWN_SETTINGS_BLOCK;
+        Place place = !own           ? Table::kDefaults[block]
+                      : town_settings ? Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 40, 0.75f, {-80.0f, -80.0f}, 30.0f}
+                                      : Place{F_KEEP, 0, 1.0f, {0.0f, 0.0f}, 0.0f};
+        for (int c = 0; c < kChannels && !own; ++c) {
             if (chosen[c] < 0) continue;
             const Table::Screen& sc = Table::kScreens[chosen[c]];
             const Table::Entry* first = Table::kEntries + sc.entry_first;

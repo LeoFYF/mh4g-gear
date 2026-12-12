@@ -153,6 +153,7 @@ std::vector<Line> keyboard_lines() {
     row(L("Gestures", "Gestos"), keys_of(b, BIND_TOWN_GESTURES));
     row(L("Friends", "Amigos"), keys_of(b, BIND_TOWN_FRIENDS));
     row(L("Hunters for Hire", "Cazadores a sueldo"), keys_of(b, BIND_TOWN_HIRE));
+    row(L("World map", "Mapa del mundo"), keys_of(b, BIND_WORLD_MAP));
     for (int k = 0; k < kCombos; k++) {
         const std::string keys = keys_of(b, BIND_COMBO1 + k);
         if (keys.empty()) continue;
@@ -326,6 +327,20 @@ void pc_bind_pressed(int bind) {
     }
     if (bind == BIND_DUMP_MENU) {
         touch_menu_dump_request();
+        return;
+    }
+    if (bind == BIND_WORLD_MAP) {
+        // (MH4G: the town's touch screen at rest, the map's page, has World Map at its bottom right - ui421_world of
+        // ui421_button_icon, 64 x 72 - read from the watch mode's pictures: a tap at its middle)
+        const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+        if (g.place != Port::Hooks::GameState::PLACE_TOWN || g.town_panel != 2) {
+            std::fprintf(stderr, "[input] world map: not now (not in a town, or its touch screen is not the map: page %d)\n",
+                         g.town_panel);
+            return;
+        }
+        g_tap_x = 290, g_tap_y = 201;
+        g_tap_until = SDL_GetTicks() + kTapMs;
+        std::fprintf(stderr, "[input] world map: a tap at %d, %d\n", g_tap_x, g_tap_y);
         return;
     }
     if (bind == BIND_WATCH) {
