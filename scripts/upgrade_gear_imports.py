@@ -20,7 +20,7 @@ from string import Template
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 55
+APK_VERSION_CODE = 56
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
 ACTIVITY = "Landroid/app/Activity;"
@@ -227,6 +227,21 @@ def patch_smali(decoded):
 
     name = "GameActivity"
     text = read(name)
+    sdl_activity = "Lorg/libsdl/app/SDLActivity;"
+    power_log = PACKAGE + "GearPowerLog;"
+    text = in_method(text, "onResume()", lambda s: add_after(s,
+        f"    invoke-direct {{p0}}, {PACKAGE}GameActivity;->pickRefreshRate()V",
+        f"    invoke-static {{p0}}, {power_log}->start({ACTIVITY})V"))
+    if ".method protected onPause()V" in text:
+        raise ValueError("expected GameActivity to inherit onPause")
+    text += f"""
+.method protected onPause()V
+    .locals 0
+    invoke-static {{p0}}, {power_log}->stop({ACTIVITY})V
+    invoke-super {{p0}}, {sdl_activity}->onPause()V
+    return-void
+.end method
+"""
     for method, mode in (("showSaveFolder", 3), ("showSaveImport", 3)):
         text = replace_method(text, f"public static {method}()V", f"""    const/4 v0, 0x{mode}
     invoke-static {{v0}}, {CENTER}->openFromGame(I)V
@@ -425,7 +440,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud",
+    keep = ("GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
             "GearUpdates", "CheatVariables", "CodeVariants")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
