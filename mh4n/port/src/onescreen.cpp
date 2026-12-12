@@ -218,7 +218,7 @@ constexpr int TOWN_SETTINGS_BLOCK = -1;  // (their own place, in Frame, not a ta
 constexpr u32 TOUCH_PAGE_GROUPS[] = {0x0A4A3626u /* ui430_l_worldmap */, 0x4DCD4A94u /* ui004_customize */,
                                      0x523797F0u /* ui004_myset */};
 constexpr int TOUCH_PAGE_BLOCK = -2;
-// (MH4G, in a town) The yes / no box's buttons (OK, Back: ui006_button00 / 01) go with the touch screen's content: while
+// (MH4G, out of quests: the town, the save select) The yes / no box's buttons (OK, Back: ui006_button00 / 01) go with the touch screen's content: while
 // any of it is drawn on the top screen (the last frame's), they are too, at the top screen's bottom right (their own
 // place when the table puts them there: 3/4 size, 311,210 - 397,235). The ui006 family and the touch screen's frame
 // (ui002) are not content
@@ -534,7 +534,9 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     }
     bool content_now = false;
     const u32 town_control = jpn ? rd32(ctx, GAME_CONTROL) : 0;
-    const bool in_town = town_control != 0 && rd8(ctx, town_control + GAME_CONTROL_MODE) == MODE_TOWN;
+    // (out of quests: the town, and the save select before it - no game control there yet)
+    const u32 town_mode = town_control != 0 ? rd8(ctx, town_control + GAME_CONTROL_MODE) : 0;
+    const bool in_town = jpn && town_mode != 1 && town_mode != 5;
     for (const auto& [group, block] : placed) {
         const u32 hash = rd32(ctx, group);
         const bool own = block < 0;
