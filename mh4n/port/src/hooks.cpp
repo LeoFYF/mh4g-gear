@@ -5661,7 +5661,7 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
         }
     }
     // (the quest counter and the quest board: their lists the stylus's too, as every touch-screen menu's - the player's
-    // ask; a double click there is A, touch.cpp's menu mouse)
+    // ask)
     if (top_own) return false;  // (the top screen's own content there: A)
     for (int i = static_cast<int>(G.size()) - 1; i >= 0; --i) {
         if (try_group(G[i])) return true;

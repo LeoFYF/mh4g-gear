@@ -217,7 +217,15 @@ constexpr int TOWN_SETTINGS_BLOCK = -1;  // (their own place, in Frame, not a ta
 // only there).
 constexpr u32 TOUCH_PAGE_GROUPS[] = {0x0A4A3626u /* ui430_l_worldmap */, 0x4DCD4A94u /* ui004_customize */,
                                      0x523797F0u /* ui004_myset */};
-constexpr int TOUCH_PAGE_BLOCK = -2;  // (a group of no block, moved only while a touch page is shown)
+constexpr int TOUCH_PAGE_BLOCK = -2;
+// (MH4G, in a town) The yes / no box's buttons (OK, Back: ui006_button00 / 01) go with the touch screen's content: while
+// any of it is drawn on the top screen (the last frame's), they are too, at the top screen's bottom right (their own
+// place when the table puts them there: 3/4 size, 311,210 - 397,235). The ui006 family and the touch screen's frame
+// (ui002) are not content
+constexpr u32 OK_BACK_BUTTONS[] = {0x5547DCD4u /* ui006_button00 */, 0x2240EC42u /* ui006_button01 */};
+constexpr u32 NOT_CONTENT[] = {0xEEBBF9F7u, 0x5547DCD4u, 0x2240EC42u, 0xBB49BDF8u, 0x3A59C5D9u, 0xAA4CB539u, 0xDD4B85AFu,
+                               0x5969BF97u, 0x58F49C97u, 0x8C55CD13u, 0xA45BBB3Fu, 0x688A1837u, 0x0FC2D1CBu};
+bool touch_content_up = false;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
 constexpr u32 MODE_TOWN = 2;
 std::string unmoved_line;
 
@@ -524,6 +532,9 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (touch_page || (it != notes.end() && (it->second.view || it->second.priority)))
             placed.emplace_back(group, TOUCH_PAGE_BLOCK);
     }
+    bool content_now = false;
+    const u32 town_control = jpn ? rd32(ctx, GAME_CONTROL) : 0;
+    const bool in_town = town_control != 0 && rd8(ctx, town_control + GAME_CONTROL_MODE) == MODE_TOWN;
     for (const auto& [group, block] : placed) {
         const u32 hash = rd32(ctx, group);
         const bool own = block < 0;
@@ -566,11 +577,17 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (!note.view || view != note.written_view) note.game_view = view;  // (the game's own, or it set it again)
         if (touch_page && note.game_view == VIEW_TOUCH)  // (a touch page: the touch screen's whole picture on the top one)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 60, 1.0f, {0.0f, 0.0f}, 0.0f};
+        if (in_town && touch_content_up && !(place.flags & (F_TOP | F_HIDDEN)) &&
+            std::find(std::begin(OK_BACK_BUTTONS), std::end(OK_BACK_BUTTONS), hash) != std::end(OK_BACK_BUTTONS))
+            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 59, 0.75f, {79.0f, 79.0f}, 26.0f};
         u32 want = note.game_view;
         if (place.flags & F_HIDDEN) {
             want = VIEW_NONE;
         } else if (place.flags & F_TOP) {
             want = VIEW_TOP;
+            if (note.game_view == VIEW_TOUCH && (flags & GROUP_SHOWN) &&
+                std::find(std::begin(NOT_CONTENT), std::end(NOT_CONTENT), hash) == std::end(NOT_CONTENT))
+                content_now = true;
         } else if (place.flags & F_BOTTOM) {
             want = VIEW_TOUCH;
         }
@@ -618,6 +635,7 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         }
         if (want == VIEW_TOP) HidePanes(ctx, group);
     }
+    touch_content_up = content_now;
     // the panes hidden before: shown again once their group is no longer on the top screen (forgotten if it is gone)
     for (auto it = hidden.begin(); it != hidden.end();) {
         Hidden& h = it->second;
