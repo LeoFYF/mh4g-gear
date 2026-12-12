@@ -5599,12 +5599,18 @@ bool RealTouchGroup(const GroupNote& g, Box* box) {
 /// Mh4gProjectedTouchAt's, under game_state_mutex (`quiet`: no log line).
 bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
     const auto& G = mh4g::groups_shown;
-    // (the top screen's own content at (x, y): a group of its own there, not one across the whole screen. Drawn over the
-    // touch screen's content (after it), or over a touch-screen backdrop that spans the screen (the quest counter's board,
-    // the canteen's), the click is the top screen's, A, as the player wants away from the touch screen's content)
+    // (the top screen's own content at (x, y): a group of its own there (its box where it is drawn: OnTop), not one across
+    // the whole screen nor the ones always there. Over the touch screen's content (the quest counter's details and the
+    // guildmarm's words over its list) the click is the top screen's, A, as the player wants away from the touch
+    // screen's content; the draw order says nothing here (the words drawn before the list cover it))
     auto top_own_at = [&](const GroupNote& g) {
-        return !g.from_touch && g.x1 > g.x0 && g.y1 > g.y0 && (g.x1 - g.x0 < 360 || g.y1 - g.y0 < 200) && x >= g.x0 &&
-               x < g.x1 && y >= g.y0 && y < g.y1 && g.hash != 0x44c3f6eb /* ui014: a small mark mid-screen */;
+        if (g.from_touch || g.x1 <= g.x0 || g.y1 <= g.y0) return false;
+        if (g.hash == 0x44c3f6eb /* ui014: a small mark mid-screen */ || g.hash == 0x5fdcf4a2 /* ui013_assign: the top
+            band, always there, mostly nothing drawn */)
+            return false;
+        const Box t = OnTop(g, g.x0, g.y0, g.x1, g.y1);
+        if (t.x1 - t.x0 >= 360 && t.y1 - t.y0 >= 200) return false;
+        return x >= t.x0 && x < t.x1 && y >= t.y0 && y < t.y1;
     };
     const bool top_own = std::any_of(G.begin(), G.end(), top_own_at);
     // the touch screen's place of (x, y) through group g's move, if it is on g, a real touch menu: on its shown panes'
@@ -5622,10 +5628,6 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
             if (m.hash == g.hash && !whole) on |= Box{m.bounds[0], m.bounds[1], m.bounds[2], m.bounds[3]}.in(bx, by);
         }
         if (!on) return false;
-        if (top_own) {  // (a backdrop across the screen under the top screen's own content: not it)
-            const Box t = OnTop(g, b.x0, b.y0, b.x1, b.y1);
-            if (t.x1 - t.x0 >= 360 && t.y1 - t.y0 >= 216) return false;
-        }
         hit->group = g.hash, hit->scale = g.move.scale, hit->tx = g.move.tx, hit->ty = g.move.ty;
         hit->touch_x = std::clamp(static_cast<int>(bx), 0, 319), hit->touch_y = std::clamp(static_cast<int>(by), 0, 239);
         if (!quiet) {
@@ -5646,8 +5648,8 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
     }
     // (the quest counter and the quest board: their lists the stylus's too, as every touch-screen menu's - the player's
     // ask; a double click there is A, touch.cpp's menu mouse)
+    if (top_own) return false;  // (the top screen's own content there: A)
     for (int i = static_cast<int>(G.size()) - 1; i >= 0; --i) {
-        if (top_own_at(G[i])) return false;  // (the top screen's own, drawn over what is under it)
         if (try_group(G[i])) return true;
     }
     return false;
