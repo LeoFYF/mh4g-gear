@@ -80,6 +80,11 @@ void touch_menu_dump_poll(const std::string& home);
 // menu) saved once as a picture and a layouts' dump in watch/<date-time>/ in `home`, with index.txt
 void touch_watch_toggle();  // (in the home touch_menu_dump_poll was given)
 bool touch_watch_on();
+// (MH4G) The town's World Map and Menu buttons on the top screen: their parts of the touch screen's picture (fractions)
+// and where they go in the window; false while they don't show (pc_main.cpp draws them, the touch screen's picture kept)
+bool touch_town_buttons_parts(SDL_FRect crops[2], SDL_FRect rects[2]);
+// Button i's outline in the window (closed; at most 32 points; 0: not shown): the picture is cut to it
+int touch_town_button_outline(int i, SDL_FPoint out[32]);
 void touch_watch_frame();                         // (each frame, after touch_menu_dump_poll)
 bool touch_watch_take_shot(std::string* path);    // (pc_main: a picture of the window wanted there, once)
 #endif

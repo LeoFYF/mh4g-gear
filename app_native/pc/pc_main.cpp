@@ -988,6 +988,56 @@ void PresentStats(u32 game_frame) {
     since = now, frame0 = game_frame, presents = 0;
 }
 
+// (MH4G) The town's World Map and Menu buttons at the top screen's bottom right (touch.cpp: where, and their frames over
+// them): the game's own pictures, cut from the touch screen's, each into a picture of its own (upright, as FSR 1's) and
+// drawn shaped as its outline (the octagon, the rounded plate), so no corner of what is around it shows
+static void DrawTownButtons(SDL_Renderer* renderer, SharedScreenView& view, int win_w, int win_h) {
+    SDL_FRect crops[2], rects[2];
+    if (view.texture == nullptr || !touch_town_buttons_parts(crops, rects)) return;
+    static SDL_Texture* pics[2] = {};
+    static int sizes[2][2] = {};
+    for (int i = 0; i < 2; ++i) {
+        SDL_FPoint pts[32];
+        const int n = touch_town_button_outline(i, pts);
+        const int w = std::max(1, static_cast<int>(std::ceil(rects[i].w))), h = std::max(1, static_cast<int>(std::ceil(rects[i].h)));
+        if (n < 3 || w > 4096 || h > 4096) continue;
+        if (pics[i] == nullptr || sizes[i][0] != w || sizes[i][1] != h) {
+            if (pics[i] != nullptr) SDL_DestroyTexture(pics[i]);
+            pics[i] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
+            sizes[i][0] = w, sizes[i][1] = h;
+            if (pics[i] == nullptr) {  // (no picture of its own: the part as a plain rectangle, as before)
+                shared_screens_draw_part(view, crops[i], rects[i], win_w, win_h, 255);
+                continue;
+            }
+            SDL_SetTextureScaleMode(pics[i], SDL_SCALEMODE_LINEAR);
+            SDL_SetTextureBlendMode(pics[i], SDL_BLENDMODE_BLEND);
+        }
+        SDL_FlushRenderer(renderer);
+        SDL_Texture* before = SDL_GetRenderTarget(renderer);
+        SDL_SetRenderTarget(renderer, pics[i]);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        const SDL_FRect whole = view.source;
+        view.source = SDL_FRect{whole.x + crops[i].x * whole.w, whole.y + crops[i].y * whole.h, crops[i].w * whole.w,
+                                crops[i].h * whole.h};
+        shared_screens_draw_upright(view, w, h);
+        view.source = whole;
+        SDL_SetRenderTarget(renderer, before);
+        SDL_FlushRenderer(renderer);
+        // (a fan from the middle: the outline is convex)
+        SDL_Vertex v[33];
+        const SDL_FColor white{1, 1, 1, 1};
+        auto vertex = [&](float x, float y) {
+            return SDL_Vertex{SDL_FPoint{x, y}, white, SDL_FPoint{(x - rects[i].x) / rects[i].w, (y - rects[i].y) / rects[i].h}};
+        };
+        v[0] = vertex(rects[i].x + rects[i].w * .5f, rects[i].y + rects[i].h * .5f);
+        for (int k = 0; k < n; ++k) v[k + 1] = vertex(pts[k].x, pts[k].y);
+        int idx[32 * 3];
+        for (int k = 0; k < n; ++k) idx[k * 3] = 0, idx[k * 3 + 1] = k + 1, idx[k * 3 + 2] = (k + 1) % n + 1;
+        SDL_RenderGeometry(renderer, pics[i], v, n + 1, idx, n * 3);
+    }
+}
+
 // (1.0.2) FSR 1 on the top screen as mh4u-app.ini has it ([Graphics] Upscale = fsr1, Fsr1Sharpness; fsr1.h), never with
 // PS1 style (the PS1 filter, Brick), as android_main.cpp's ApplyFsr1: at the start and when the settings close (the
 // panel sets its draft while it is open)
@@ -1612,7 +1662,9 @@ int main(int argc, char* argv[]) {
                 shared_screens_show_pixels(top_view, top.pixels, static_cast<int>(top.w), static_cast<int>(top.h));
                 new_picture = new_top = true;
             }
-            const bool want_bottom = bottom_shown || bottom_view.texture == nullptr || quick_items_needs_touch_screen();
+            SDL_FRect town_crops[2], town_rects[2];
+            const bool want_bottom = bottom_shown || bottom_view.texture == nullptr || quick_items_needs_touch_screen() ||
+                                     touch_town_buttons_parts(town_crops, town_rects);
             if (want_bottom && bottom.shared != nullptr) {
                 if (bottom.shared != bottom_view.picture && shared_screens_show(bottom_view, bottom.shared, bottom.region))
                     bottom_dirty = true;
@@ -1658,7 +1710,9 @@ int main(int argc, char* argv[]) {
             static bool every_frame = false;
             if (every_read != app_settings_version())
                 every_read = app_settings_version(), every_frame = app_setting_bool("Graphics", "QuickItemsEveryFrame", false);
-            const int mode = bottom_shown ? 0 : quick_items_needs_touch_screen() ? (every_frame ? 0 : 2) : 1;
+            SDL_FRect town_crops[2], town_rects[2];  // (the town's buttons: the touch screen's picture, as the quick items')
+            const bool piece = quick_items_needs_touch_screen() || touch_town_buttons_parts(town_crops, town_rects);
+            const int mode = bottom_shown ? 0 : piece ? (every_frame ? 0 : 2) : 1;
             if (mode == 2 && g_touch_mode.load(std::memory_order_relaxed) != 2) {
                 g_items_hot_until.store(SDL_GetTicks() + 600, std::memory_order_relaxed);
                 if (g_touch_mode.load(std::memory_order_relaxed) == 1) g_items_picture.store(false, std::memory_order_relaxed);
@@ -1845,6 +1899,7 @@ int main(int argc, char* argv[]) {
             shared_screens_draw(bottom_view, layout.bottom, win_w, win_h, layout.bottom_alpha);
         }
         if (g_items_picture.load(std::memory_order_relaxed)) quick_items_draw(bottom_view, win_w, win_h, display.opacity);
+        if (g_items_picture.load(std::memory_order_relaxed)) DrawTownButtons(renderer, bottom_view, win_w, win_h);
         static bool first_picture_told = false;
         if (top_view.texture != nullptr && !first_picture_told) {
             first_picture_told = true;

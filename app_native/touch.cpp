@@ -5012,59 +5012,100 @@ void hide_cues(ImDrawList *dl, ImFont *font, const State &s, float w, float h, u
 }
 
 #ifndef __ANDROID__
-// (MH4G, the PC) The town's touch screen's two buttons, World Map (bottom right there) and Menu (top right), as buttons at
-// the top screen's bottom left while the touch screen is hidden and would show its map page: a click on one is its
-// keybind (WorldMap: pc_input.cpp; Menu is START, which opens the same menu and skips a scene), the game gets no A. Each
-// shows its key, the settings' own (pc_bind_label).
+// (MH4G, the PC) The town's touch screen's two buttons, World Map (its bottom right) and Menu (its top right), shown at
+// the top screen's bottom right while the touch screen is hidden and would show its map page: their own pictures, cut
+// from the touch screen's (pc_main.cpp draws them: touch_town_buttons_parts), each with its key beside it in the game's
+// prompt look (a white disc or plate with the key, as the game's (A)), the settings' own key (pc_bind_label). A click on
+// one is its keybind (WorldMap: pc_input.cpp; Menu is START, which opens the same menu and skips a scene), no A.
 enum { TOWNB_WORLD_MAP, TOWNB_MENU, TOWNB_COUNT };
+// their parts of the touch screen (its pixels, 320 x 240; read from the watch mode's pictures and dumps)
+// (the World Map's octagon whole; of the Menu's plate, which the screen's edges cut at its top and right, the green inside
+// it alone: its frame drawn whole here, all four sides and corners)
+constexpr float TOWNB_CROP[TOWNB_COUNT][4] = {{258, 165, 320, 237}, {258, 1, 319, 27}};
 Rect world_map_button(int i = -1) {  // (-1: the two's box)
     if (g_s.edit || g_bottom.ok || g_top.w <= 0 || g_top.h <= 0 || !Port::Hooks::Mh4gMenus()) return {0, 0, 0, 0, false};
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
     if (g.place != Port::Hooks::GameState::PLACE_TOWN || g.town_panel != 2 || g.menu != 0) return {0, 0, 0, 0, false};
     const float u = std::min(g_top.w, g_top.h * 400.0f / 240.0f);  // (the console's 400 x 240 inside the picture)
-    const float bw = u * .13f, bh = u * .034f, gap = bh * .3f, x0 = g_top.x + (g_top.w - u) * .5f + u * .02f;
-    const float y1 = g_top.y + g_top.h - u * .03f;
-    if (i < 0) return {x0, y1 - 2 * bh - gap, x0 + bw, y1, true};
-    const float y0 = y1 - (TOWNB_COUNT - i) * bh - (TOWNB_COUNT - 1 - i) * gap;
-    return {x0, y0, x0 + bw, y0 + bh, true};
+    const float px = u / 400.0f * 1.1f;                             // (a touch-screen pixel, a little larger)
+    const float right = g_top.x + (g_top.w + u) * .5f - 6 * px, bottom = g_top.y + g_top.h - 6 * px;
+    const float wm_w = (TOWNB_CROP[0][2] - TOWNB_CROP[0][0]) * px, wm_h = (TOWNB_CROP[0][3] - TOWNB_CROP[0][1]) * px;
+    const float mn_w = (TOWNB_CROP[1][2] - TOWNB_CROP[1][0]) * px, mn_h = (TOWNB_CROP[1][3] - TOWNB_CROP[1][1]) * px;
+    const Rect wm{right - wm_w, bottom - wm_h, right, bottom, true};
+    (void)mn_w;  // (the plate as wide as the octagon: one column, its sides in line)
+    const Rect mn{right - wm_w, wm.y0 - 5 * px - mn_h, right, wm.y0 - 5 * px, true};
+    if (i == TOWNB_WORLD_MAP) return wm;
+    if (i == TOWNB_MENU) return mn;
+    return {std::min(wm.x0, mn.x0), mn.y0, right, bottom, true};
 }
 int world_map_button_at(float x, float y) {
     for (int i = 0; i < TOWNB_COUNT; i++)
         if (world_map_button(i).in(x, y)) return i;
     return -1;
 }
+// A key in the game's prompt look: a white disc (one letter) or a white plate (a word) with the key in dark ink, a soft
+// shadow under it; its right end at (x1, cy)
+void game_key_cap(ImDrawList *dl, ImFont *font, float x1, float cy, float h, const std::string &key) {
+    const float fs = h * .62f;
+    const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, key.c_str());
+    const float w = std::max(h, ts.x + h * .55f), r = h * .5f;
+    const ImVec2 p0(x1 - w, cy - r), p1(x1, cy + r);
+    dl->AddRectFilled(ImVec2(p0.x + h * .06f, p0.y + h * .08f), ImVec2(p1.x + h * .06f, p1.y + h * .08f), IM_COL32(0, 0, 0, 120), r);
+    dl->AddRectFilled(p0, p1, IM_COL32(246, 244, 236, 255), r);
+    dl->AddRect(p0, p1, IM_COL32(40, 30, 24, 255), r, std::max(1.0f, h * .07f));
+    dl->AddText(font, fs, ImVec2((p0.x + p1.x - ts.x) * .5f, cy - ts.y * .5f), IM_COL32(34, 26, 22, 255), key.c_str());
+}
+// A button's outline in the window (closed, clockwise): the World Map's octagon (its corners cut as the game's), the Menu's
+// plate with rounded corners; the picture is cut to it (pc_main.cpp) and its frame drawn on it
+int town_button_outline(int i, ImVec2 *out) {  // (at most 32 points)
+    const Rect r = world_map_button(i);
+    if (!r.ok) return 0;
+    const float w = r.x1 - r.x0, h = r.y1 - r.y0;
+    int n = 0;
+    if (i == TOWNB_WORLD_MAP) {
+        const float cx = w * .24f, cy = h * .2f;
+        const ImVec2 o[8] = {{r.x0 + cx, r.y0}, {r.x1 - cx, r.y0}, {r.x1, r.y0 + cy}, {r.x1, r.y1 - cy},
+                             {r.x1 - cx, r.y1}, {r.x0 + cx, r.y1}, {r.x0, r.y1 - cy}, {r.x0, r.y0 + cy}};
+        for (const ImVec2 &v : o) out[n++] = v;
+        return n;
+    }
+    const float rad = std::min(w, h) * .2f;
+    const ImVec2 c[4] = {{r.x1 - rad, r.y0 + rad}, {r.x1 - rad, r.y1 - rad}, {r.x0 + rad, r.y1 - rad}, {r.x0 + rad, r.y0 + rad}};
+    for (int k = 0; k < 4; k++)  // (each corner a quarter circle, from the top right on)
+        for (int s = 0; s <= 6; s++) {
+            const float a = (k - 1 + s / 6.0f) * 1.5707963f;
+            out[n++] = ImVec2(c[k].x + rad * std::cos(a), c[k].y + rad * std::sin(a));
+        }
+    return n;
+}
+// Its frame over the picture's edge: the game's dark line outside, a lighter rim inside it (the octagon's tan, the plate's
+// pale green, as the game's own rims)
+void town_button_frame(ImDrawList *dl, int i) {
+    ImVec2 pts[32];
+    const int n = town_button_outline(i, pts);
+    const Rect r = world_map_button(i);
+    if (n < 3 || !r.ok) return;
+    const float px = (r.x1 - r.x0) / (TOWNB_CROP[TOWNB_WORLD_MAP][2] - TOWNB_CROP[TOWNB_WORLD_MAP][0]);
+    const ImVec2 mid((r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f);
+    ImVec2 in[32];
+    for (int k = 0; k < n; k++) {  // (the rim: a little inside the line)
+        const float dx = pts[k].x - mid.x, dy = pts[k].y - mid.y, d = std::sqrt(dx * dx + dy * dy);
+        in[k] = d > 0 ? ImVec2(pts[k].x - dx / d * 2.2f * px, pts[k].y - dy / d * 2.2f * px) : pts[k];
+    }
+    const ImU32 rim = i == TOWNB_WORLD_MAP ? IM_COL32(236, 206, 150, 255) : IM_COL32(222, 238, 140, 255);
+    dl->AddPolyline(in, n, rim, 1.2f * px, ImDrawFlags_Closed);
+    dl->AddPolyline(pts, n, IM_COL32(34, 22, 14, 255), 2.0f * px, ImDrawFlags_Closed);
+}
 void draw_world_map_button(ImDrawList *dl, ImFont *font) {
+    ImFont *f = g_title_font ? g_title_font : font;  // (the serif: the game's own titles' look)
     for (int i = 0; i < TOWNB_COUNT; i++) {
         const Rect r = world_map_button(i);
         if (!r.ok) return;
-        const float h = r.y1 - r.y0, round = h * .3f, lw = std::max(1.0f, h * .05f);
-        dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(50, 25, 24, 215), round);
-        dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(196, 160, 82, 255), round, lw);
-        const ImVec2 c(r.x0 + h * .55f, (r.y0 + r.y1) * .5f);
-        const float gr = h * .3f;
-        const ImU32 ink = IM_COL32(236, 214, 160, 255);
-        if (i == TOWNB_WORLD_MAP) {  // (a globe: a circle, its equator and a meridian)
-            dl->AddCircle(c, gr, ink, 20, lw);
-            dl->AddLine(ImVec2(c.x - gr, c.y), ImVec2(c.x + gr, c.y), ink, lw * .8f);
-            dl->AddEllipse(c, ImVec2(gr * .45f, gr), ink, 0, 16, lw * .8f);
-        } else {  // (three lines: a menu)
-            for (int k = -1; k <= 1; k++)
-                dl->AddLine(ImVec2(c.x - gr, c.y + k * gr * .6f), ImVec2(c.x + gr, c.y + k * gr * .6f), ink, lw * 1.2f);
-        }
-        const char *label = i == TOWNB_WORLD_MAP ? ui_pick(false, "Mapa del mundo", "World map") : ui_pick(false, "Menú", "Menu");
-        const float fs = h * .5f;
-        const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, label);
-        const float tx0 = r.x0 + h * 1.05f;
-        dl->AddText(font, fs, ImVec2(tx0, c.y - ts.y * .5f), ink, label);
-        // (its key, in a cap at the right end)
+        town_button_frame(dl, i);
         const std::string key = pc_bind_label(i == TOWNB_WORLD_MAP ? BIND_WORLD_MAP : BIND_START);
         if (key.empty()) continue;
-        const float ks = h * .44f;
-        const ImVec2 kt = font->CalcTextSizeA(ks, FLT_MAX, 0, key.c_str());
-        const float kw = std::max(kt.x + h * .3f, h * .62f), kx1 = r.x1 - h * .14f, ky0 = r.y0 + h * .16f, ky1 = r.y1 - h * .16f;
-        dl->AddRectFilled(ImVec2(kx1 - kw, ky0), ImVec2(kx1, ky1), IM_COL32(236, 214, 160, 235), h * .14f);
-        dl->AddText(font, ks, ImVec2(kx1 - kw + (kw - kt.x) * .5f, (ky0 + ky1 - kt.y) * .5f), IM_COL32(50, 25, 24, 255),
-                    key.c_str());
+        const float h = std::min(r.y1 - r.y0, (world_map_button(TOWNB_MENU).y1 - world_map_button(TOWNB_MENU).y0)) * .9f;
+        game_key_cap(dl, f, r.x0 - h * .25f, (r.y0 + r.y1) * .5f, h, key);
     }
 }
 #endif
@@ -5486,6 +5527,23 @@ struct MenuDump {
 }  // namespace
 
 void touch_note_pointer(float x, float y) { g_pointer_x = x, g_pointer_y = y; }
+
+bool touch_town_buttons_parts(SDL_FRect crops[2], SDL_FRect rects[2]) {
+    for (int i = 0; i < TOWNB_COUNT; i++) {
+        const Rect r = world_map_button(i);
+        if (!r.ok) return false;
+        const float *c = TOWNB_CROP[i];
+        crops[i] = SDL_FRect{c[0] / 320.0f, c[1] / 240.0f, (c[2] - c[0]) / 320.0f, (c[3] - c[1]) / 240.0f};
+        rects[i] = SDL_FRect{r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0};
+    }
+    return true;
+}
+int touch_town_button_outline(int i, SDL_FPoint out[32]) {
+    ImVec2 pts[32];
+    const int n = town_button_outline(i, pts);
+    for (int k = 0; k < n; k++) out[k] = SDL_FPoint{pts[k].x, pts[k].y};
+    return n;
+}
 
 namespace {
 bool menu_dump_ask(bool any, const std::string &path) {
