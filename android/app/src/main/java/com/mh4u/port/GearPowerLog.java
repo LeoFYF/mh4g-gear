@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.PowerManager;
 import android.os.Process;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
 
@@ -32,6 +33,9 @@ final class GearPowerLog implements Runnable {
     private final HandlerThread worker = new HandlerThread("gear-power-log", Process.THREAD_PRIORITY_BACKGROUND);
     private final Handler handler;
     private volatile boolean running = true;
+    private long previousSampleMs = -1;
+    private long previousCharge;
+    private int previousMillivolts;
 
     private GearPowerLog(Activity game) {
         this.game = game;
@@ -86,9 +90,25 @@ final class GearPowerLog implements Runnable {
         String supply = plugged < 0 ? UNAVAILABLE : plugged == 0 ? "battery" : "plugged";
         String thermal = Build.VERSION.SDK_INT >= 29 && power != null
                 ? Integer.toString(power.getCurrentThermalStatus()) : UNAVAILABLE;
-        // Current is in microamps and voltage is in millivolts. This estimates whole-device discharge.
-        String discharge = plugged == 0 && current < 0 && current != Long.MIN_VALUE && millivolts > 0
-                ? units(-current * (double) millivolts / 1_000_000_000, "W") : UNAVAILABLE;
+        long now = SystemClock.elapsedRealtime();
+        boolean onBattery = plugged == 0 && millivolts > 0;
+        long elapsed = now - previousSampleMs;
+        String discharge = UNAVAILABLE;
+        String estimateSource = UNAVAILABLE;
+        if (onBattery && charge >= 0 && previousSampleMs >= 0
+                && elapsed > 0 && elapsed <= 2 * SAMPLE_INTERVAL_MS && previousCharge > charge) {
+            // Some fuel gauges report positive current while unplugged. An observed
+            // charge loss in microamp-hours and the interval voltage avoid that ambiguity.
+            double meanMillivolts = (previousMillivolts + (double) millivolts) / 2;
+            discharge = units((previousCharge - charge) * meanMillivolts * 0.0036 / elapsed, "W");
+            estimateSource = "charge_delta";
+        } else if (onBattery && current < 0 && current != Long.MIN_VALUE) {
+            discharge = units(-current * (double) millivolts / 1_000_000_000, "W");
+            estimateSource = "instantaneous_current";
+        }
+        previousSampleMs = onBattery && charge >= 0 ? now : -1;
+        previousCharge = charge;
+        previousMillivolts = millivolts;
         return "[power] supply=" + supply
                 + ", display=" + (hz > 0 ? units(hz, "Hz") : UNAVAILABLE)
                 + ", display_mode=" + (mode != null ? units(mode.getRefreshRate(), "Hz") : UNAVAILABLE)
@@ -98,7 +118,8 @@ final class GearPowerLog implements Runnable {
                 + ", current=" + currentText(current)
                 + ", average_current=" + currentText(average)
                 + ", remaining_charge=" + (charge >= 0 ? units(charge / 1000.0, "mAh") : UNAVAILABLE)
-                + ", estimated_discharge=" + discharge;
+                + ", estimated_discharge=" + discharge
+                + ", estimate_source=" + estimateSource;
     }
 
     private long property(int id) {
