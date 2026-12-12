@@ -210,6 +210,14 @@ constexpr u32 LOBBY_ROSTER_HASH = 0xF5D23813u;
 constexpr u32 TOWN_SETTINGS_GROUPS[] = {0xB386A59Eu /* ui002_custum */, 0x31E7A2CAu /* ui002_myset */,
                                         0xA901EFD9u /* ui002_seach */};
 constexpr int TOWN_SETTINGS_BLOCK = -1;  // (their own place, in Frame, not a table block)
+// (MH4G) Touch-screen pages of a town that are the touch screen's whole picture and only the stylus drives (the World
+// Map, the panel customisation and the panel sets the Settings' buttons open): while one is shown every group the game
+// draws on the touch screen goes to the top screen as it is (unscaled, the touch screen's 320 x 240 at its middle, over
+// the game's picture), clicked there as the stylus. Heavenfall's table leaves them on the touch screen (ui430 is touch
+// only there).
+constexpr u32 TOUCH_PAGE_GROUPS[] = {0x0A4A3626u /* ui430_l_worldmap */, 0x4DCD4A94u /* ui004_customize */,
+                                     0x523797F0u /* ui004_myset */};
+constexpr int TOUCH_PAGE_BLOCK = -2;  // (a group of no block, moved only while a touch page is shown)
 constexpr u32 MODE_TOWN = 2;
 std::string unmoved_line;
 
@@ -439,12 +447,17 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     std::vector<std::pair<u32, int>> placed;  // (group, block)
     placed.reserve(256);
     bool town_settings = false;  // (one of TOWN_SETTINGS_GROUPS shown)
+    bool touch_page = false;     // (one of TOUCH_PAGE_GROUPS shown)
+    std::vector<u32> unplaced;   // (MH4G: the groups of no block, for a touch page)
     for (u32 i = 0; i < count; ++i) {
         const u32 group = rd32(ctx, list + 4 * i);
         if (group == 0) continue;
         // ui540_yajirushi uses ui540_help's identical default placement.
         // Neither participates in a rule; state remains per actual group.
         const u32 hash = rd32(ctx, group);
+        if (jpn && (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) &&
+            std::find(std::begin(TOUCH_PAGE_GROUPS), std::end(TOUCH_PAGE_GROUPS), hash) != std::end(TOUCH_PAGE_GROUPS))
+            touch_page = true;
         if (jpn && std::find(std::begin(TOWN_SETTINGS_GROUPS), std::end(TOWN_SETTINGS_GROUPS), hash) !=
                        std::end(TOWN_SETTINGS_GROUPS)) {
             placed.emplace_back(group, TOWN_SETTINGS_BLOCK);
@@ -452,7 +465,10 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
             continue;
         }
         const int n = NameIndex(jpn && hash == 0x0202B801u ? 0xFA2EEEF5u : hash);
-        if (n < 0) continue;
+        if (n < 0 || Table::kNames[n].block == 0xFFFF) {
+            if (jpn) unplaced.push_back(group);  // (moved only on a touch page)
+            if (n < 0) continue;
+        }
         if (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) shown[n] = true;
         if (Table::kNames[n].block != 0xFFFF) placed.emplace_back(group, Table::kNames[n].block);
     }
@@ -501,12 +517,20 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         }
     }
 
+    // (a group of no block placed on a touch page, and given back once it is gone: it stays in `placed` while a note of
+    // ours is on it)
+    for (const u32 group : unplaced) {
+        const auto it = notes.find(group);
+        if (touch_page || (it != notes.end() && (it->second.view || it->second.priority)))
+            placed.emplace_back(group, TOUCH_PAGE_BLOCK);
+    }
     for (const auto& [group, block] : placed) {
         const u32 hash = rd32(ctx, group);
-        const bool own = block == TOWN_SETTINGS_BLOCK;
-        Place place = !own           ? Table::kDefaults[block]
-                      : town_settings ? Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 40, 0.75f, {-80.0f, -80.0f}, 30.0f}
-                                      : Place{F_KEEP, 0, 1.0f, {0.0f, 0.0f}, 0.0f};
+        const bool own = block < 0;
+        Place place = !own ? Table::kDefaults[block]
+                      : block == TOWN_SETTINGS_BLOCK && town_settings
+                          ? Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 40, 0.75f, {-80.0f, -80.0f}, 30.0f}
+                          : Place{F_KEEP, 0, 1.0f, {0.0f, 0.0f}, 0.0f};
         for (int c = 0; c < kChannels && !own; ++c) {
             if (chosen[c] < 0) continue;
             const Table::Screen& sc = Table::kScreens[chosen[c]];
@@ -540,6 +564,8 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         const u32 flags = rd32(ctx, group + GROUP_FLAGS);
         const u32 view = (flags & VIEW_MASK) >> VIEW_SHIFT;
         if (!note.view || view != note.written_view) note.game_view = view;  // (the game's own, or it set it again)
+        if (touch_page && note.game_view == VIEW_TOUCH)  // (a touch page: the touch screen's whole picture on the top one)
+            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 60, 1.0f, {0.0f, 0.0f}, 0.0f};
         u32 want = note.game_view;
         if (place.flags & F_HIDDEN) {
             want = VIEW_NONE;
