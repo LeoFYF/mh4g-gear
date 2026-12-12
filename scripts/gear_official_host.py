@@ -313,6 +313,9 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         _code(data, locate(0x64BD68), "940021a3", "94002485")
         _code(data, locate(0x64C7F4), "1a9f17e8", "52800028")
         _code(data, locate(0x64C804), "1a891173", "1a8912d3")
+    # update_shift has reset both sides to the saved geometry at this point.
+    # Always take its existing early return so drawing and hit testing agree.
+    hook(0x531D88, 0x34001508, locate(0x532028))
     _immediate(data, locate(0x567438), 0x7534, 0x6734)
 
     with tempfile.TemporaryDirectory() as temp:

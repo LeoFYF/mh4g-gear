@@ -1057,15 +1057,13 @@ struct Geo {
     ImVec2 c;
     float r;
 };
-// While the touch screen's corner shows, the controls placed from the side it is on move out from under it, all
-// together so that they keep their shape: above it (smaller when they don't fit there, down to MIN_FIT), else beside
-// it ([0] the left side's, [1] the right's: update_shift). Nothing moves in the layout itself
+// On desktop, the controls at each side can move or scale together around the touch screen's corner.
+// The saved layout supplies the controls' original positions on both platforms.
 struct Fit {
     float scale = 1;
     ImVec2 anchor, offset;  // (a point scaled about the anchor, then moved by the offset)
 };
 Fit g_fit[2];
-const float MIN_FIT = .6f;
 Geo place_raw(const Layout &l, int i, float w, float h);
 // (1.0.2) The settings button never moves by itself: it stays at its place, or the one the player gave it in the editor,
 // whatever is open (a menu of the game's, the touch screen's corner). Up to the first 1.0.2 builds it went to the
@@ -2788,11 +2786,13 @@ void edit_event(State &s, const SDL_Event &e, float x, float y) {
     f->kind = F_NONE;
 }
 
-// g_fit for this frame: each side's controls of the layout in use, when the touch screen's corner covers one of them,
-// move as one above or below it (the menus' few fit as they are), smaller when that is what it takes to fit there (the
-// hunt's, above a corner at the bottom: they keep to their edge), else beside it
+// On desktop, each side's controls can fit around the touch screen's corner as a group.
 void update_shift(const State &s) {
     g_fit[0] = g_fit[1] = Fit{};
+#ifdef __ANDROID__
+    (void)s;  // Keep touch controls at the player's places when the lower screen changes.
+#else
+    const float MIN_FIT = .6f;
     if (!g_bottom.ok || s.edit || s.w <= 0 || s.h <= 0) return;
     float m = .025f * s.h, edge = m * .4f;
     for (int side = 0; side < 2; side++) {
@@ -2820,6 +2820,7 @@ void update_shift(const State &s) {
             f.offset = ImVec2(side ? -(box.x1 - g_bottom.x0 + m) : g_bottom.x1 - box.x0 + m, 0);
         }
     }
+#endif
 }
 
 void window_size(State &s) {  // (the fingers' pixels: the window's, as android_main.cpp's are)
