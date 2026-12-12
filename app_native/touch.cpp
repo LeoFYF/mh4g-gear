@@ -5037,7 +5037,7 @@ void draw_world_map_button(ImDrawList *dl, ImFont *font) {
         if (!r.ok) return;
         const float h = r.y1 - r.y0, round = h * .3f, lw = std::max(1.0f, h * .05f);
         dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(50, 25, 24, 215), round);
-        dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(196, 160, 82, 255), round, 0, lw);
+        dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(196, 160, 82, 255), round, lw);
         const ImVec2 c(r.x0 + h * .55f, (r.y0 + r.y1) * .5f);
         const float gr = h * .3f;
         const ImU32 ink = IM_COL32(236, 214, 160, 255);
