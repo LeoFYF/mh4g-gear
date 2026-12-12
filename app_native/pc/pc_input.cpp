@@ -154,6 +154,7 @@ std::vector<Line> keyboard_lines() {
     row(L("Friends", "Amigos"), keys_of(b, BIND_TOWN_FRIENDS));
     row(L("Hunters for Hire", "Cazadores a sueldo"), keys_of(b, BIND_TOWN_HIRE));
     row(L("World map", "Mapa del mundo"), keys_of(b, BIND_WORLD_MAP));
+    row(L("Skip", "Saltar"), keys_of(b, BIND_SKIP));
     for (int k = 0; k < kCombos; k++) {
         const std::string keys = keys_of(b, BIND_COMBO1 + k);
         if (keys.empty()) continue;
@@ -341,6 +342,19 @@ void pc_bind_pressed(int bind) {
         g_tap_x = 290, g_tap_y = 201;
         g_tap_until = SDL_GetTicks() + kTapMs;
         std::fprintf(stderr, "[input] world map: a tap at %d, %d\n", g_tap_x, g_tap_y);
+        return;
+    }
+    if (bind == BIND_SKIP) {
+        // (MH4G: a scene of the town's - the canteen's meal - is skipped by its button at the touch screen's top right, or
+        // START. Not on the map's page at rest: the same corner is the START menu's button there)
+        const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+        if (g.place != Port::Hooks::GameState::PLACE_TOWN || g.town_panel == 2 || g.menu != 1) {
+            std::fprintf(stderr, "[input] skip: not now (place %d, touch page %d, menu %d)\n", g.place, g.town_panel, g.menu);
+            return;
+        }
+        g_tap_x = 290, g_tap_y = 14;
+        g_tap_until = SDL_GetTicks() + kTapMs;
+        std::fprintf(stderr, "[input] skip: a tap at %d, %d\n", g_tap_x, g_tap_y);
         return;
     }
     if (bind == BIND_WATCH) {

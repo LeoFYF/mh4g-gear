@@ -250,3 +250,5 @@ Watch mode	监控模式（自动截图）
 A diagnostic: while on, each new screen of the game (a menu, a window, the town's touch screen, a cutscene's buttons) is saved once as a picture and a dump of its layouts in the watch folder beside log.txt, with an index.txt. Press it again to stop.	诊断用：开启后，游戏每出现一个新画面（菜单、窗口、村里的下屏、过场里的按钮），就自动存一张截图和一份界面布局 dump 到 log.txt 旁边的 watch 文件夹，并记在 index.txt 里。再按一次停止。
 World map	世界地图
 In a town, opens the World Map, as its button at the touch screen's bottom right does.	在村里打开世界地图，等于点下屏右下角的世界地图按钮。
+Skip	跳过
+In a town, skips a scene such as the canteen's meal, as the button at the touch screen's top right does (START skips it too).	在村里跳过吃猫饭之类的动画，等于点下屏右上角的按钮（START 也能跳过）。

@@ -144,6 +144,11 @@ void pc_bind_help(int i, Row& row) {
     if (i == BIND_WORLD_MAP)
         row.help = en_es("In a town, opens the World Map, as its button at the touch screen's bottom right does.",
                          "En un pueblo, abre el mapa del mundo, como su botón abajo a la derecha de la pantalla táctil.");
+    if (i == BIND_SKIP)
+        row.help = en_es("In a town, skips a scene such as the canteen's meal, as the button at the touch screen's top right "
+                         "does (START skips it too).",
+                         "En un pueblo, salta una escena como la comida de la cantina, como el botón arriba a la derecha de la "
+                         "pantalla táctil (START también la salta).");
     if (i == BIND_WATCH)
         row.help = en_es("A diagnostic: while on, each new screen of the game (a menu, a window, the town's touch screen, a "
                          "cutscene's buttons) is saved once as a picture and a dump of its layouts in the watch folder beside "
