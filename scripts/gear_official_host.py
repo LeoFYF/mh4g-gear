@@ -143,6 +143,15 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     stock_touch_bar_finger = 0xc94440;
     stock_touch_bar_open = 0xc94448;
     stock_item_swipe = 0x546f48;
+    stock_touch_visible = 0xc9779a;
+    stock_touch_menu = 0xc97799;
+    stock_touch_stick_on = 0xc94410;
+    stock_touch_run_lock = 0xc945d1;
+    stock_touch_on_lock_circle = 0x546b68;
+    stock_touch_hit = 0x545778;
+    stock_touch_quick_items = 0x52edbc;
+    stock_touch_unclaimed = 0x52edd0;
+    stock_touch_assign_finger = 0x52ef54;
     stock_setting_int = 0x610e6c;
     stock_setting_set_int = 0x6115d4;
     stock_settings_save = 0x610814;
@@ -295,6 +304,10 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
 
     patch_runtime_messages(data, *(profile.RODATA if profile else (0xF9980, 0x424FBC)))
     if menu_font:
+        # The renderer already draws controls over both screens. Keep the stock
+        # draw and hit paths from dropping controls that overlap the lower one.
+        _code(data, locate(0x54013C), "aa0003e8 7100203f", "2a1f03e0 d65f03c0")
+        hook(0x545EF0, 0x340027C9, locate(0x5463E8))  # The menu pad inlines its own coverage check.
         _code(data, locate(0x64BF00), "1a9803e8", "1a9813e8")  # Verify an update only for the Japanese title.
         # Unknown code reaches the SHA-1 diagnostic. CIA metadata can differ between compatible copies.
         hook(0x64BF44, 0x37F80F79, locate(0x64C130))
@@ -359,6 +372,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             (0x51E04C, 0xB94000E9, "mh4g_compute_layout", False),
             (0x5172DC, 0x370000E0, "mh4g_idle_settings_check", False),
             (0x52E3C8, 0x941C6726, "mh4g_touch_frame", True),
+            (0x52EDB8, 0x540000C0, "mh4g_bottom_touch_priority", False),
             (0x52F754, 0x94005DFD, "mh4g_item_swipe", True),
             (0x52F794, 0x94005DED, "mh4g_item_swipe", True),
             (0x5443B4, 0x71002F9F, "mh4g_screen_edit_commit", False),

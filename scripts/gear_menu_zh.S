@@ -30,6 +30,56 @@ mh4g_item_swipe:
 .Litem_swipe:
     b stock_item_swipe
 
+// At the stock lower-screen bounds branch, keep the stylus path for empty space.
+// A visible control takes its finger through the existing button dispatch.
+.global mh4g_bottom_touch_priority
+mh4g_bottom_touch_priority:
+    b.ne .Ltouch_priority_quick_items
+    adrp x8, stock_touch_visible
+    ldrb w8, [x8, :lo12:stock_touch_visible]
+    cbz w8, .Ltouch_priority_unclaimed
+
+    adrp x8, stock_touch_run_lock
+    ldrb w8, [x8, :lo12:stock_touch_run_lock]
+    cbz w8, .Ltouch_priority_hit
+    adrp x8, stock_touch_stick_on
+    ldrb w8, [x8, :lo12:stock_touch_stick_on]
+    cbnz w8, .Ltouch_priority_hit
+    ldr q5, [sp, #0x10]
+    fmov s0, s5
+    mov s1, v5.s[1]
+    bl stock_touch_on_lock_circle
+    tbnz w0, #0, .Ltouch_priority_assign
+
+.Ltouch_priority_hit:
+    add x0, x24, #8                // State::layout
+    ldr q5, [sp, #0x10]             // touch position in window pixels
+    fmov s0, s5
+    mov s1, v5.s[1]
+    ldp s2, s3, [x24]              // window dimensions
+    mov w8, #0x28f6
+    movk w8, #0x3f9c, lsl #16      // stock 1.22 hit slop
+    fmov s4, w8
+    adrp x8, stock_touch_stick_on
+    ldrb w8, [x8, :lo12:stock_touch_stick_on]
+    cmp w8, #0
+    cset w2, eq                    // claim the visible stick while it is free
+    adrp x8, stock_touch_menu
+    ldrb w3, [x8, :lo12:stock_touch_menu]
+    mov w4, wzr                    // outside the editor
+    str xzr, [sp, #-16]!
+    mov x1, sp                     // part output also enables the attack seam
+    bl stock_touch_hit
+    add sp, sp, #16
+    tbnz w0, #31, .Ltouch_priority_unclaimed
+.Ltouch_priority_assign:
+    ldr q5, [sp, #0x10]
+    b stock_touch_assign_finger
+.Ltouch_priority_quick_items:
+    b stock_touch_quick_items
+.Ltouch_priority_unclaimed:
+    b stock_touch_unclaimed
+
 .global mh4g_idle_settings_check
 mh4g_idle_settings_check:
     tbnz w0, #0, .Lsettings_open

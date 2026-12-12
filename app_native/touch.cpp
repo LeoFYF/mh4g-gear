@@ -1213,8 +1213,11 @@ void set_screens(const UiScreens &sc) {
     if (g_bottom.ok) g_bottom_seen = g_bottom;
 }
 
-// A control under the touch screen's corner while it shows: not drawn, and a finger there is the game's
+// On desktop the lower-screen corner can cover a control.
 bool covered(const Layout &l, int i, float w, float h) {
+#ifdef __ANDROID__
+    return false;  // Android draws the controls above both game screens.
+#else
     if (!g_bottom.ok || i == C_SETTINGS) return false;  // (1.0.2: the settings button stays, over the corner if it is there)
     Geo g = place(l, i, w, h);
     if (i == C_ATTACK) {
@@ -1232,6 +1235,7 @@ bool covered(const Layout &l, int i, float w, float h) {
         return t.x1 > g_bottom.x0 && t.x0 < g_bottom.x1 && t.y1 > g_bottom.y0 && t.y0 < g_bottom.y1;
     }
     return g_bottom.near(g.c, g.r);
+#endif
 }
 
 // What a control's art takes on the screen (its badge and START's plate included)
@@ -2881,8 +2885,20 @@ bool finger_event(const SDL_Event &e) {
             const Geo g = place(s.layout, C_SETTINGS, s.w, s.h);
             gear = hypotf(x - g.c.x, y - g.c.y) < g.r * 1.22f;
         }
-        if (!gear && g_bottom.in(x, y)) return false;  // (the touch screen's corner: the game's stylus, android_main.cpp)
-        if (!gear && quick_items_hit(x, y)) return false;  // (the quick items' piece: the same, its part of the touch screen)
+        if (!gear) {
+            if (g_bottom.in(x, y)) {
+#ifdef __ANDROID__
+                int part = 0;
+                if (!s.visible) return false;
+                const bool run_lock = s.run_lock && !s.stick_on && on_lock_circle(s, x, y);
+                if (!run_lock && hit(s.layout, x, y, s.w, s.h, &part, 1.22f, !s.stick_on, s.menu) < 0) return false;
+#else
+                return false;
+#endif
+            } else if (quick_items_hit(x, y)) {
+                return false;
+            }
+        }
         Finger *f = nullptr;
         for (Finger &g : s.f)
             if (g.kind == F_NONE) { f = &g; break; }
