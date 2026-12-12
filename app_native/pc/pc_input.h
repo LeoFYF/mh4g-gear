@@ -18,6 +18,8 @@
 
 // controls.cpp: a key or mouse button on one of the PC's keybinds went down (not while typing, nor in the settings)
 void pc_bind_pressed(int bind);
+// The first key of a keybind (the Town set), as the list of the controls names it; "" none. Read again every half second.
+std::string pc_bind_label(int bind);
 // ui.cpp's ui_event, first: the list's own events while it shows (true: taken)
 bool pc_input_event(const SDL_Event& e);
 // ui.cpp's ui_frame, in ImGui's frame, over the touch controls and under the settings: the list, the first starts' line

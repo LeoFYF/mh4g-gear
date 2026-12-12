@@ -154,7 +154,7 @@ std::vector<Line> keyboard_lines() {
     row(L("Friends", "Amigos"), keys_of(b, BIND_TOWN_FRIENDS));
     row(L("Hunters for Hire", "Cazadores a sueldo"), keys_of(b, BIND_TOWN_HIRE));
     row(L("World map", "Mapa del mundo"), keys_of(b, BIND_WORLD_MAP));
-    row(L("Skip", "Saltar"), keys_of(b, BIND_SKIP));
+    row(L("Menu / skip", "Menú / saltar"), keys_of(b, BIND_SKIP));
     for (int k = 0; k < kCombos; k++) {
         const std::string keys = keys_of(b, BIND_COMBO1 + k);
         if (keys.empty()) continue;
@@ -293,6 +293,17 @@ void draw_help() {
 
 }  // namespace
 
+std::string pc_bind_label(int bind) {
+    static Keybinds b;
+    static Uint64 read_at = 0;
+    const Uint64 now = SDL_GetTicks();
+    if (read_at == 0 || now - read_at > 500) b = controls_read_binds(), read_at = now;  // (a change in the settings soon)
+    if (bind < 0 || bind >= BINDS) return "";
+    for (int k = 0; k < kBindKeys; k++)
+        if (b.keys[bind][k]) return key_label(b.keys[bind][k]);
+    return "";
+}
+
 void pc_bind_pressed(int bind) {
     if (bind == BIND_HELP) {
         help_set(!g_help, "its key");
@@ -345,16 +356,17 @@ void pc_bind_pressed(int bind) {
         return;
     }
     if (bind == BIND_SKIP) {
-        // (MH4G: a scene of the town's - the canteen's meal - is skipped by its button at the touch screen's top right, or
-        // START. Not on the map's page at rest: the same corner is the START menu's button there)
+        // (MH4G: the town's touch screen's top-right button. On the map's page at rest it is Menu (the START menu); in a
+        // scene of the town's - the canteen's meal - it skips it, as START does)
         const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
-        if (g.place != Port::Hooks::GameState::PLACE_TOWN || g.town_panel == 2 || g.menu != 1) {
-            std::fprintf(stderr, "[input] skip: not now (place %d, touch page %d, menu %d)\n", g.place, g.town_panel, g.menu);
+        if (g.place != Port::Hooks::GameState::PLACE_TOWN) {
+            std::fprintf(stderr, "[input] menu / skip: not now (not in a town)\n");
             return;
         }
-        g_tap_x = 290, g_tap_y = 14;
+        g_tap_x = 287, g_tap_y = 15;
         g_tap_until = SDL_GetTicks() + kTapMs;
-        std::fprintf(stderr, "[input] skip: a tap at %d, %d\n", g_tap_x, g_tap_y);
+        std::fprintf(stderr, "[input] menu / skip: a tap at %d, %d (touch page %d, menu %d)\n", g_tap_x, g_tap_y, g.town_panel,
+                     g.menu);
         return;
     }
     if (bind == BIND_WATCH) {

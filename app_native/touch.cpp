@@ -94,6 +94,10 @@
 #include "unzip.h"           // (a profile's .zip: Import, 1.0.2)
 #include "zipw.h"            // (...and Export)
 #include <ctime>
+#ifndef __ANDROID__
+#include "pc_input.h"  // (pc_bind_pressed: the World Map button's action)
+#include "ui_zh.h"
+#endif
 #include "mh4n/host.h"
 #include "mh4n/present.h"
 #include "mh4n/registry.h"
@@ -2862,6 +2866,9 @@ void pad_hidden_tap(State &s, uint64_t now) {
     fprintf(stderr, "[touch] taps on the game with the controls hidden by a controller (%s): the notice said why\n",
             name.empty() ? "?" : name.c_str());
 }
+#ifndef __ANDROID__
+int world_map_button_at(float x, float y);  // (below, with draw)
+#endif
 bool finger_event(const SDL_Event &e) {
     State &s = g_s;
 #ifndef __ANDROID__
@@ -2877,6 +2884,15 @@ bool finger_event(const SDL_Event &e) {
     if (s.w <= 0 || s.h <= 0) return false;
     uint64_t now = SDL_GetTicksNS();
     float x = e.tfinger.x * s.w, y = e.tfinger.y * s.h;
+#ifndef __ANDROID__
+    if (e.tfinger.touchID == SDL_MOUSE_TOUCHID && e.type == SDL_EVENT_FINGER_DOWN) {  // (the town's buttons: their keys, no A)
+        const int b = world_map_button_at(x, y);
+        if (b >= 0) {
+            pc_bind_pressed(b == 0 ? BIND_WORLD_MAP : BIND_SKIP);
+            return true;
+        }
+    }
+#endif
     if (s.edit) {
         s.last_ns = now;
         edit_event(s, e, x, y);
@@ -4994,6 +5010,63 @@ void hide_cues(ImDrawList *dl, ImFont *font, const State &s, float w, float h, u
     if (two) text_center(dl, font, fs, ImVec2(w * .5f, cy + fs * 1.25f), fade(GOLD, a), two);
 }
 
+#ifndef __ANDROID__
+// (MH4G, the PC) The town's touch screen's two buttons, World Map (bottom right there) and Menu (top right), as buttons at
+// the top screen's bottom left while the touch screen is hidden and would show its map page: a click on one is its
+// keybind (WorldMap, Skip: pc_input.cpp), the game gets no A. Each shows its key, the settings' own (pc_bind_label).
+enum { TOWNB_WORLD_MAP, TOWNB_MENU, TOWNB_COUNT };
+Rect world_map_button(int i = -1) {  // (-1: the two's box)
+    if (g_s.edit || g_bottom.ok || g_top.w <= 0 || g_top.h <= 0 || !Port::Hooks::Mh4gMenus()) return {0, 0, 0, 0, false};
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    if (g.place != Port::Hooks::GameState::PLACE_TOWN || g.town_panel != 2 || g.menu != 0) return {0, 0, 0, 0, false};
+    const float u = std::min(g_top.w, g_top.h * 400.0f / 240.0f);  // (the console's 400 x 240 inside the picture)
+    const float bw = u * .13f, bh = u * .034f, gap = bh * .3f, x0 = g_top.x + (g_top.w - u) * .5f + u * .02f;
+    const float y1 = g_top.y + g_top.h - u * .03f;
+    if (i < 0) return {x0, y1 - 2 * bh - gap, x0 + bw, y1, true};
+    const float y0 = y1 - (TOWNB_COUNT - i) * bh - (TOWNB_COUNT - 1 - i) * gap;
+    return {x0, y0, x0 + bw, y0 + bh, true};
+}
+int world_map_button_at(float x, float y) {
+    for (int i = 0; i < TOWNB_COUNT; i++)
+        if (world_map_button(i).in(x, y)) return i;
+    return -1;
+}
+void draw_world_map_button(ImDrawList *dl, ImFont *font) {
+    for (int i = 0; i < TOWNB_COUNT; i++) {
+        const Rect r = world_map_button(i);
+        if (!r.ok) return;
+        const float h = r.y1 - r.y0, round = h * .3f, lw = std::max(1.0f, h * .05f);
+        dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(50, 25, 24, 215), round);
+        dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(196, 160, 82, 255), round, 0, lw);
+        const ImVec2 c(r.x0 + h * .55f, (r.y0 + r.y1) * .5f);
+        const float gr = h * .3f;
+        const ImU32 ink = IM_COL32(236, 214, 160, 255);
+        if (i == TOWNB_WORLD_MAP) {  // (a globe: a circle, its equator and a meridian)
+            dl->AddCircle(c, gr, ink, 20, lw);
+            dl->AddLine(ImVec2(c.x - gr, c.y), ImVec2(c.x + gr, c.y), ink, lw * .8f);
+            dl->AddEllipse(c, ImVec2(gr * .45f, gr), ink, 0, 16, lw * .8f);
+        } else {  // (three lines: a menu)
+            for (int k = -1; k <= 1; k++)
+                dl->AddLine(ImVec2(c.x - gr, c.y + k * gr * .6f), ImVec2(c.x + gr, c.y + k * gr * .6f), ink, lw * 1.2f);
+        }
+        const char *label = i == TOWNB_WORLD_MAP ? ui_pick(false, "Mapa del mundo", "World map") : ui_pick(false, "Menú", "Menu");
+        const float fs = h * .5f;
+        const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, label);
+        const float tx0 = r.x0 + h * 1.05f;
+        dl->AddText(font, fs, ImVec2(tx0, c.y - ts.y * .5f), ink, label);
+        // (its key, in a cap at the right end)
+        const std::string key = pc_bind_label(i == TOWNB_WORLD_MAP ? BIND_WORLD_MAP : BIND_SKIP);
+        if (key.empty()) continue;
+        const float ks = h * .44f;
+        const ImVec2 kt = font->CalcTextSizeA(ks, FLT_MAX, 0, key.c_str());
+        const float kw = std::max(kt.x + h * .3f, h * .62f), kx1 = r.x1 - h * .14f, ky0 = r.y0 + h * .16f, ky1 = r.y1 - h * .16f;
+        dl->AddRectFilled(ImVec2(kx1 - kw, ky0), ImVec2(kx1, ky1), IM_COL32(236, 214, 160, 235), h * .14f);
+        dl->AddText(font, ks, ImVec2(kx1 - kw + (kw - kt.x) * .5f, (ky0 + ky1 - kt.y) * .5f), IM_COL32(50, 25, 24, 255),
+                    key.c_str());
+    }
+}
+#endif
+
 void draw(State &s, float w, float h) {
     ImFont *font = ImGui::GetFont();
     ImFont *title = g_title_font ? g_title_font : font;
@@ -5001,6 +5074,9 @@ void draw(State &s, float w, float h) {
     g_draw_menu = s.menu, g_draw_bottom = g_bottom.ok, g_draw_skip = Port::Hooks::SkipOffered();
     g_draw_map_hidden = s.edit ? s.hud_at[HP_MAP][3] != 0 : g_game.hud[HP_MAP].hidden != 0;
     pics_sweep();  // (the players' pictures no longer shown given back)
+#ifndef __ANDROID__
+    draw_world_map_button(dl, font);
+#endif
     if (s.edit) {
         draw_editor(dl, font, title, s, w, h);
         return;
