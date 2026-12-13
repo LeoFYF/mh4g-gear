@@ -235,7 +235,16 @@ constexpr u32 QUEST_LISTS[] = {0xA98B3F04u /* ui409_list */, 0x3138BB2Eu /* ui41
 // box at the top screen's bottom left (ui006_help00's, 4,196 - 196,234), one column at its left as the player marked it:
 // the button small at the top (8,194 - 64,210), the keys' help under it (8,212 - 63,233)
 constexpr u32 COMBINE_LISTS[] = {0xDE1AC958u, 0x31276CB8u, 0x43E1A880u /* ui021_sort: the list's order, top right */};
-constexpr u32 RESET_ORDER = 0xB386A59Eu, KEY_ASSIGN = 0xA45BBB3Fu;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
+constexpr u32 RESET_ORDER = 0xB386A59Eu, KEY_ASSIGN = 0xA45BBB3Fu;
+// (MH4G) The guild quest info's held quests (ui532: the list's board, its rows, their check boxes, its cursor, its arrows
+// and buttons), on the touch screen alone in the table: at the top screen's left, beside the info sheet (0.72: the touch
+// screen's 0,38 - 320,203 to 4,44 - 234,163)
+constexpr u32 HELD_QUESTS[] = {0xB2EA78EDu /* ui532_hozonquest */, 0x0A208193u /* ui532_hozon_p */,
+                               0xABB44C97u /* ui532_box */, 0x5665B927u /* ui532_sel */, 0x1A78EA84u /* ui532_kyotsu */};
+constexpr int HELD_QUESTS_BLOCK = -3;
+// (MH4G) The canteen's cost sheet (ui418_kami_p): with it shown the yes / no box's Yes keeps the order's place, left of
+// No (the prompt's places it over No, under the sheet)
+constexpr u32 CANTEEN_COST = 0xEDB00E3Eu;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
 constexpr u32 MODE_TOWN = 2;
 std::string unmoved_line;
 
@@ -468,6 +477,8 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     bool touch_page = false;     // (one of TOUCH_PAGE_GROUPS shown)
     std::vector<u32> unplaced;   // (MH4G: the groups of no block, for a touch page)
     bool quest_list = false;     // (one of QUEST_LISTS shown)
+    bool held_quests = false;    // (one of HELD_QUESTS shown)
+    bool canteen_cost = false;   // (CANTEEN_COST shown)
     int combine = 0;             // (how many of COMBINE_LISTS shown: 3 the combining screen (from the pouch: no sort, 2
                                  // lines of words in the box, left alone))
     for (u32 i = 0; i < count; ++i) {
@@ -479,6 +490,12 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (jpn && (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN)) {
             quest_list |= std::find(std::begin(QUEST_LISTS), std::end(QUEST_LISTS), hash) != std::end(QUEST_LISTS);
             combine += std::find(std::begin(COMBINE_LISTS), std::end(COMBINE_LISTS), hash) != std::end(COMBINE_LISTS);
+            held_quests |= std::find(std::begin(HELD_QUESTS), std::end(HELD_QUESTS), hash) != std::end(HELD_QUESTS);
+            canteen_cost |= hash == CANTEEN_COST;
+        }
+        if (jpn && std::find(std::begin(HELD_QUESTS), std::end(HELD_QUESTS), hash) != std::end(HELD_QUESTS)) {
+            placed.emplace_back(group, HELD_QUESTS_BLOCK);
+            continue;
         }
         if (jpn && (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) &&
             std::find(std::begin(TOUCH_PAGE_GROUPS), std::end(TOUCH_PAGE_GROUPS), hash) != std::end(TOUCH_PAGE_GROUPS))
@@ -601,6 +618,10 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.32f, {-142.7f, -142.7f}, 102.2f};
         if (jpn && combine == 3 && hash == KEY_ASSIGN)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.5f, {-215.0f, -215.0f}, 89.0f};
+        if (block == HELD_QUESTS_BLOCK && held_quests)
+            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 40, 0.72f, {-80.8f, -80.8f}, -17.0f};
+        if (jpn && canteen_cost && hash == 0x5547DCD4u && (place.flags & F_TOP))
+            place.tx[0] = place.tx[1] = 35.0f, place.ty = 52.3f;
         const bool ok_back =
             jpn && std::find(std::begin(OK_BACK_BUTTONS), std::end(OK_BACK_BUTTONS), hash) != std::end(OK_BACK_BUTTONS);
         if (ok_back && in_town && touch_content_up && !(place.flags & (F_TOP | F_HIDDEN)))
