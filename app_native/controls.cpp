@@ -73,6 +73,7 @@ struct Settings {
     bool mouse_hunt = true;                         // (the PC) [Mouse] Capture hunt (the default) or click
     bool menu_mouse = true;                         // (the PC) [Mouse] MenuMouse (controls_menu_mouse)
     bool fast_menu_cursor = true;                   // (the PC) [Mouse] FastMenuCursor (controls_fast_menu_cursor)
+    int pre_input_ms = 400;                         // (the PC) [Controls] PreInput: off 0, short 250, normal 400, long 600
 #endif
 };
 Settings g_set;
@@ -137,6 +138,7 @@ void read_settings() {
     s.mouse_hunt = SDL_strcasecmp(app_setting("Mouse", "Capture", "hunt").c_str(), "click") != 0;
     s.menu_mouse = app_setting_bool("Mouse", "MenuMouse", true);
     s.fast_menu_cursor = app_setting_bool("Mouse", "FastMenuCursor", true);
+    s.pre_input_ms = controls_pre_input_ms(app_setting("Controls", "PreInput", "normal"));
 #endif
     static bool read_once = false;  // (the first read: no change to say)
     if (read_once && !(s.binds == g_set.binds)) std::fprintf(stderr, "[Info] Controls: the keybinds changed\n");
@@ -608,6 +610,114 @@ u32 code_bits(int code) {
     }
     return b;
 }
+
+#ifndef __ANDROID__
+// ---- (the PC) the pre-input ([Controls] PreInput): in a hunt, A, B, X or Y pressed while the hunter is in a move
+// (an attack, a roll, an item's use...) is kept for a moment; if the game lets it go by (the move goes on as it was)
+// and the hunter comes back to an idle action (standing, walking, the weapon out or away) within that moment, the
+// press is made again then, once: the next move starts as the last one ends. R held with it (R+X, R+A) goes with it.
+// A press the game takes (the move changes to another, not idle) is forgotten. The idle actions are learned: an
+// action the hunter stays in for kIdleLearnMs with no button held (standing, walking; per weapon class, the drawn
+// ones are its own), and the sheathed stand and runs (0x43, 0x42, 0x04) from the start.
+namespace pre {
+constexpr u32 kFace = mh4n::kPadA | mh4n::kPadB | mh4n::kPadX | mh4n::kPadY;
+constexpr u32 kCarry = mh4n::kPadR;
+constexpr u32 kAnyButton = kFace | mh4n::kPadL | mh4n::kPadR | ZL_BIT | ZR_BIT;
+constexpr Uint64 kIdleLearnMs = 1000, kGapMs = 40;
+std::vector<u32> g_idle = {0x43, 0x42, 0x04};  // (keys: action, or weapon << 16 | action for the weapon's own, 0x500 up)
+u32 g_key = ~0u;         // the hunter's action now (key), ~0 none (no hunt, a menu)
+Uint64 g_key_since = 0;  // since when
+Uint64 g_button_at = 0;  // a button last held (kAnyButton)
+u32 g_bits = 0;          // the press kept, 0 none
+u32 g_bits_key = 0;      // the action it was pressed in
+Uint64 g_until = 0;
+int g_phase = 0;         // the press made again: 1 let go first (still held), 2 pressed
+u32 g_fire = 0, g_phase_frame = 0;
+Uint64 g_phase_ms = 0;
+u32 key_of(const Port::Hooks::GameState& g) {
+    if (g.place != Port::Hooks::GameState::PLACE_QUEST || g.menu != 0 || g.action < 0 || g.weapon < 0) return ~0u;
+    const u32 a = static_cast<u32>(g.action) & 0xffff;
+    return a >= 0x500 ? static_cast<u32>(g.weapon) << 16 | a : a;
+}
+bool idle(u32 key) { return key != ~0u && std::find(g_idle.begin(), g_idle.end(), key) != g_idle.end(); }
+bool bow_raised(u32 key) {  // (a bow's aim, draw and shots: no button held in them with Bow Controls Type 2, never idle)
+    static const u32 BOW[] = {0x565, 0x569, 0x505, 0x573, 0x56c, 0x576};
+    return std::find(std::begin(BOW), std::end(BOW), key & 0xffff) != std::end(BOW);
+}
+const char* names(u32 b) {
+    static char s[24];
+    s[0] = 0;
+    if (b & mh4n::kPadR) std::strcat(s, "R+");
+    if (b & mh4n::kPadA) std::strcat(s, "A");
+    if (b & mh4n::kPadB) std::strcat(s, "B");
+    if (b & mh4n::kPadX) std::strcat(s, "X");
+    if (b & mh4n::kPadY) std::strcat(s, "Y");
+    return s;
+}
+void drop(const char* why) {
+    if (g_bits) std::fprintf(stderr, "[Info] Controls: pre-input %s dropped (%s)\n", names(g_bits), why);
+    g_bits = 0;
+}
+// bits: the game's buttons this turn, before; prev: the last turn's out. The buttons with the pre-input's
+u32 apply(u32 bits, u32 prev, Uint64 now) {
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    const u32 key = key_of(g);
+    if (bits & kAnyButton) g_button_at = now;
+    if (key != g_key) {
+        g_key = key, g_key_since = now;
+    } else if (key != ~0u && !idle(key) && !bow_raised(key) && now - g_key_since >= kIdleLearnMs &&
+               now - g_button_at >= kIdleLearnMs) {
+        g_idle.push_back(key);
+        std::fprintf(stderr, "[Info] Controls: pre-input: action %04X (weapon %d) learned as idle\n", key & 0xffff, g.weapon);
+    }
+    if (g_phase) {  // (the press made again: let go, then pressed)
+        if (key == ~0u) {
+            g_phase = 0;
+        } else if (g_phase == 1) {
+            if (g.frame - g_phase_frame >= 2 && now - g_phase_ms >= kGapMs) g_phase = 2, g_phase_frame = g.frame, g_phase_ms = now;
+            else bits &= ~(g_fire & kFace);
+        }
+        if (g_phase == 2) {
+            if (g.frame - g_phase_frame >= 2 && now - g_phase_ms >= kMinPressMs) g_phase = 0;
+            else bits |= g_fire;
+        }
+        return bits;
+    }
+    if (g_set.pre_input_ms <= 0 || key == ~0u) {
+        if (key == ~0u) drop("no hunt, or a menu");
+        else g_bits = 0;
+        return bits;
+    }
+    if (const u32 fresh = bits & ~prev & kFace) {  // (a press now: kept unless the hunter is idle, the game's at once)
+        if (idle(key)) {
+            g_bits = 0;
+        } else {
+            g_bits = fresh | (bits & kCarry), g_bits_key = key, g_until = now + g_set.pre_input_ms;
+            if (g_debug) std::fprintf(stderr, "[Info] Controls: pre-input %s kept in action %04X\n", names(g_bits), key & 0xffff);
+        }
+        return bits;
+    }
+    if (!g_bits) return bits;
+    if (now > g_until) {
+        drop("its time is over");
+    } else if (key != g_bits_key) {
+        if (!idle(key)) {
+            char why[48];
+            std::snprintf(why, sizeof why, "the move went on to %04X", key & 0xffff);
+            drop(why);
+        } else {
+            std::fprintf(stderr, "[Info] Controls: pre-input %s made again (%04X -> idle %04X)\n", names(g_bits),
+                         g_bits_key & 0xffff, key & 0xffff);
+            g_fire = g_bits, g_bits = 0;
+            g_phase = prev & g_fire & kFace ? 1 : 2, g_phase_frame = g.frame, g_phase_ms = now;
+            if (g_phase == 1) bits &= ~(g_fire & kFace);
+            else bits |= g_fire;
+        }
+    }
+    return bits;
+}
+}  // namespace pre
+#endif
 
 // The keyboard types into a text (the settings' keyboard, the game's text on the phone's keyboard): its keys are not the
 // game's buttons meanwhile
@@ -1632,6 +1742,9 @@ ControlsInput controls_input(std::uint32_t game_frame) {
     }
     bits &= ~g_suppress;
     if (g_chord) bits &= ~chord_bits;
+#ifndef __ANDROID__
+    bits = pre::apply(bits, g_out_buttons, now);  // (the pre-input: a press kept through a move, made again as it ends)
+#endif
     if (g_debug) {
         static u32 said = 0;
         if (bits != said) std::fprintf(stderr, "[Info] Controls: the game's buttons %s\n", script_names(bits).c_str());
@@ -1920,6 +2033,10 @@ void controls_mouse_toggle_free() {
 void controls_shortcut_used() { mods_spend(); }
 void controls_press(std::uint32_t bits) { pressed(bits); }
 bool controls_menu_mouse() { return g_set.menu_mouse; }
+int controls_pre_input_ms(const std::string& v) {
+    const char* s = v.c_str();
+    return !SDL_strcasecmp(s, "off") ? 0 : !SDL_strcasecmp(s, "short") ? 250 : !SDL_strcasecmp(s, "long") ? 600 : 400;
+}
 bool controls_fast_menu_cursor() { return g_set.menu_mouse && g_set.fast_menu_cursor; }
 bool controls_menu_presses(int down, int right, bool then_a) {
     if (!controls_menu_mouse_engaged()) return false;

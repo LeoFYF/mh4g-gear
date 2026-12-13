@@ -163,6 +163,7 @@ const char* const TOWN_KEYS[] = {"select", "l3", "r3", "off"};  // [Controls] To
 #ifndef __ANDROID__
 // (the PC) [Controls] ButtonIcons: the controller's buttons in the menu's guides, by its own look (auto: the one in use's)
 const char* const ICON_KEYS[] = {"auto", "xbox", "playstation", "bayx", "game"};
+const char* const PRE_INPUT_KEYS[] = {"off", "short", "normal", "long"};  // [Controls] PreInput (controls.h)
 #endif
 
 // The touch controls' buttons that can be hidden (touch.cpp's TB_KEY, show_<key>), and whether each shows at first
@@ -271,6 +272,7 @@ struct Draft {
     int cursor_style = 0;                           // (the PC) [Mouse] CursorStyle: 0 hunter (drawn, pc_cursor.h), 1 system
     bool menu_mouse = true;                         // (the PC) [Mouse] MenuMouse (controls.h controls_menu_mouse)
     bool fast_menu_cursor = true;                   // (the PC) [Mouse] FastMenuCursor (controls.h controls_fast_menu_cursor)
+    int pre_input = 2;                              // (the PC) [Controls] PreInput, PRE_INPUT_KEYS' index (controls_pre_input_ms)
 #endif
     int combo_pad[kCombos] = {};  // and a controller's button for each: [Controls] Combo<n>Pad (controls.h)
     // mh4u-app.ini's [Network] (net_rooms.h): no room comes with the app; the lobby: empty the default (lobby_url); the
@@ -1011,6 +1013,7 @@ Draft load() {
     d.mouse_capture = SDL_strcasecmp(app_setting("Mouse", "Capture", "hunt").c_str(), "click") == 0 ? 1 : 0;
     d.menu_mouse = app_setting_bool("Mouse", "MenuMouse", true);
     d.fast_menu_cursor = app_setting_bool("Mouse", "FastMenuCursor", true);
+    d.pre_input = std::max(0, index_of(PRE_INPUT_KEYS, app_setting("Controls", "PreInput", "normal")));
     d.cursor_style = SDL_strcasecmp(app_setting("Mouse", "CursorStyle", "hunter").c_str(), "system") == 0 ? 1 : 0;
 #endif
     d.language = std::max(0, index_of(LANGUAGE_KEYS, app_setting("Interface", "Language", LANGUAGE_DEFAULT)));
@@ -1270,6 +1273,7 @@ bool save() {
     if (d.menu_mouse != o.menu_mouse) app_setting_set("Mouse", "MenuMouse", d.menu_mouse ? "on" : "off");
     if (d.fast_menu_cursor != o.fast_menu_cursor)
         app_setting_set("Mouse", "FastMenuCursor", d.fast_menu_cursor ? "on" : "off");
+    if (d.pre_input != o.pre_input) app_setting_set("Controls", "PreInput", PRE_INPUT_KEYS[d.pre_input]);
     if (d.cursor_style != o.cursor_style) app_setting_set("Mouse", "CursorStyle", d.cursor_style ? "system" : "hunter");
 #endif
     app_setting_set("Interface", "Language", LANGUAGE_KEYS[d.language]);

@@ -70,6 +70,27 @@ void pc_mouse_rows(std::vector<Row>& r) {
         "Con el ratón en los menús, el cursor del juego salta al instante a la opción bajo el puntero en lugar de avanzar "
         "paso a paso. Cada lista lo aprende la primera vez que la recorres (unos pasos con las teclas o el puntero); una "
         "lista donde no funciona sigue avanzando paso a paso.");
+    {
+        const std::vector<std::string> names = {en_es("Off", "Desactivada"), en_es("Short (0.25 s)", "Corta (0,25 s)"),
+                                                en_es("Normal (0.4 s)", "Normal (0,4 s)"), en_es("Long (0.6 s)", "Larga (0,6 s)")};
+        Row row;
+        row.id = "pad.preinput", row.title = en_es("Pre-input in hunts", "Preentrada en las cacerías"), row.key = "PreInput";
+        const int sel = std::clamp(s.draft.pre_input, 0, 3);
+        row.value = names[sel];
+        row.adjust = [sel](int d) { s.draft.pre_input = (sel + d + 4) % 4; };
+        row.help = en_es("In a hunt, A, B, X or Y pressed while the hunter is still in a move (an attack, a roll, an item) "
+                         "and ignored by the game is kept this long: when the move ends, it is pressed again, so the next "
+                         "one starts at once. A press the game takes as it is (a combo) is not repeated. With the keyboard, "
+                         "the mouse or a controller.",
+                         "En una cacería, A, B, X o Y pulsado mientras el cazador sigue en un movimiento (un ataque, una "
+                         "voltereta, un objeto) y que el juego ignora se guarda este tiempo: al terminar el movimiento se "
+                         "pulsa otra vez, así el siguiente empieza enseguida. Una pulsación que el juego ya toma (un combo) "
+                         "no se repite. Con el teclado, el ratón o un mando.");
+        Row copy = row;
+        row.menu = true;
+        row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.pre_input = v; }); };
+        r.push_back(std::move(row));
+    }
     action(r, "pc.controls", en_es("List of the controls", "Lista de los controles"), []() {
         close_menu(g_open);
         pc_help_show();
@@ -89,6 +110,7 @@ void reset_pc_mouse() {
     s.draft.mouse_capture = f.mouse_capture;
     s.draft.menu_mouse = f.menu_mouse;
     s.draft.fast_menu_cursor = f.fast_menu_cursor;
+    s.draft.pre_input = f.pre_input;
     s.draft.cursor_style = f.cursor_style;
 }
 [[maybe_unused]] const bool pc_menu_mouse = menu_entry("controls/keys", 20, pc_mouse_rows, reset_pc_mouse, controls_keyboard_mouse);
