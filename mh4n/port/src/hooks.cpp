@@ -3977,6 +3977,7 @@ void Projection(RCtx* ctx, RFunc original) {
 constexpr u32 HUNTER_WORK = 0xa29c;          // the hunter's work object*
 constexpr u32 WORK_AIM_YAW = 0xb0, WORK_AIM_PITCH = 0x50e, WORK_AIM_FLAGS = 0x50c;
 constexpr int AIM_PITCH_LIMIT = 0x2000;
+constexpr float AIM_MOUSE_SCALE = 0.5f;
 constexpr u32 CAMERA_MODE = 0xe30, CAMERA_WEAPON_YAW = 0xfd8;
 std::atomic<double> aim_turn_yaw{0.0}, aim_turn_pitch{0.0};
 std::atomic<bool> aim_active{false}, aim_reticle_now{false};
@@ -4018,19 +4019,44 @@ void AimStep(RCtx* ctx) {
         }
     }
     aim_active = aim;
-    aim_reticle_now = bow && (aim || drawing);
-    const float yu = static_cast<float>(aim_turn_yaw.exchange(0.0)) * UNITS_PER_DEGREE * YAW_SIGN + aim_rest_yaw;
-    const float pu = static_cast<float>(aim_turn_pitch.exchange(0.0)) * UNITS_PER_DEGREE * PITCH_SIGN * AimPitchSign() + aim_rest_pitch;
+    aim_reticle_now = false;  // (2026-12-13: "take the crosshair off the bow, it's ugly")
+    // (2026-12-13: "much smoother, too smooth": the aim turns at half the camera's rate a count)
+    const float yu = static_cast<float>(aim_turn_yaw.exchange(0.0)) * AIM_MOUSE_SCALE * UNITS_PER_DEGREE * YAW_SIGN + aim_rest_yaw;
+    const float pu = static_cast<float>(aim_turn_pitch.exchange(0.0)) * AIM_MOUSE_SCALE * UNITS_PER_DEGREE * PITCH_SIGN * AimPitchSign() + aim_rest_pitch;
     const int dy = static_cast<int>(yu), dp = static_cast<int>(pu);
     aim_rest_yaw = yu - dy, aim_rest_pitch = pu - dp;
     if (aim) {
+        // (2026-12-13: "aiming, the hunter turned and the view didn't - the arrow should follow the view"): the turn goes
+        // to the cameras too - the weapon camera's input (+0xfc0: +8 pitch, +0xc yaw) and eased angles (+0xfd4, +0xfd8),
+        // the player camera's input (+0xe80) and rig (+0xe40) - so the view and the aim turn together (the aim camera
+        // reads the aim's pitch as its own, 0x00be8fa8: the same units and sign)
+        const u32 cam_yaw[] = {0xfcc, 0xfd8, CAMERA_INPUT_MAIN + INPUT_YAW, CAMERA_RIG + RIG_YAW, CAMERA_RIG + RIG_YAW_NOW};
+        const u32 cam_pitch[] = {0xfc8, 0xfd4, CAMERA_INPUT_MAIN + INPUT_PITCH, CAMERA_RIG + RIG_PITCH, CAMERA_RIG + RIG_PITCH_NOW};
         if (dy) {
             wr32(ctx, work + WORK_AIM_YAW, static_cast<u16>(rd32(ctx, work + WORK_AIM_YAW) + dy));
             SetFacing(ctx, hunter, static_cast<u16>(rd16(ctx, hunter + HUNTER_FACING) + dy));
+            const u32 st = rd32(ctx, hunter + HUNTER_STATE);
+            if (HeapPointer(st)) wr32(ctx, st + 0x24, static_cast<u16>(rd32(ctx, st + 0x24) + dy));  // (the state's facing)
+            for (const u32 f : cam_yaw) wr32(ctx, camera + f, static_cast<u16>(rd32(ctx, camera + f) + dy));
         }
         if (dp) {
             const int p = static_cast<s16>(static_cast<u16>(rd16(ctx, work + WORK_AIM_PITCH)));
-            wr16(ctx, work + WORK_AIM_PITCH, static_cast<u16>(std::clamp(p + dp, -AIM_PITCH_LIMIT, AIM_PITCH_LIMIT)));
+            const int q = std::clamp(p + dp, -AIM_PITCH_LIMIT, AIM_PITCH_LIMIT);
+            wr16(ctx, work + WORK_AIM_PITCH, static_cast<u16>(q));
+            for (const u32 f : cam_pitch) wr32(ctx, camera + f, AddPitch(rd32(ctx, camera + f), q - p));
+        }
+        static int every = 0;  // (what follows the turn: logged twice a second while aiming)
+        if (++every >= 30) {
+            every = 0;
+            const u32 st = rd32(ctx, hunter + HUNTER_STATE);
+            LogInfo("aim mouse: aiming, yaw {:04x} pitch {:04x} facing {:04x} state +24 {:04x} | weapon cam in {:04x}/{:04x} "
+                    "eased {:04x}/{:04x} | main in {:04x}/{:04x} rig {:04x}/{:04x} | mode {:x} action {:04x}",
+                    rd32(ctx, work + WORK_AIM_YAW) & 0xffff, rd16(ctx, work + WORK_AIM_PITCH), rd16(ctx, hunter + HUNTER_FACING),
+                    HeapPointer(st) ? rd32(ctx, st + 0x24) & 0xffff : 0, rd32(ctx, camera + 0xfcc) & 0xffff,
+                    rd32(ctx, camera + 0xfc8) & 0xffff, rd32(ctx, camera + 0xfd8) & 0xffff, rd32(ctx, camera + 0xfd4) & 0xffff,
+                    rd32(ctx, camera + CAMERA_INPUT_MAIN + INPUT_YAW) & 0xffff, rd32(ctx, camera + CAMERA_INPUT_MAIN + INPUT_PITCH) & 0xffff,
+                    rd32(ctx, camera + CAMERA_RIG + RIG_YAW_NOW) & 0xffff, rd32(ctx, camera + CAMERA_RIG + RIG_PITCH_NOW) & 0xffff,
+                    mode, action);
         }
     } else if (drawing && !(pad_held & SMHPAD_STICK) && (mode & 2)) {
         // (standing: the hunter faces where the camera looks; walking, the stick's way)
