@@ -1325,6 +1325,13 @@ void mouse_camera(bool hook, float dt, ControlsInput& out) {
     if (Port::Hooks::AimActive()) {  // (a bow or bowgun aiming, MH4G: the mouse turns the aim itself, as the camera's turn)
         const float k = kMouseDegPerCount * g_set.mouse_sens;
         if (dx != 0) Port::Hooks::AddAimTurn(dx * k, 0.0f);
+        // up and down as the camera keys go (the right stick's way, below): the port's camera turn while the game's
+        // camera hook takes it, else the C-stick
+        if (hook) {
+            out.cam_pitch -= dy * k;
+            g_mouse_vy = 0;
+            return;
+        }
         static bool said = false;
         if (!said) said = true, std::fprintf(stderr, "[input] aiming: the mouse turns the aim itself (up and down: the C-stick)\n");
         // (2026-12-13: written straight in, up and down did nothing on the bow - its pitch is worked out again each frame;
