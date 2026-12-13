@@ -4727,6 +4727,87 @@ bool TownBusy(RCtx* ctx, u32 lobby, int* panel) {
 
 /// (jpn_frame_state) UpdateGameState for this game, once a frame after the game's: where it is, whether a menu has the
 /// buttons (a navigable menu's group drawn, or a tap group projected, counts), the hunter's weapon, the item bar.
+// ── (2026-12-13, the mouse aim for the bow and the bowguns) A probe for the aim's fields in MH4G: with a bow or a
+// bowgun out in a quest, the u16s of the hunter ([0, 0xb400)) and of sMhCamera ([0xd00, 0x1800)) that change while the
+// circle pad is pushed (the mouse in the aim mode pushes it) and not in the calm before it, logged at the end of each
+// push of 10 frames or more ("aim probe:" lines), with the hunter's action and the stick's bits; the action's changes
+// and the camera's mode bits (+0xe30) logged as they change. Off with aim_probe = off in mh4u.ini.
+struct ProbeArea {
+    u32 base = 0, lo = 0, hi = 0;
+    std::vector<u16> start, last;
+    std::vector<u16> moved, calm;  // frames each changed in the push / in the calm before it
+};
+void ProbeSnap(RCtx* ctx, ProbeArea& a, u32 base, bool pushing, bool fresh) {
+    const u32 n = (a.hi - a.lo) / 2;
+    if (a.base != base || a.last.size() != n) {
+        a.base = base, a.last.assign(n, 0), a.start.assign(n, 0), a.moved.assign(n, 0), a.calm.assign(n, 0);
+        for (u32 i = 0; i < n; ++i) a.last[i] = static_cast<u16>(rd16(ctx, base + a.lo + 2 * i));
+        a.start = a.last;
+        return;
+    }
+    if (fresh) a.start = a.last, std::fill(a.moved.begin(), a.moved.end(), 0);
+    for (u32 i = 0; i < n; ++i) {
+        const u16 v = static_cast<u16>(rd16(ctx, base + a.lo + 2 * i));
+        if (v != a.last[i]) {
+            u16& c = pushing ? a.moved[i] : a.calm[i];
+            if (c < 0xffff) ++c;
+        }
+        a.last[i] = v;
+    }
+}
+void ProbeReport(const char* what, ProbeArea& a, int frames) {
+    std::string out;
+    int shown = 0;
+    for (u32 i = 0; i < a.last.size() && shown < 40; ++i) {
+        if (a.moved[i] * 3 < frames || a.calm[i] != 0) continue;
+        out += fmt::format(" +{:x}:{:04x}->{:04x}({})", a.lo + 2 * i, a.start[i], a.last[i], a.moved[i]);
+        ++shown;
+    }
+    LogInfo("aim probe: {} fields moved by the push:{}", what, out.empty() ? " none" : out);
+    std::fill(a.calm.begin(), a.calm.end(), 0);
+}
+void AimProbe(RCtx* ctx, u32 hunter, int weapon, int action) {
+    static int on = -1;
+    if (on < 0) {
+        on = 1;
+        const char* e = std::getenv("MH4G_AIM_PROBE");
+        if (e && (e[0] == '0' || e[0] == 'n' || e[0] == 'o')) on = 0;
+    }
+    static ProbeArea body{0, 0, 0xb400}, cam{0, 0xd00, 0x1800};
+    static int pushed = 0, calm = 0, last_action = -1;
+    static u32 bits = 0, last_mode = ~0u;
+    if (!on || !hunter || (weapon != WEAPON_BOW && weapon != WEAPON_BOWGUN) || WeaponOut(ctx, hunter) != 1) {
+        pushed = calm = 0, last_action = -1;
+        return;
+    }
+    const u32 camera = rd32(ctx, SCAMERA_INSTANCE);
+    if (!HeapPointer(camera)) return;
+    const u32 mode = rd32(ctx, camera + 0xe30);
+    if (action != last_action || mode != last_mode) {
+        LogInfo("aim probe: {} action {:04x} camera mode {:08x} facing a350 {:04x}", weapon == WEAPON_BOW ? "bow" : "bowgun",
+                action, mode, rd16(ctx, hunter + 0xa350));
+        last_action = action, last_mode = mode;
+    }
+    const u32 stick = mh4g_aids::pad_held & SMHPAD_STICK;
+    const bool fresh = stick && pushed == 0;
+    ProbeSnap(ctx, body, hunter, stick != 0, fresh);
+    ProbeSnap(ctx, cam, camera, stick != 0, fresh);
+    if (stick) {
+        bits |= stick, ++pushed;
+        return;
+    }
+    if (pushed >= 10 && calm >= 10) {
+        LogInfo("aim probe: a push of {} frames, stick bits {:06x}, action {:04x}, after {} calm frames", pushed, bits,
+                action, calm);
+        ProbeReport("hunter", body, pushed);
+        ProbeReport("camera", cam, pushed);
+        calm = 0;
+    } else if (pushed > 0) {
+        std::fill(body.calm.begin(), body.calm.end(), 0), std::fill(cam.calm.begin(), cam.calm.end(), 0), calm = 0;
+    }
+    pushed = 0, bits = 0, ++calm;
+}
+
 void FrameState(RCtx* ctx) {
     const u32 control = rd32(ctx, GAME_CONTROL);
     const u8 mode = HeapPointer(control) ? rd8(ctx, control + GAME_CONTROL_MODE) : 0;
@@ -4913,6 +4994,7 @@ void FrameState(RCtx* ctx) {
             s.shortcut_color[i] = rd32(ctx, 0x0106aa1cu + 4 * rd8(ctx, row + 5));
         }
     }
+    AimProbe(ctx, place == GameState::PLACE_QUEST ? hunter : 0, weapon, action);
     // (this profile's top screen is the console's 400 pixels: the bar's selection and name, as UpdateGameState's)
     s.top_width = TOP_ROWS;
     s.item_bar[0] = 273.0f / 400.0f;
