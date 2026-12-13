@@ -662,6 +662,7 @@ bool bow_raised(u32 key) {  // (a bow's aim, draw and shots: no button held in t
 void save() {
     if (g_file.empty()) return;
     std::ofstream f(g_file, std::ios::trunc);
+    f << "version 2\n";  // (1: timed by the wall clock, pauses included - learned wrong, not read)
     for (u32 k : g_idle)
         if (!seed(k)) f << "idle " << std::hex << k << "\n";
     for (u32 k : g_move) f << "move " << std::hex << k << "\n";
@@ -671,6 +672,10 @@ void load(const std::string& dir) {
     std::ifstream f(g_file);
     std::string what, hex;
     int n = 0;
+    if (!(f >> what >> hex) || what != "version" || hex != "2") {
+        if (f.is_open()) std::fprintf(stderr, "[Info] Controls: pre-input: pre_input.txt is of an older version, learned again\n");
+        return;
+    }
     while (f >> what >> hex) {
         const u32 k = static_cast<u32>(std::strtoul(hex.c_str(), nullptr, 16));
         if (what == "idle" && !has(g_idle, k)) g_idle.push_back(k), n++;
@@ -715,9 +720,20 @@ void drop(const char* why) {
     if (g_bits) std::fprintf(stderr, "[Info] Controls: pre-input %s dropped (%s)\n", names(g_bits), why);
     g_bits = 0;
 }
+// The game's own time, in ms: the wall clock's only while the game's frames go on (not while the settings, the HUD
+// editor or anything else pauses it, nor across a load's stall over kStallMs), so a pause never times an action
+constexpr Uint64 kStallMs = 100;
+Uint64 g_clock = 0, g_clock_wall = 0;
+u32 g_clock_frame = 0;
+Uint64 game_clock(Uint64 wall, u32 frame) {
+    if (frame != g_clock_frame && g_clock_wall && wall > g_clock_wall) g_clock += std::min(wall - g_clock_wall, kStallMs);
+    if (frame != g_clock_frame || !g_clock_wall) g_clock_frame = frame, g_clock_wall = wall;
+    return g_clock;
+}
 // bits: the game's buttons this turn, before; prev: the last turn's out. The buttons with the pre-input's
-u32 apply(u32 bits, u32 prev, Uint64 now) {
+u32 apply(u32 bits, u32 prev, Uint64 wall) {
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    const Uint64 now = game_clock(wall, g.frame);
     const u32 key = key_of(g);
     if (bits & kAnyButton) g_button_at = now;
     if (bits != g_last_bits || g_moving != g_last_moving) g_input_at = now;
