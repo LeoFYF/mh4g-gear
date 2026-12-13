@@ -178,6 +178,12 @@ void pc_bind_help(int i, Row& row) {
                          "log.txt, with an index.txt. Press it again to stop.",
                          "Un diagnóstico: activado, cada pantalla nueva del juego se guarda una vez como imagen y volcado de "
                          "sus diseños en la carpeta watch junto a log.txt, con un index.txt. Púlsalo otra vez para parar.");
+    if (i == BIND_TARGET_CYCLE)
+        row.help = tr("Hunt: lock onto a monster (the target camera). One large monster: locked, then off. Two: the first, the second, then off. The icons show at the top right of the screen.");
+    if (i == BIND_COMBINE)
+        row.help = tr("Hunt: opens the combine list, as a tap on the combine panel of the touch screen does (that panel must be in your touch panel layout).");
+    if (i == BIND_WEAPON_PANEL)
+        row.help = tr("Hunt: the weapon panel's up arrow (a bow's coating, a weapon's phials), as a tap on it does (that panel must be in your touch panel layout).");
     if (i >= BIND_TOWN_CARDS && i <= BIND_TOWN_HIRE)
         row.help = en_es("In a town, opens it as the town's touch screen does (also in SELECT's list of the town's actions).",
                          "En un pueblo, lo abre como la pantalla táctil del pueblo (también está en la lista de acciones del "

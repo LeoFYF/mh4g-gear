@@ -153,6 +153,9 @@ std::vector<Line> keyboard_lines() {
     row(L("Gestures", "Gestos"), keys_of(b, BIND_TOWN_GESTURES));
     row(L("Friends", "Amigos"), keys_of(b, BIND_TOWN_FRIENDS));
     row(L("Hunters for Hire", "Cazadores a sueldo"), keys_of(b, BIND_TOWN_HIRE));
+    row(L("Target camera: next monster (hunt)", "Cámara de objetivo: siguiente monstruo (cacería)"), keys_of(b, BIND_TARGET_CYCLE));
+    row(L("Combine list (hunt)", "Lista de combinación (cacería)"), keys_of(b, BIND_COMBINE));
+    row(L("Weapon panel (hunt)", "Panel del arma (cacería)"), keys_of(b, BIND_WEAPON_PANEL));
     row(L("World map", "Mapa del mundo"), keys_of(b, BIND_WORLD_MAP));
     row(L("Menu / skip", "Menú / saltar"), keys_of(b, BIND_SKIP));
     for (int k = 0; k < kCombos; k++) {
@@ -371,6 +374,28 @@ void pc_bind_pressed(int bind) {
     }
     if (bind == BIND_WATCH) {
         touch_watch_toggle();
+        return;
+    }
+    if (bind == BIND_TARGET_CYCLE) {  // (MH4G hunts: the quest HUD's target request, as a tap on the target camera panel)
+        const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+        if (g.place != Port::Hooks::GameState::PLACE_QUEST || g.menu != 0) {
+            std::fprintf(stderr, "[input] target camera: not now (not hunting)\n");
+            return;
+        }
+        Port::Hooks::TapTargetCamera();
+        touch_hunt_hud_poke();
+        std::fprintf(stderr, "[input] target camera: next (now monster %d of %d)\n", g.target_monster, g.large_monsters);
+        return;
+    }
+    if (bind == BIND_COMBINE || bind == BIND_WEAPON_PANEL) {
+        int x = 0, y = 0;
+        if (!touch_hunt_panel_tap(bind, &x, &y)) {
+            std::fprintf(stderr, "[input] %s: no such panel on the touch screen now\n", bind == BIND_COMBINE ? "combine" : "weapon panel");
+            return;
+        }
+        g_tap_x = std::clamp(x, 0, 319), g_tap_y = std::clamp(y, 0, 239);
+        g_tap_until = SDL_GetTicks() + kTapMs;
+        std::fprintf(stderr, "[input] %s: a tap at %d, %d\n", bind == BIND_COMBINE ? "combine" : "weapon panel", g_tap_x, g_tap_y);
         return;
     }
     if (bind >= BIND_TOWN_CARDS && bind <= BIND_TOWN_HIRE) {

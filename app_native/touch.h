@@ -85,6 +85,22 @@ bool touch_watch_on();
 bool touch_town_buttons_parts(SDL_FRect crops[2], SDL_FRect rects[2]);
 // Button i's outline in the window (closed; at most 32 points; 0: not shown): the picture is cut to it
 int touch_town_button_outline(int i, SDL_FPoint out[32]);
+// (MH4G) The hunt's HUD from the touch screen's small panels (touch.cpp: where each goes): while it shows, each part of
+// the touch screen's picture (crop: fractions of it) and where it goes in the window (rect). cache: -1 drawn as it is;
+// else a monster's icon (0..3) drawn from a picture of its own, made again from the crop when refresh (pc_main.cpp)
+struct HuntHudPiece {
+    SDL_FRect crop, rect;
+    int cache;
+    bool refresh;
+    Uint8 alpha;
+};
+bool touch_hunt_hud_shown();
+int touch_hunt_hud_pieces(HuntHudPiece out[16]);
+bool touch_hunt_hud_hot();   // (the touch screen's picture wanted every frame for a moment: a monster's icon changes)
+void touch_hunt_hud_poke();  // (the target camera's key: its icon is about to change)
+// The touch-screen point a hunt key taps (BIND_COMBINE: the combine panel; BIND_WEAPON_PANEL: the weapon panel's up
+// arrow); false: no such panel in the player's layout now
+bool touch_hunt_panel_tap(int bind, int *x, int *y);
 void touch_watch_frame();                         // (each frame, after touch_menu_dump_poll)
 bool touch_watch_take_shot(std::string* path);    // (pc_main: a picture of the window wanted there, once)
 #endif

@@ -5130,6 +5130,148 @@ void draw_world_map_button(ImDrawList *dl, ImFont *font) {
         game_key_cap(dl, f, r.x0 - .01f * H, (r.y0 + r.y1) * .5f, .026f * H, key);
     }
 }
+
+// (MH4G, the PC) The hunt's HUD from the touch screen: while a hunt's small touch panels are up and the touch screen is
+// hidden, its panels' own pictures (pc_main.cpp draws them: touch_hunt_hud_pieces) at the top screen's edges, where the
+// player marked them: the target camera's monster icons at the top right (one per large monster, the one locked onto
+// bright), the weapon panel (a bow's coatings, the phials), the combine panel and the kick at the bottom left one over
+// the other, the item shortcuts at the bottom left of the middle - each with its key beside it (the item shortcuts' over
+// their cells). Pictures only: a click on them is nothing (the keys tap the panels: pc_input.cpp).
+// The panels sit in six slots of 160 x 68, two columns of three under the touch screen's 36-pixel top bar (QuestHud's
+// +0x7a, GameState::panel_types: hooks.cpp); the parts of a panel's picture, in its slot's pixels, read from a picture of
+// the player's touch screen (MH4G 1.2): the icon's dark square of the kick, combine and target camera panels; the
+// weapon panel's whole plate; the item shortcuts' whole plate (its cells four across, or two in its narrow form)
+constexpr int HH_TARGET = 13, HH_KICK = 14, HH_ITEMS = 16, HH_ITEMS_WIDE = 17;
+constexpr float HH_ICON[4] = {49, 7, 112, 62};      // (a slot's icon square)
+constexpr float HH_PLATE[4] = {3, 3, 157, 65};      // (a slot's whole plate)
+constexpr float HH_UP_ARROW[2] = {80, 16};          // (the weapon panel's up arrow: its key taps there)
+int hh_weapon_type() {  // [HuntHud] WeaponPanel: the weapon panel's type (15: its handler places a weapon's layout)
+    static unsigned read = ~0u;
+    static int t = 15;
+    if (read != app_settings_version()) read = app_settings_version(), t = std::atoi(app_setting("HuntHud", "WeaponPanel", "15").c_str());
+    return t;
+}
+int hh_combine_type() {  // [HuntHud] CombinePanel: the combine panel's type; 0: the first panel no other part takes
+    static unsigned read = ~0u;
+    static int t = 0;
+    if (read != app_settings_version()) read = app_settings_version(), t = std::atoi(app_setting("HuntHud", "CombinePanel", "0").c_str());
+    return t;
+}
+bool hh_on() {
+    static unsigned read = ~0u;
+    static bool on = true;
+    if (read != app_settings_version()) read = app_settings_version(), on = app_setting_bool("HuntHud", "Show", true);
+    return on;
+}
+// The time the target camera's monster changed (its icon on the touch screen settles after it)
+int g_hh_locked = -1;
+Uint64 g_hh_locked_at = 0, g_hh_hot_until = 0;
+bool g_hh_cached[4] = {};
+// The slots of the parts (-1: none in the player's layout); false while the HUD isn't shown
+struct HuntSlots {
+    int target = -1, items = -1, kick = -1, weapon = -1, combine = -1, other = -1;
+    bool wide = false;
+    int monsters = 0, locked = 0;
+};
+bool hunt_slots(HuntSlots &h) {
+    if (!hh_on() || g_s.edit || g_bottom.ok || g_top.w <= 0 || g_top.h <= 0 || !Port::Hooks::Mh4gMenus()) return false;
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    if (g.place != Port::Hooks::GameState::PLACE_QUEST)  // (another quest: its monsters' icons not seen yet)
+        for (bool &c : g_hh_cached) c = false;
+    if (g.place != Port::Hooks::GameState::PLACE_QUEST || g.menu != 0 || !g.hunt_panels) return false;
+    const int weapon = hh_weapon_type(), combine = hh_combine_type();
+    for (int slot = 0; slot < 6; slot++) {
+        const int t = g.panel_types[slot];
+        if (t == HH_TARGET && h.target < 0) h.target = slot;
+        else if ((t == HH_ITEMS || (t == HH_ITEMS_WIDE && slot < 3)) && h.items < 0) h.items = slot, h.wide = t == HH_ITEMS_WIDE;
+        else if (t == HH_KICK && h.kick < 0) h.kick = slot;
+        else if (t == weapon && h.weapon < 0) h.weapon = slot;
+        else if (combine > 0 && t == combine && h.combine < 0) h.combine = slot;
+    }
+    for (int slot = 0; slot < 6; slot++) {  // (the rest, but the map and the camera pad: the combine panel unless set)
+        const int t = g.panel_types[slot];
+        if (t <= 2 || t == 6 || t == HH_TARGET || t == HH_KICK || t == HH_ITEMS || t == HH_ITEMS_WIDE || t == weapon ||
+            slot == h.combine)
+            continue;
+        if (combine <= 0 && h.combine < 0) h.combine = slot;
+        else if (h.other < 0) h.other = slot;
+    }
+    h.locked = std::clamp(g.target_monster, 0, 4);
+    h.monsters = g.large_monsters >= 1 && g.large_monsters <= 4 ? g.large_monsters : 1;
+    h.monsters = std::max(h.monsters, h.locked);
+    return true;
+}
+float hh_slot_x(int slot) { return (slot / 3) * 160.0f; }
+float hh_slot_y(int slot) { return 36.0f + (slot % 3) * 68.0f; }
+SDL_FRect hh_crop(int slot, const float (&part)[4], bool wide = false) {
+    const float x0 = hh_slot_x(slot), y0 = hh_slot_y(slot);
+    const float x1 = wide ? x0 + 160 + part[2] : x0 + part[2];
+    return SDL_FRect{(x0 + part[0]) / 320.0f, (y0 + part[1]) / 240.0f, (x1 - x0 - part[0]) / 320.0f, (part[3] - part[1]) / 240.0f};
+}
+// Where the parts go (window pixels; the sizes the player marked, of the top screen's picture)
+Rect hh_left_box(int i) {  // (the bottom left's four rows, 0 the top one)
+    const float W = g_top.w, H = g_top.h, h = .042f * H, pitch = .054f * H;
+    const float y1 = g_top.y + .972f * H - (3 - i) * pitch;
+    return {g_top.x + .006f * W, y1 - h, g_top.x + .006f * W + h, y1, true};
+}
+Rect hh_monster_box(int k, int n) {  // (k from 0, of n: the last at the right)
+    const float W = g_top.w, H = g_top.h, s = .056f * H, gap = .008f * W;
+    const float x1 = g_top.x + .969f * W - (n - 1 - k) * (s + gap), y0 = g_top.y + .073f * H;
+    return {x1 - s, y0, x1, y0 + s, true};
+}
+Rect hh_items_box(bool wide) {
+    const float W = g_top.w, H = g_top.h, h = .062f * H;
+    const float w = h * (wide ? 314.0f : 154.0f) / 62.0f, x0 = g_top.x + .089f * W, y1 = g_top.y + .986f * H;
+    return {x0, y1 - h, x0 + w, y1, true};
+}
+Rect hh_piece_rect(const Rect &box, const SDL_FRect &crop) {  // (the crop's shape, its height the box's, from its left)
+    const float h = box.y1 - box.y0, w = h * (crop.w * 320.0f) / (crop.h * 240.0f);
+    return {box.x0, box.y0, box.x0 + w, box.y1, true};
+}
+void hh_key_centred(ImDrawList *dl, ImFont *f, float cx, float cy, float fs, const std::string &key) {
+    const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, key.c_str());
+    game_key_cap(dl, f, cx + ts.x * .5f, cy, fs, key);
+}
+void hh_key_after(ImDrawList *dl, ImFont *f, const Rect &r, float fs, const std::string &key) {  // (right of a part)
+    if (key.empty()) return;
+    const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, key.c_str());
+    game_key_cap(dl, f, r.x1 + .006f * g_top.h + ts.x, (r.y0 + r.y1) * .5f, fs, key);
+}
+void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
+    HuntSlots h;
+    if (!hunt_slots(h)) return;
+    ImFont *f = g_ui_key_font ? g_ui_key_font : font;
+    const float H = g_top.h, fs = .026f * H;
+    if (h.weapon >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(0), hh_crop(h.weapon, HH_PLATE)), fs, pc_bind_label(BIND_WEAPON_PANEL));
+    if (h.combine >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(1), hh_crop(h.combine, HH_ICON)), fs, pc_bind_label(BIND_COMBINE));
+    if (h.kick >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(2), hh_crop(h.kick, HH_ICON)), fs, pc_bind_label(BIND_ZR));
+    if (h.items >= 0) {
+        const Rect r = hh_items_box(h.wide);
+        const int cells = h.wide ? 4 : 2;
+        for (int c = 0; c < cells; c++) {
+            const std::string key = pc_bind_label(BIND_SCREEN_ITEM1 + c);
+            if (!key.empty()) hh_key_centred(dl, f, r.x0 + (c + .5f) * (r.x1 - r.x0) / cells, r.y0 - fs * .55f, fs, key);
+        }
+    }
+    if (h.target >= 0) {
+        for (int k = 0; k < h.monsters; k++) {
+            const Rect r = hh_monster_box(k, h.monsters);
+            const bool on = h.locked == k + 1;
+            const float rad = (r.y1 - r.y0) * .14f;
+            if (!g_hh_cached[k] && !on) {  // (not seen yet: a plate with its number)
+                dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(52, 38, 26, 190), rad);
+                hh_key_centred(dl, f, (r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f, fs * 1.1f, std::to_string(k + 1));
+            }
+            if (on) dl->AddRect(ImVec2(r.x0 - 2, r.y0 - 2), ImVec2(r.x1 + 2, r.y1 + 2), IM_COL32(246, 206, 92, 255), rad, 2.5f);
+            else dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(20, 14, 10, 200), rad, 1.5f);
+        }
+        const std::string key = pc_bind_label(BIND_TARGET_CYCLE);
+        if (!key.empty()) {
+            const Rect r = hh_monster_box(0, h.monsters);
+            game_key_cap(dl, f, r.x0 - .008f * H, (r.y0 + r.y1) * .5f, fs, key);
+        }
+    }
+}
 #endif
 
 void draw(State &s, float w, float h) {
@@ -5141,6 +5283,7 @@ void draw(State &s, float w, float h) {
     pics_sweep();  // (the players' pictures no longer shown given back)
 #ifndef __ANDROID__
     draw_world_map_button(dl, font);
+    draw_hunt_hud(dl, font);
 #endif
     if (s.edit) {
         draw_editor(dl, font, title, s, w, h);
@@ -5567,6 +5710,60 @@ struct MenuDump {
 
 void touch_note_pointer(float x, float y) { g_pointer_x = x, g_pointer_y = y; }
 
+bool touch_hunt_hud_shown() {
+    HuntSlots h;
+    return hunt_slots(h);
+}
+bool touch_hunt_hud_hot() {
+    return SDL_GetTicks() < g_hh_hot_until;
+}
+int touch_hunt_hud_pieces(HuntHudPiece out[16]) {
+    HuntSlots h;
+    if (!hunt_slots(h)) {
+        g_hh_locked = -1;
+        return 0;
+    }
+    const Uint64 now = SDL_GetTicks();
+    if (h.locked != g_hh_locked) g_hh_locked = h.locked, g_hh_locked_at = now, g_hh_hot_until = std::max(g_hh_hot_until, now + 1500);
+    int n = 0;
+    auto add = [&](const SDL_FRect &crop, const Rect &r, int cache, bool refresh, Uint8 alpha) {
+        if (n >= 16) return;
+        out[n++] = HuntHudPiece{crop, SDL_FRect{r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0}, cache, refresh, alpha};
+    };
+    if (h.weapon >= 0) {
+        const SDL_FRect c = hh_crop(h.weapon, HH_PLATE);
+        add(c, hh_piece_rect(hh_left_box(0), c), -1, false, 255);
+    }
+    for (const auto &[slot, row] : {std::pair<int, int>{h.combine, 1}, {h.kick, 2}, {h.other, 3}}) {
+        if (slot < 0) continue;
+        const SDL_FRect c = hh_crop(slot, HH_ICON);
+        add(c, hh_piece_rect(hh_left_box(row), c), -1, false, 255);
+    }
+    if (h.items >= 0) add(hh_crop(h.items, HH_PLATE, h.wide), hh_items_box(h.wide), -1, false, 255);
+    if (h.target >= 0) {
+        const SDL_FRect c = hh_crop(h.target, HH_ICON);
+        // (the locked monster's icon live once it has settled, kept for when another is; the others as last seen, dim)
+        const bool settled = now - g_hh_locked_at > 450;
+        for (int k = 0; k < h.monsters; k++) {
+            const bool on = h.locked == k + 1;
+            if (on && settled) g_hh_cached[k] = true;
+            if (on || g_hh_cached[k]) add(c, hh_monster_box(k, h.monsters), k, on && settled, on ? 255 : 110);
+        }
+    }
+    return n;
+}
+bool touch_hunt_panel_tap(int bind, int *x, int *y) {
+    HuntSlots h;
+    if (!hunt_slots(h)) return false;
+    const int slot = bind == BIND_COMBINE ? h.combine : bind == BIND_WEAPON_PANEL ? h.weapon : -1;
+    if (slot < 0) return false;
+    const float px = bind == BIND_WEAPON_PANEL ? HH_UP_ARROW[0] : 80.0f, py = bind == BIND_WEAPON_PANEL ? HH_UP_ARROW[1] : 34.0f;
+    *x = static_cast<int>(hh_slot_x(slot) + px), *y = static_cast<int>(hh_slot_y(slot) + py);
+    return true;
+}
+void touch_hunt_hud_poke() {
+    g_hh_hot_until = SDL_GetTicks() + 1500;
+}
 bool touch_town_buttons_parts(SDL_FRect crops[2], SDL_FRect rects[2]) {  // (true: either shows; outline 0: not it)
     bool any = false;
     for (int i = 0; i < TOWNB_COUNT; i++) {

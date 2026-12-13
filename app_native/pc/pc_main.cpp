@@ -1038,6 +1038,58 @@ static void DrawTownButtons(SDL_Renderer* renderer, SharedScreenView& view, int 
     }
 }
 
+// (MH4G) The hunt's HUD from the touch screen's panels (touch.cpp: touch_hunt_hud_pieces): each part of the touch
+// screen's picture where it goes on the top screen; a monster's icon from a picture of its own (kept while another
+// monster is locked onto: the touch screen shows the locked one's alone), made again from the touch screen's when asked
+static void DrawHuntHud(SDL_Renderer* renderer, SharedScreenView& view, int win_w, int win_h) {
+    HuntHudPiece pieces[16];
+    const int n = view.texture != nullptr ? touch_hunt_hud_pieces(pieces) : 0;
+    static SDL_Texture* icons[4] = {};
+    static int sizes[4][2] = {};
+    for (int i = 0; i < n; ++i) {
+        const HuntHudPiece& p = pieces[i];
+        if (p.cache < 0 || p.cache >= 4) {
+            shared_screens_draw_part(view, p.crop, p.rect, win_w, win_h, p.alpha);
+            continue;
+        }
+        const int k = p.cache;
+        const int w = std::clamp(static_cast<int>(std::ceil(p.rect.w)), 1, 1024), h = std::clamp(static_cast<int>(std::ceil(p.rect.h)), 1, 1024);
+        bool refresh = p.refresh;
+        if (icons[k] == nullptr || sizes[k][0] != w || sizes[k][1] != h) {
+            if (icons[k] != nullptr) SDL_DestroyTexture(icons[k]);
+            icons[k] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
+            sizes[k][0] = w, sizes[k][1] = h;
+            if (icons[k] == nullptr) {
+                if (p.refresh) shared_screens_draw_part(view, p.crop, p.rect, win_w, win_h, p.alpha);
+                continue;
+            }
+            SDL_SetTextureScaleMode(icons[k], SDL_SCALEMODE_LINEAR);
+            SDL_SetTextureBlendMode(icons[k], SDL_BLENDMODE_BLEND);
+            refresh = true;  // (a new picture: what the touch screen shows now, else nothing kept)
+            if (!p.refresh) {
+                SDL_DestroyTexture(icons[k]), icons[k] = nullptr;
+                continue;
+            }
+        }
+        if (refresh) {
+            SDL_FlushRenderer(renderer);
+            SDL_Texture* before = SDL_GetRenderTarget(renderer);
+            SDL_SetRenderTarget(renderer, icons[k]);
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+            const SDL_FRect whole = view.source;
+            view.source = SDL_FRect{whole.x + p.crop.x * whole.w, whole.y + p.crop.y * whole.h, p.crop.w * whole.w, p.crop.h * whole.h};
+            shared_screens_draw_upright(view, w, h);
+            view.source = whole;
+            SDL_SetRenderTarget(renderer, before);
+            SDL_FlushRenderer(renderer);
+        }
+        SDL_SetTextureAlphaMod(icons[k], p.alpha);
+        SDL_RenderTexture(renderer, icons[k], nullptr, &p.rect);
+        SDL_SetTextureAlphaMod(icons[k], 255);
+    }
+}
+
 // (1.0.2) FSR 1 on the top screen as mh4u-app.ini has it ([Graphics] Upscale = fsr1, Fsr1Sharpness; fsr1.h), never with
 // PS1 style (the PS1 filter, Brick), as android_main.cpp's ApplyFsr1: at the start and when the settings close (the
 // panel sets its draft while it is open)
@@ -1664,7 +1716,7 @@ int main(int argc, char* argv[]) {
             }
             SDL_FRect town_crops[2], town_rects[2];
             const bool want_bottom = bottom_shown || bottom_view.texture == nullptr || quick_items_needs_touch_screen() ||
-                                     touch_town_buttons_parts(town_crops, town_rects);
+                                     touch_town_buttons_parts(town_crops, town_rects) || touch_hunt_hud_shown();
             if (want_bottom && bottom.shared != nullptr) {
                 if (bottom.shared != bottom_view.picture && shared_screens_show(bottom_view, bottom.shared, bottom.region))
                     bottom_dirty = true;
@@ -1711,7 +1763,11 @@ int main(int argc, char* argv[]) {
             if (every_read != app_settings_version())
                 every_read = app_settings_version(), every_frame = app_setting_bool("Graphics", "QuickItemsEveryFrame", false);
             SDL_FRect town_crops[2], town_rects[2];  // (the town's buttons: the touch screen's picture, as the quick items')
-            const bool piece = quick_items_needs_touch_screen() || touch_town_buttons_parts(town_crops, town_rects);
+            const bool piece = quick_items_needs_touch_screen() || touch_town_buttons_parts(town_crops, town_rects) ||
+                               touch_hunt_hud_shown();
+            if (touch_hunt_hud_hot())  // (a monster's icon about to change: the touch screen's picture every frame a moment)
+                g_items_hot_until.store(std::max(g_items_hot_until.load(std::memory_order_relaxed), SDL_GetTicks() + 100),
+                                        std::memory_order_relaxed);
             const int mode = bottom_shown ? 0 : piece ? (every_frame ? 0 : 2) : 1;
             if (mode == 2 && g_touch_mode.load(std::memory_order_relaxed) != 2) {
                 g_items_hot_until.store(SDL_GetTicks() + 600, std::memory_order_relaxed);
@@ -1900,6 +1956,7 @@ int main(int argc, char* argv[]) {
         }
         if (g_items_picture.load(std::memory_order_relaxed)) quick_items_draw(bottom_view, win_w, win_h, display.opacity);
         if (g_items_picture.load(std::memory_order_relaxed)) DrawTownButtons(renderer, bottom_view, win_w, win_h);
+        if (g_items_picture.load(std::memory_order_relaxed)) DrawHuntHud(renderer, bottom_view, win_w, win_h);
         static bool first_picture_told = false;
         if (top_view.texture != nullptr && !first_picture_told) {
             first_picture_told = true;

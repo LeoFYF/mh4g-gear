@@ -156,6 +156,13 @@ struct GameState {
     int items_wide = 0;         // 1 the panel's wide form: that slot and the one beside it (slot + 3)
     int touch_items_slot = -1;  // the same panel on the touch screen now whatever quick_items says (the PC's keys tap
     int touch_items_wide = 0;   // its items): its slot while a quest's small panels are up, -1 none; its wide form
+    // (MH4G, the PC's hunt HUD: the touch screen's small panels shown on the top screen) 1 while a hunt's small touch
+    // panels are up (the HUD hunting, no big panel, no menu); each slot's panel type (QuestHud's +0x7a: 13 the target
+    // camera, 14 the kick, 16 / 17 the item shortcuts, 6 the map; 0 none or covered by the slot above / beside it)
+    int hunt_panels = 0;
+    int panel_types[6] = {};
+    int large_monsters = 0;     // the quest's large monsters (the target camera's cycle), 0 not known
+    int target_monster = 0;     // the target camera's: 0 off, n the n-th large monster
     std::uint32_t frame = 0;    // the game's frame counter when this was worked out
     struct HudPart {
         int shown = 0;          // 1 drawn in the last frames

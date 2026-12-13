@@ -99,6 +99,10 @@ enum Bind {
     // panel's four - and the town's four actions of its touch screen; the chat's key is [Controls] ChatKey, pc_net.h)
     BIND_HELP, BIND_SCREEN_ITEM1, BIND_SCREEN_ITEM4 = BIND_SCREEN_ITEM1 + 3, BIND_TOWN_CARDS, BIND_TOWN_GESTURES,
     BIND_TOWN_FRIENDS, BIND_TOWN_HIRE, BIND_FREE_MOUSE, BIND_SWAP_SCREENS, BIND_DUMP_MENU, BIND_WHEEL_MODE, BIND_WATCH, BIND_WORLD_MAP, BIND_SKIP,
+    // (MH4G hunts: the touch screen's panels on the top screen, touch.cpp's hunt HUD) the target camera's cycle (one
+    // monster: on, off; two: the first, the second, off), the combine panel's tap (the combining list), the weapon
+    // panel's (the coating / phial panel: its up arrow)
+    BIND_TARGET_CYCLE, BIND_COMBINE, BIND_WEAPON_PANEL,
 #endif
     BINDS
 };
@@ -110,7 +114,8 @@ inline constexpr const char* kBindNames[BINDS] = {
     "Combo14Key", "Combo15Key",
 #ifndef __ANDROID__
     "Run", "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
-    "HuntersForHire", "FreeMouse", "SwapScreens", "DumpMenu", "WheelMode", "Watch", "WorldMap", "TouchCorner",
+    "HuntersForHire", "FreeMouse", "SwapScreens", "DumpMenu", "WheelMode", "Watch", "WorldMap", "TouchCorner", "TargetCamera",
+    "CombineList", "WeaponPanel",
 #endif
 };
 constexpr int kBindKeys = 3;  // (three: O and F were both A before there were keybinds, and the right click joins them)

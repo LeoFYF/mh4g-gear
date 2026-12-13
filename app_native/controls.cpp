@@ -2020,6 +2020,19 @@ Keybinds controls_default_binds() {
     town(BIND_B, {SDL_SCANCODE_ESCAPE, kKeyMouse + SDL_BUTTON_RIGHT});
     town(BIND_X, {SDL_SCANCODE_U, SDL_SCANCODE_X});
     town(BIND_R, {});
+    // (the hunt's own: Y the target camera's cycle - no longer the game's Y, which keeps R and the middle click -, C the
+    // combine panel, V the weapon panel; out of a hunt they are none, and Y is the game's Y there)
+    {
+        int n = 0;
+        for (int k = 0; k < kBindKeys; k++)
+            if (b.hunt[BIND_Y][k] != SDL_SCANCODE_Y) b.hunt[BIND_Y][n++] = b.hunt[BIND_Y][k];
+        for (; n < kBindKeys; n++) b.hunt[BIND_Y][n] = 0;
+    }
+    b.hunt[BIND_TARGET_CYCLE][0] = SDL_SCANCODE_Y;
+    b.hunt[BIND_COMBINE][0] = SDL_SCANCODE_C;
+    b.hunt[BIND_WEAPON_PANEL][0] = SDL_SCANCODE_V;
+    for (int i : {int(BIND_TARGET_CYCLE), int(BIND_COMBINE), int(BIND_WEAPON_PANEL)})
+        for (int& c : b.keys[i]) c = 0;
 #endif
     return b;
 }
@@ -2092,6 +2105,18 @@ Keybinds controls_read_binds() {
             if (!t)  // (the side buttons did nothing out of a hunt)
                 bind_remove(keys[BIND_R], kKeyMouse + SDL_BUTTON_X1), bind_remove(keys[BIND_R], kKeyMouse + SDL_BUTTON_X2);
         }
+    }
+    // (an ini of before the hunt HUD's keys: theirs as the defaults, and Y the target camera's in a hunt, not the game's Y
+    // there - unless a key of the ini's already has Y)
+    if (app_setting("KeybindsHunt", kBindNames[BIND_TARGET_CYCLE], "").empty()) {
+        for (int i : {int(BIND_TARGET_CYCLE), int(BIND_COMBINE), int(BIND_WEAPON_PANEL)}) {
+            if (!app_setting("KeybindsHunt", kBindNames[i], "").empty()) continue;
+            bool taken = false;
+            for (int j = 0; j < BINDS; j++)
+                if (j != i && j != BIND_Y && bind_contains(b.hunt[j], d.hunt[i][0])) taken = true;
+            for (int k = 0; k < kBindKeys; k++) b.hunt[i][k] = taken ? 0 : d.hunt[i][k];
+        }
+        if (bind_contains(b.hunt[BIND_TARGET_CYCLE], SDL_SCANCODE_Y)) bind_remove(b.hunt[BIND_Y], SDL_SCANCODE_Y);
     }
 #endif
     return b;

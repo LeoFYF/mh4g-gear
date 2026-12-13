@@ -1682,6 +1682,13 @@ void ItemBarHold(RCtx* ctx);  // (the item bar by touch, below)
 void LockShotStep(RCtx* ctx, u32 held);  // (a bow's or a bowgun's shot to the monster locked on, below)
 void QolPadStep(RCtx* ctx, u32 pad);  // (jM5557's comforts, below)
 
+bool japanese_controls = false;  // (MH4G JPN v1.2: its own addresses, mh4g::)
+// The quest HUD: 4U's QUEST_HUD, or MH4G's (getQuestHud 0x0013f380 there: mh4g::QUEST_HUD), whose target request
+// (+0x27e, read by its target driver at 0x00b770b8) and state (+0x2a8) are 4U's offsets
+u32 QuestHudHere() {
+    return japanese_controls ? 0x01062ed4u : static_cast<u32>(QUEST_HUD);
+}
+
 void MhPadUpdate(RCtx* ctx, RFunc original) {
     const u32 pad = ctx->r[0];
     if (options.trace_panels) {
@@ -1702,12 +1709,12 @@ void MhPadUpdate(RCtx* ctx, RFunc original) {
         // a press, not a hold: one request per press, as one tap
         const u32 now = held & options.target_button;
         if (now && !target_held) {
-            wr8(ctx, QUEST_HUD + HUD_TARGET_REQUEST, 1);
+            wr8(ctx, QuestHudHere() + HUD_TARGET_REQUEST, 1);
         }
         target_held = now;
     }
-    if (target_tap_asked.exchange(false) && rd8(ctx, QUEST_HUD + HUD_STATE) == HUD_HUNTING) {
-        wr8(ctx, QUEST_HUD + HUD_TARGET_REQUEST, 1);  // (the app's tap on the icon; only while hunting: the HUD clears it)
+    if (target_tap_asked.exchange(false) && rd8(ctx, QuestHudHere() + HUD_STATE) == HUD_HUNTING) {
+        wr8(ctx, QuestHudHere() + HUD_TARGET_REQUEST, 1);  // (the app's tap on the icon; only while hunting: the HUD clears it)
     }
     ItemBarHold(ctx);
     QolPadStep(ctx, pad);
@@ -2337,7 +2344,6 @@ constexpr int PITCH_LIMIT = 0x3f00;        // the game's own limit, either way
 // to the pitch: the mouse to the right turns the other way, the mouse up as "camera up"
 constexpr float YAW_SIGN = -1.0f, PITCH_SIGN = 1.0f;
 constexpr float UNITS_PER_DEGREE = 65536.0f / 360.0f;
-bool japanese_controls = false;
 
 std::atomic<double> camera_turn_yaw{0.0}, camera_turn_pitch{0.0};  // degrees not taken yet
 std::atomic<s64> camera_hook_ran_at{0};    // steady-clock ns of its last run
@@ -4072,6 +4078,12 @@ constexpr u32 VT_CLBMAIN = 0x00e4aff0;
 constexpr u32 GAME_MENU = 0x0106c224;        // the game's "is a menu open" (+4 its byte, +0x1e its windows' bits)
 constexpr u32 HUD_MENU_PANEL = 0x01064120;   // u8
 constexpr u32 QUEST_HUD_STATE = 0x0106317c;  // u8: the quest HUD's state (HUD_STATE of 4U's QUEST_HUD)
+// (the PC's hunt HUD) the quest HUD (getQuestHud 0x0013f380: 4U's QUEST_HUD 0x0108260c) and its panels (0x001288f4:
+// 4U's QUEST_PANELS 0x01082cec), 0x6e0 apart as in 4U; QuestHud::updatePanels (0x00b7cc24) reads the slots' types at
+// +0x7a and the covered slots at +0xb1 as 4U's, and switches on types 0-17 (14 sets sMhPad+0x3f0 bit 0: the kick)
+constexpr u32 QUEST_HUD = 0x01062ed4, QUEST_PANELS = 0x010635b4;
+constexpr u32 QUEST_HUD_PANEL_STATE = QUEST_HUD + 0x2a9;  // u8: 2 a big panel up
+constexpr u32 SCAMERA = 0x01037c1c;          // sMhCamera* (its +0xed5 CAMERA_TARGET, as the target driver 0x00b76e50 reads)
 constexpr u32 QUEST_HOLDER = 0x00f9fb1c;     // the quest's holder*
 // the areas' classes (their vtables), as UpdateGameState's VT_*
 constexpr u32 VT_ADEMO = 0x00e44808, VT_ANEWGAME = 0x00e4bbe4, VT_ACONTINUE = 0x00e4c1d0, VT_AARENA = 0x00e44b68,
@@ -4701,6 +4713,8 @@ void FrameState(RCtx* ctx) {
     }
     int weapon = -1, weapon_drawn = 1, action = -1, ranged = 0, bow = 0;
     u32 hunter = 0;
+    bool hunt_panels = false;
+    int panel_types[PANEL_SLOTS] = {}, large = 0;
     if (place == GameState::PLACE_TOWN || place == GameState::PLACE_QUEST) {
         menu = rd8(ctx, GAME_MENU + GAME_MENU_OPEN) != 0 || (rd16(ctx, GAME_MENU + GAME_MENU_WINDOWS) & 15) != 0 ||
                ((mode == 1 || mode == 2) && rd8(ctx, HUD_MENU_PANEL) != 0);
@@ -4717,6 +4731,23 @@ void FrameState(RCtx* ctx) {
         menu |= mode == 5 || (end >= AQUEST_END_REWARDS && end < 0x100) || hud == HUD_MENU_OPENING || hud == HUD_MENU ||
                 (hud >= HUD_BOX_OPENING && hud <= HUD_DELIVERY);
         hunter = LocalHunter(ctx, &weapon);
+        hunt_panels = !menu && hud == HUD_HUNTING && rd8(ctx, QUEST_HUD_PANEL_STATE) != PANELS_BIG;
+        if (hunt_panels) {
+            const u32 covered = rd8(ctx, QUEST_PANELS + PANEL_HIDDEN);
+            for (u32 slot = 0; slot < PANEL_SLOTS; ++slot) {
+                const u32 t = rd16(ctx, QUEST_PANELS + PANEL_TYPES + 2 * slot);
+                panel_types[slot] = covered >> slot & 1 || t > 17 ? 0 : static_cast<int>(t);
+            }
+        }
+        if (mh4g_aids::HuntTableKnown()) {
+            const u32 enemies = rd32(ctx, SENEMY);
+            if (HeapPointer(enemies)) {
+                for (u32 i = 0; i < ENEMY_SLOT_COUNT; ++i) {
+                    u32 info = 0;
+                    if (LargeMonster(ctx, rd32(ctx, enemies + ENEMY_SLOTS + 4 * i), &info)) ++large;
+                }
+            }
+        }
         if (hunter) {
             const u32 state = rd32(ctx, hunter + HUNTER_STATE);
             weapon_drawn = !HeapPointer(state) || rd8(ctx, state + STATE_WEAPON_OUT) != 0;
@@ -4748,6 +4779,32 @@ void FrameState(RCtx* ctx) {
     s.ranged = ranged;
     s.bow_type = bow;
     s.item_bar_shown = bar ? 1 : 0;
+    {  // (the PC's hunt HUD, and the item shortcut keys' taps: GameState::hunt_panels, touch_items_slot)
+        static u64 logged = ~0ull;
+        s.hunt_panels = hunt_panels ? 1 : 0;
+        if (hunt_panels) {  // (kept through a big panel or a talk: the layout is the same when they come back)
+            s.touch_items_slot = -1, s.touch_items_wide = 0;
+            u64 key = 0;
+            for (u32 slot = 0; slot < PANEL_SLOTS; ++slot) {
+                s.panel_types[slot] = panel_types[slot];
+                key = key << 8 | static_cast<u64>(panel_types[slot]);
+                const int t = panel_types[slot];
+                if (s.touch_items_slot < 0 && (t == PANEL_TYPE_ITEMS || (t == PANEL_TYPE_ITEMS_WIDE && slot < 3)))
+                    s.touch_items_slot = static_cast<int>(slot), s.touch_items_wide = t == PANEL_TYPE_ITEMS_WIDE ? 1 : 0;
+            }
+            if (key != logged) {
+                logged = key;
+                LogInfo("hunt panels: slots (left column, then the right one, top down) {} {} {} | {} {} {}",
+                        panel_types[0], panel_types[1], panel_types[2], panel_types[3], panel_types[4], panel_types[5]);
+            }
+        } else if (place != GameState::PLACE_QUEST) {
+            for (int& t : s.panel_types) t = 0;
+            s.touch_items_slot = -1, s.touch_items_wide = 0, logged = ~0ull;
+        }
+        s.large_monsters = place == GameState::PLACE_QUEST ? large : 0;
+        const u32 camera = rd32(ctx, SCAMERA);
+        s.target_monster = place == GameState::PLACE_QUEST && HeapPointer(camera) ? rd8(ctx, camera + CAMERA_TARGET) : 0;
+    }
     // (this profile's top screen is the console's 400 pixels: the bar's selection and name, as UpdateGameState's)
     s.top_width = TOP_ROWS;
     s.item_bar[0] = 273.0f / 400.0f;
