@@ -178,6 +178,8 @@ struct GameState {
     std::uint32_t frame = 0;    // the game's frame counter when this was worked out
     int item_slot = -1;         // (MH4G) in a quest: the item bar's pouch slot (44: no item), -1 not known
     std::uint16_t pouch_item[24] = {}, pouch_count[24] = {};
+    std::uint8_t shortcut_icon[4] = {};      // (MH4G) their icons: a large cell of the icon sheet (the item table's +4)
+    std::uint32_t shortcut_color[4] = {};    // (MH4G) and the tint the game gives it (RGBA, red the low byte; 0 none known)
     std::uint16_t shortcut_items[4] = {};  // (MH4G) the item shortcuts' four (the wide panel's), 0 none  // (MH4G) in a quest: the pouch's items (0 empty)
     struct HudPart {
         int shown = 0;          // 1 drawn in the last frames

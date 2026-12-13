@@ -97,6 +97,10 @@
 #ifndef __ANDROID__
 #include "pc_input.h"  // (pc_bind_pressed: the World Map button's action)
 #include "ui_zh.h"
+#include <mutex>
+#include <thread>
+#include "platform/monster_names.h"  // (ArcFile: the hunt HUD's item icons, from the game's icon sheet)
+#include "services/fs/game_romfs.h"
 #endif
 #include "mh4n/host.h"
 #include "mh4n/present.h"
@@ -5238,6 +5242,107 @@ void hh_key_after(ImDrawList *dl, ImFont *f, const Rect &r, float fs, const std:
     const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, key.c_str());
     game_key_cap(dl, f, r.x1 + .006f * g_top.h + ts.x, (r.y0 + r.y1) * .5f, fs, key);
 }
+// ---- the game's own icon sheet for the hunt HUD's item cells (2026-12-13: "why draw them yourself"): the sheet the item
+// cells' pictures show, lyt\common\texture\cmn_icon_GSM_NOMIP of the game's core_common.arc (MH4G: data/core_common.arc,
+// the name found by its end; the English games' <lang>/data/...), a TEX of 256 x 512 IA4 texels. The game sets an
+// item's cell (0x00bf3d74) to its large icon - ten a row from y 208, 24 pixels each - tinted with the item's colour
+// (GameState::shortcut_icon / shortcut_color, from its item table). Read once from the player's RomFS on a thread of its
+// own as the first hunt HUD draws, then made an ImGui texture; meanwhile, or with none, the cells show the item's number.
+std::mutex g_sheet_mutex;
+std::vector<uint8_t> g_sheet_rgba;  // (read: 256 x 512 RGBA, white with the texels' intensity, their alpha)
+std::atomic<int> g_sheet_state{0};  // 0 not asked, 1 being read, 2 read, 3 none
+ImTextureData *g_sheet_tex = nullptr;
+const int SHEET_W = 256, SHEET_H = 512, SHEET_CELL = 24, SHEET_TOP = 208;
+bool sheet_read(std::vector<uint8_t> *out, std::string *where) {
+    static const char *const arcs[] = {"data/core_common.arc", "jpn/data/core_common.arc", "eng/data/core_common.arc"};
+    static const char suffix[] = "lyt\\common\\texture\\cmn_icon_GSM_NOMIP";
+    for (const char *path : arcs) {
+        mh4n::fs::GameRomFsFile arc;
+        std::string why;
+        if (!mh4n::fs::OpenGameRomFsFile(path, &arc, &why)) {
+            if (why == "no game runs") return *where = why, false;
+            continue;
+        }
+        unsigned char h[12];
+        if (arc.size < 12 || arc.Read(0, h, sizeof h) != sizeof h || memcmp(h, "ARC", 4) != 0) continue;
+        const unsigned count = h[6] | h[7] << 8;
+        if (12 + 80ull * count > arc.size) continue;
+        std::vector<unsigned char> table(80ull * count);
+        if (arc.Read(12, table.data(), table.size()) != table.size()) continue;
+        for (unsigned i = 0; i < count; i++) {
+            const char *name = (const char *)table.data() + 80ull * i;
+            const size_t n = strnlen(name, 64), k = sizeof suffix - 1;
+            if (n < k || memcmp(name + n - k, suffix, k) != 0) continue;
+            std::vector<unsigned char> t;
+            if (!mh4n::platform::monster_names::ArcFile(arc, std::string(name, n), &t) || t.size() < 16 || memcmp(t.data(), "TEX", 4) != 0)
+                continue;
+            auto le32 = [&](size_t at) { return uint32_t{t[at]} | t[at + 1] << 8 | t[at + 2] << 16 | uint32_t{t[at + 3]} << 24; };
+            const uint32_t b = le32(8), c = le32(12), w = (b >> 6) & 0x1fff, hh = (b >> 19) & 0x1fff;
+            if (((c >> 8) & 0xff) != 0x10 || w != SHEET_W || hh != SHEET_H || t.size() < 16 + size_t{w} * hh) {
+                fprintf(stderr, "[touch] hunt HUD icons: %s in %s is not the sheet expected (levels %u, %ux%u, format 0x%x)\n",
+                        name, path, b & 0x3f, w, hh, (c >> 8) & 0xff);
+                continue;
+            }
+            // (IA4: a byte a texel, its intensity in the high four bits, its alpha in the low four; 8 x 8 tiles in rows,
+            // the texels of a tile in Morton order; the first level comes last when there is one: weapon_names.cpp)
+            const unsigned char *texels = t.data() + t.size() - size_t{w} * hh;
+            if ((b & 0x3f) != 1) texels = t.data() + 16;  // (with more levels the first comes first)
+            out->assign(size_t{w} * hh * 4, 0);
+            for (uint32_t y = 0; y < hh; y++)
+                for (uint32_t x = 0; x < w; x++) {
+                    uint32_t m = 0;
+                    for (int bit = 0; bit < 3; bit++) m |= ((x >> bit) & 1) << (2 * bit) | ((y >> bit) & 1) << (2 * bit + 1);
+                    const unsigned char v = texels[((y / 8) * (w / 8) + x / 8) * 64 + m];
+                    uint8_t *o = &(*out)[(size_t(y) * w + x) * 4];
+                    o[0] = o[1] = o[2] = (uint8_t)((v >> 4) * 17), o[3] = (uint8_t)((v & 15) * 17);
+                }
+            *where = std::string(name) + " of " + path + (arc.update ? " (the update's)" : " (the game's)");
+            return true;
+        }
+    }
+    *where = "no cmn_icon_GSM_NOMIP in the game's core_common.arc";
+    return false;
+}
+// The sheet's texture, nullptr while it is being read or with none (inside ImGui's frame)
+ImTextureData *hunt_icon_sheet() {
+    if (g_sheet_tex) return g_sheet_tex;
+    int st = g_sheet_state.load();
+    if (st == 0 && g_sheet_state.compare_exchange_strong(st, 1)) {
+        std::thread([]() {
+            std::vector<uint8_t> rgba;
+            std::string where;
+            const bool ok = sheet_read(&rgba, &where);
+            if (!ok && where == "no game runs") { g_sheet_state = 0; return; }
+            fprintf(stderr, "[touch] hunt HUD icons: %s\n", ok ? ("the game's, " + where).c_str() : where.c_str());
+            std::lock_guard<std::mutex> lock(g_sheet_mutex);
+            g_sheet_rgba = std::move(rgba);
+            g_sheet_state = ok ? 2 : 3;
+        }).detach();
+        return nullptr;
+    }
+    if (st != 2) return nullptr;
+    std::lock_guard<std::mutex> lock(g_sheet_mutex);
+    ImTextureData *t = IM_NEW(ImTextureData)();
+    t->Create(ImTextureFormat_RGBA32, SHEET_W, SHEET_H);
+    t->UseColors = true;
+    memcpy(t->Pixels, g_sheet_rgba.data(), g_sheet_rgba.size());
+    ImGui::RegisterUserTexture(t);
+    g_sheet_rgba.clear();
+    g_sheet_rgba.shrink_to_fit();
+    return g_sheet_tex = t;
+}
+// An item's large icon from the sheet in [p0, p1], tinted as the game tints it (false with no sheet yet)
+bool hunt_item_icon(ImDrawList *dl, int cell, uint32_t color, ImVec2 p0, ImVec2 p1, float alpha) {
+    ImTextureData *t = hunt_icon_sheet();
+    if (!t || cell < 0 || SHEET_TOP + (cell / 10 + 1) * SHEET_CELL > SHEET_H) return false;
+    const float u0 = (cell % 10) * SHEET_CELL / (float)SHEET_W, v0 = (SHEET_TOP + cell / 10 * SHEET_CELL) / (float)SHEET_H;
+    const float du = SHEET_CELL / (float)SHEET_W, dv = SHEET_CELL / (float)SHEET_H;
+    if (color == 0) color = IM_COL32(255, 255, 255, 255);
+    if ((color >> 24) == 0) color |= 0xff000000u;  // (a colour with no alpha read: opaque)
+    const ImU32 tint = (color & 0x00ffffffu) | (ImU32)(((color >> 24) & 0xff) * alpha) << 24;
+    dl->AddImage(t->GetTexRef(), p0, p1, ImVec2(u0, v0), ImVec2(u0 + du, v0 + dv), tint);
+    return true;
+}
 void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
     HuntSlots h;
     if (!hunt_slots(h)) return;
@@ -5280,9 +5385,14 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
             dl->AddRectFilled(p0, p1, none || !count ? IM_COL32(60, 46, 34, 150) : IM_COL32(92, 66, 44, 225), (p1.y - p0.y) * .14f);
             dl->AddRect(p0, p1, IM_COL32(30, 20, 12, 255), (p1.y - p0.y) * .14f, 1.5f);
             if (!none) {
-                const std::string id = "#" + std::to_string(item);
-                const ImVec2 ts = f->CalcTextSizeA(fs * .8f, FLT_MAX, 0, id.c_str());
-                dl->AddText(f, fs * .8f, ImVec2((p0.x + p1.x - ts.x) * .5f, p0.y + (p1.y - p0.y) * .18f), IM_COL32(238, 226, 196, 255), id.c_str());
+                const float side = std::min(p1.x - p0.x, p1.y - p0.y) * .82f;
+                const ImVec2 mid((p0.x + p1.x) * .5f, (p0.y + p1.y) * .5f);
+                if (!hunt_item_icon(dl, g.shortcut_icon[c], g.shortcut_color[c], ImVec2(mid.x - side * .5f, mid.y - side * .5f),
+                                    ImVec2(mid.x + side * .5f, mid.y + side * .5f), count ? 1.0f : .45f)) {
+                    const std::string id = "#" + std::to_string(item);
+                    const ImVec2 ts = f->CalcTextSizeA(fs * .8f, FLT_MAX, 0, id.c_str());
+                    dl->AddText(f, fs * .8f, ImVec2((p0.x + p1.x - ts.x) * .5f, p0.y + (p1.y - p0.y) * .18f), IM_COL32(238, 226, 196, 255), id.c_str());
+                }
                 const std::string n = std::to_string(count);
                 game_key_cap(dl, f, p1.x - pad, p1.y - fs * .5f, fs * .85f, n);
             }

@@ -4886,6 +4886,17 @@ void FrameState(RCtx* ctx) {
         const u32 save = rd32(ctx, 0x00fb02a8u);
         for (int i = 0; i < 4; ++i)
             s.shortcut_items[i] = save >= 0x00100000u && (save & 3) == 0 ? rd16(ctx, save + 0x58 + 0xec00 + 0x3a + 2 * i) : 0;
+        // (their icons, as the cell's picture gets them - 0x00bf3d74: the item table at 0x00ee2c04, 20 bytes an item, +4 the
+        // icon sheet's large cell (ten a row from y 208, 24 pixels each), +5 its colour, an index of the colours at
+        // 0x0106aa1c that the game fills as it starts)
+        for (int i = 0; i < 4; ++i) {
+            s.shortcut_icon[i] = 0, s.shortcut_color[i] = 0;
+            const u32 item = s.shortcut_items[i];
+            if (item == 0 || item >= 0x790) continue;
+            const u32 row = 0x00ee2c04u + item * 20;
+            s.shortcut_icon[i] = rd8(ctx, row + 4);
+            s.shortcut_color[i] = rd32(ctx, 0x0106aa1cu + 4 * rd8(ctx, row + 5));
+        }
     }
     // (this profile's top screen is the console's 400 pixels: the bar's selection and name, as UpdateGameState's)
     s.top_width = TOP_ROWS;
