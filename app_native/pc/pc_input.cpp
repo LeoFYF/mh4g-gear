@@ -392,8 +392,11 @@ void pc_bind_pressed(int bind) {
         return;
     }
     if (bind == BIND_COMBINE && Port::Hooks::CurrentGameState().hunt_big_panel) {  // (the list open: C again closes it)
-        Port::Hooks::CloseHuntBigPanel();
-        std::fprintf(stderr, "[input] combine: the big touch panel closed\n");
+        // (its own Back button at the touch screen's bottom right, as a tap closes it: the game's way back. Setting the
+        // HUD's panel state to 3 instead left that button over the item shortcuts' last cell)
+        g_tap_x = 282, g_tap_y = 224;
+        g_tap_until = SDL_GetTicks() + kTapMs;
+        std::fprintf(stderr, "[input] combine: Back on the big touch panel, a tap at %d, %d\n", g_tap_x, g_tap_y);
         return;
     }
     if (bind == BIND_COMBINE || bind == BIND_WEAPON_PANEL) {
