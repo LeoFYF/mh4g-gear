@@ -5512,8 +5512,10 @@ int wheel_mode() {
         }
         return m;
     }
+    // (no L/R icon read: Left/Right, the D-pad's page turn of the item pouch's, the combining list's, the menu's lists
+    // ("<< 1/4 >>"), the player's ask)
     if (g_cur_list.group == 0) return 0;
-    return g_cur_list.cols > 1 ? 1 : 0;
+    return 1;
 }
 }  // namespace
 

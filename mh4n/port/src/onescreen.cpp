@@ -232,8 +232,8 @@ constexpr u32 QUEST_PAGE_ARROWS = 0xC84E6EBEu;
 constexpr u32 QUEST_LISTS[] = {0xA98B3F04u /* ui409_list */, 0x3138BB2Eu /* ui413_questboad */};
 // (MH4G) The combining screen (ui021_listwaku00 and ui027_listwaku00 shown): its touch screen's Reset order button
 // (ui002_custum, the village Settings' too) and the Y / X keys' help (ui006_key_assign) small inside the black message
-// box at the top screen's bottom left (ui006_help00's, 4,196 - 196,234: its words at the top left): the help under the
-// words (8,212 - 63,233), the button at the right (88,200 - 194,230)
+// box at the top screen's bottom left (ui006_help00's, 4,196 - 196,234), one column at its left as the player marked it:
+// the button small at the top (8,194 - 64,210), the keys' help under it (8,212 - 63,233)
 constexpr u32 COMBINE_LISTS[] = {0xDE1AC958u, 0x31276CB8u, 0x43E1A880u /* ui021_sort: the list's order, top right */};
 constexpr u32 RESET_ORDER = 0xB386A59Eu, KEY_ASSIGN = 0xA45BBB3Fu;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
 constexpr u32 MODE_TOWN = 2;
@@ -598,12 +598,16 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 60, 1.0f, {0.0f, 0.0f}, 0.0f};
         if (jpn && hash == QUEST_PAGE_ARROWS && quest_list) place = Place{F_HIDDEN, 0, 1.0f, {0.0f, 0.0f}, 0.0f};
         if (jpn && combine == 3 && hash == RESET_ORDER)
-            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.6f, {-19.6f, -19.6f}, 132.8f};
+            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.32f, {-142.7f, -142.7f}, 102.2f};
         if (jpn && combine == 3 && hash == KEY_ASSIGN)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.5f, {-215.0f, -215.0f}, 89.0f};
-        if (in_town && touch_content_up && !(place.flags & (F_TOP | F_HIDDEN)) &&
-            std::find(std::begin(OK_BACK_BUTTONS), std::end(OK_BACK_BUTTONS), hash) != std::end(OK_BACK_BUTTONS))
+        const bool ok_back =
+            jpn && std::find(std::begin(OK_BACK_BUTTONS), std::end(OK_BACK_BUTTONS), hash) != std::end(OK_BACK_BUTTONS);
+        if (ok_back && in_town && touch_content_up && !(place.flags & (F_TOP | F_HIDDEN)))
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 59, 0.75f, {79.0f, 79.0f}, 26.0f};
+        // (on the top screen over everything there: the canteen's cost sheet hid the Yes button)
+        if (ok_back && (place.flags & F_TOP) && !(place.flags & F_PRIORITY_SET))
+            place.flags |= F_PRIORITY_ADD, place.priority = std::max<int>(place.priority, 120);
         u32 want = note.game_view;
         if (place.flags & F_HIDDEN) {
             want = VIEW_NONE;
