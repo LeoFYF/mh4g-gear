@@ -3992,8 +3992,87 @@ int AimPitchSign() {
 }
 std::atomic<bool> mouse_aim_on{true};  // [Mouse] MouseAim (SetMouseAim): off, the game's own aim untouched
 
+// ---- the bow's sight line (the aiming mode's arc) in an ordinary draw (2026-12-13, the player's ask). BowEftMngr (vtable
+// 0x00e3fd38, +0x44 the hunter, +0x50 the bow_sight model: +4 |= 0xc00 shown) poses it each frame (0x0031e3dc) while
+// 0x00c98db8(hunter, 0) holds: [hunter+0xe30] +0x371 == 4, the draw (0x569) and "r4" - with the game's option 0x14
+// ([sGameControl]+0x64+0x14, the aiming mode by a toggle) at 1, hunter +0xace0 (the aiming mode itself, not usable);
+// else bit 0x1b of [hunter+0xe30]+0x3d4 (a command flag the hunter's input clears each frame). So while drawing: the
+// option at 0 (put back after) and the bit set, before and after the frame. Untested: whether the bit outlives the input.
+constexpr u32 BOW_EFT_VTABLE = 0x00e3fd38, HUNTER_AIM_MODE = 0xace0, OPTION_AIM_TOGGLE = 0x64 + 0x14;
+int sight_option_saved = -1;  // the option's value while we hold it at 0
+u32 sight_mgr = 0;
+bool sight_want = false;
+
+u32 FindBowEft(RCtx* ctx, u32 hunter) {
+    for (u32 a = 0x08000000; a < 0x10000000; a += 0x1000) {
+#ifdef RC_PAGED
+        const u8* page = ctx->pages[a >> 12];
+        if (!page) continue;
+#else
+        const u8* page = ctx->mem + a;
+#endif
+        for (u32 i = 0; i + 0x48 <= 0x1000; i += 4) {
+            u32 v, h;
+            std::memcpy(&v, page + i, 4);
+            if (v != BOW_EFT_VTABLE) continue;
+            std::memcpy(&h, page + i + 0x44, 4);
+            if (h == hunter) return a + i;
+        }
+    }
+    return 0;
+}
+
+void SightRestore(RCtx* ctx) {
+    if (sight_option_saved < 0) return;
+    const u32 gc = rd32(ctx, GAME_CONTROL);
+    if (HeapPointer(gc)) wr8(ctx, gc + OPTION_AIM_TOGGLE, static_cast<u8>(sight_option_saved));
+    LogInfo("aim mouse: sight line off, option 0x14 back to {}", sight_option_saved);
+    sight_option_saved = -1;
+}
+
+/// Each frame, before the hunter (pre) and after the frame (post): the sight line held on while the bow draws.
+void SightStep(RCtx* ctx, u32 hunter, bool want, bool post) {
+    sight_want = want;
+    if (!want || !hunter) {
+        SightRestore(ctx);
+        if (!hunter) sight_mgr = 0;
+        return;
+    }
+    const u32 gc = rd32(ctx, GAME_CONTROL);
+    const u32 p = rd32(ctx, hunter + HUNTER_STATE);
+    if (!HeapPointer(gc) || !HeapPointer(p)) return;
+    if (rd8(ctx, hunter + HUNTER_AIM_MODE) == 1) {  // (the game's own aiming mode: its own sight)
+        SightRestore(ctx);
+        return;
+    }
+    const u8 option = rd8(ctx, gc + OPTION_AIM_TOGGLE);
+    if (option == 1) {
+        if (sight_option_saved < 0) sight_option_saved = 1, LogInfo("aim mouse: sight line on, option 0x14 held at 0");
+        wr8(ctx, gc + OPTION_AIM_TOGGLE, 0);
+    }
+    wr32(ctx, p + 0x3d4, rd32(ctx, p + 0x3d4) | (1u << 0x1b));
+    if (!post) return;
+    if (!sight_mgr || rd32(ctx, sight_mgr) != BOW_EFT_VTABLE || rd32(ctx, sight_mgr + 0x44) != hunter) {
+        static u32 looked_for = 0;
+        if (looked_for != hunter) {
+            looked_for = hunter;
+            sight_mgr = FindBowEft(ctx, hunter);
+            LogInfo("aim mouse: the bow's effects (BowEftMngr) at {:08x}", sight_mgr);
+        }
+    }
+    static int every = 0;
+    if (++every >= 30) {
+        every = 0;
+        const u32 model = sight_mgr ? rd32(ctx, sight_mgr + 0x50) : 0;
+        LogInfo("aim mouse: sight line: P+371 {} P+372 {} P+3d4 {:08x} option {} ace0 {} | model {:08x} flags {:x}",
+                rd8(ctx, p + 0x371), rd16(ctx, p + 0x372), rd32(ctx, p + 0x3d4), rd8(ctx, gc + OPTION_AIM_TOGGLE),
+                rd8(ctx, hunter + HUNTER_AIM_MODE), model, HeapPointer(model) ? rd32(ctx, model + 4) & 0xc00 : 0);
+    }
+}
+
 void AimStep(RCtx* ctx) {
     if (!mouse_aim_on.load(std::memory_order_relaxed)) {
+        SightStep(ctx, 0, false, false);
         aim_active = aim_reticle_now = false;
         aim_turn_yaw = aim_turn_pitch = 0.0;
         return;
@@ -4004,6 +4083,7 @@ void AimStep(RCtx* ctx) {
     const u32 work = ranged ? rd32(ctx, hunter + HUNTER_WORK) : 0;
     const u32 camera = rd32(ctx, SCAMERA_INSTANCE);
     if (!ranged || !HeapPointer(work) || !HeapPointer(camera)) {
+        SightStep(ctx, 0, false, false);
         aim_active = aim_reticle_now = false;
         aim_turn_yaw = aim_turn_pitch = 0.0;
         return;
@@ -4024,6 +4104,7 @@ void AimStep(RCtx* ctx) {
     (void)bow_session, (void)bow_aim_actions;
     const bool aim = bow ? false : (mode & 2) != 0 || flags != 0;
     const bool drawing = bow && (action == BOW_DRAW || action == BOW_SHOT_CHARGED);
+    SightStep(ctx, hunter, drawing, false);
     {
         static u32 said = ~0u;
         const u32 now = (aim ? 1u : 0u) | (drawing ? 2u : 0u) | flags << 2 | action << 18 | (mode & 0x103) << 8;
@@ -5175,6 +5256,7 @@ void FrameState(RCtx* ctx) {
         }
     }
     AimProbe(ctx, place == GameState::PLACE_QUEST ? hunter : 0, weapon, action);
+    if (mh4g_aids::sight_want) mh4g_aids::SightStep(ctx, place == GameState::PLACE_QUEST ? hunter : 0, true, true);
     // (this profile's top screen is the console's 400 pixels: the bar's selection and name, as UpdateGameState's)
     s.top_width = TOP_ROWS;
     s.item_bar[0] = 273.0f / 400.0f;
