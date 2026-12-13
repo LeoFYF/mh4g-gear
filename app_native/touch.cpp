@@ -6386,8 +6386,10 @@ bool touch_camera_free() {
 // moves the aim (the circle pad, controls.cpp's mouse_camera)
 bool touch_hunt_aiming() {
 #ifndef __ANDROID__
-    if (Port::Hooks::CameraTurnActive()) return false;
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    if (Port::Hooks::AimActive() && g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0 && !g_menu_layout && !g_s.edit)
+        return true;  // (MH4G: the hooks see the hunter aiming)
+    if (Port::Hooks::CameraTurnActive()) return false;
     return g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0 && g.hunt_panels && !g.hunt_big_panel &&
            !g_menu_layout && !g_s.edit;
 #else

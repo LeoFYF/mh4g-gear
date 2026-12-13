@@ -1321,6 +1321,16 @@ void mouse_camera(bool hook, float dt, ControlsInput& out) {
     g_mouse_dx = g_mouse_dy = 0;
     const Uint64 now = SDL_GetTicks();
     if (dx != 0 || dy != 0) g_mouse_moved_ms = now;
+#ifndef __ANDROID__
+    if (Port::Hooks::AimActive()) {  // (a bow or bowgun aiming, MH4G: the mouse turns the aim itself, as the camera's turn)
+        const float k = kMouseDegPerCount * g_set.mouse_sens;
+        if (dx != 0 || dy != 0) Port::Hooks::AddAimTurn(dx * k, -dy * k);
+        g_mouse_vx = g_mouse_vy = 0;
+        static bool said = false;
+        if (!said) said = true, std::fprintf(stderr, "[input] aiming: the mouse turns the aim itself\n");
+        return;
+    }
+#endif
     if (hook) {  // (the game's camera takes the port's turn: a fixed angle a count, as the MHGU port's hunt camera)
         const float k = kMouseDegPerCount * g_set.mouse_sens;
         out.cam_yaw += dx * k, out.cam_pitch -= dy * k;  // (the mouse up raises the camera, as a drag up does)

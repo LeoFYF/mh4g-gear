@@ -83,6 +83,10 @@ void AddCameraTurn(float yaw_degrees, float pitch_degrees);
 bool CameraTurnActive();
 /// A turn not taken yet is dropped (the mouse stopped being the camera).
 void ClearCameraTurn();
+/// (MH4G, PC) The mouse's aim with a bow or bowgun: a turn in degrees (to the right, up) added to the hunter's aim
+/// while it aims (AimActive). Any thread.
+void AddAimTurn(float yaw_degrees, float pitch_degrees);
+bool AimActive();
 
 /// The app's ZL and ZR held (a controller's triggers, the touch controls' kick and target buttons), for the port's
 /// own buttons (kick, target, skip, skip_end): the game reads ZL and ZR only from the Circle Pad Pro, with its option

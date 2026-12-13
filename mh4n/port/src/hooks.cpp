@@ -3964,12 +3964,90 @@ void Projection(RCtx* ctx, RFunc original) {
     HuntAids::Projection(ctx, camera, matrix);
 }
 
+// ── (2026-12-13, PC) The mouse's aim with a bow or a bowgun in MH4G ("the aim follows the camera, up and down too, and
+// the mouse aims smoothly"). From MH4G's code: the hunter's work object ([hunter+0xa29c]) holds the aim - +0xb0 its yaw
+// (u16 in a u32; the aim camera's yaw is it ^ 0x8000, 0x00be7664), +0x50e its pitch (s16, kept within +-0x2000 by the
+// aim's update 0x00b09cd4, which adds the stick's turn), +0x50c / +0x50d flags the aim's end clears (0x00b55d94). The
+// weapon camera (sMhCamera mode bit 2, 0x00be7550: the bowguns' aim mode, a drawn bow) eases toward them, so the aim is
+// the screen's middle. In the aim (a bow's aiming mode, action 0x565 and its draws; a bowgun's mode-2 camera; or those
+// flags) the mouse's turn (AddAimTurn) is added to the yaw - and to the hunter's facing, +0xa350 and its copies - and to
+// the pitch, each update of the pad (before the hunter's update reads them), instead of pushing the circle pad.
+// With a bow drawn and standing (0x569, 0x56c) outside the aiming mode the hunter faces the camera's look (the weapon
+// camera's yaw +0xfd8 ^ 0x8000), so the arrow goes to the screen's middle. Either way the crosshair shows (aim_reticle).
+constexpr u32 HUNTER_WORK = 0xa29c;          // the hunter's work object*
+constexpr u32 WORK_AIM_YAW = 0xb0, WORK_AIM_PITCH = 0x50e, WORK_AIM_FLAGS = 0x50c;
+constexpr int AIM_PITCH_LIMIT = 0x2000;
+constexpr u32 CAMERA_MODE = 0xe30, CAMERA_WEAPON_YAW = 0xfd8;
+std::atomic<double> aim_turn_yaw{0.0}, aim_turn_pitch{0.0};
+std::atomic<bool> aim_active{false}, aim_reticle_now{false};
+float aim_rest_yaw = 0, aim_rest_pitch = 0;
+int AimPitchSign() {
+    static int sign = 0;
+    if (!sign) {
+        const char* e = std::getenv("MH4G_AIM_PITCH_SIGN");
+        sign = e && e[0] == '-' ? -1 : 1;
+    }
+    return sign;
+}
+void AimStep(RCtx* ctx) {
+    int weapon = -1;
+    const u32 hunter = LocalHunter(ctx, &weapon);
+    const bool ranged = hunter && (weapon == WEAPON_BOW || weapon == WEAPON_BOWGUN) && WeaponOut(ctx, hunter) == 1;
+    const u32 work = ranged ? rd32(ctx, hunter + HUNTER_WORK) : 0;
+    const u32 camera = rd32(ctx, SCAMERA_INSTANCE);
+    if (!ranged || !HeapPointer(work) || !HeapPointer(camera)) {
+        aim_active = aim_reticle_now = false;
+        aim_turn_yaw = aim_turn_pitch = 0.0;
+        return;
+    }
+    const u32 action = rd16(ctx, hunter + HUNTER_ACTION), mode = rd32(ctx, camera + CAMERA_MODE);
+    const u32 flags = rd16(ctx, work + WORK_AIM_FLAGS);
+    const bool bow = weapon == WEAPON_BOW;
+    const bool bow_aim_actions = action == BOW_AIMING || ((action == BOW_DRAW || action == BOW_SHOT_CHARGED || BowShotAction(action)) && flags != 0);
+    const bool aim = bow ? (bow_aim_actions || flags != 0) : (mode & 2) != 0 || flags != 0;
+    const bool drawing = bow && !aim && (action == BOW_DRAW || action == BOW_SHOT_CHARGED);
+    {
+        static u32 said = ~0u;
+        const u32 now = (aim ? 1u : 0u) | (drawing ? 2u : 0u) | flags << 2 | action << 18 | (mode & 0x103) << 8;
+        if (now != said) {
+            said = now;
+            LogInfo("aim mouse: {} action {:04x} camera mode {:x}, work +50c {:04x}, aim {} drawing {} (yaw {:04x} pitch {:04x}, "
+                    "facing {:04x}, camera yaw {:04x})", bow ? "bow" : "bowgun", action, mode, flags, aim ? 1 : 0, drawing ? 1 : 0,
+                    rd32(ctx, work + WORK_AIM_YAW) & 0xffff, rd16(ctx, work + WORK_AIM_PITCH), rd16(ctx, hunter + HUNTER_FACING),
+                    rd32(ctx, camera + CAMERA_WEAPON_YAW) & 0xffff);
+        }
+    }
+    aim_active = aim;
+    aim_reticle_now = bow && (aim || drawing);
+    const float yu = static_cast<float>(aim_turn_yaw.exchange(0.0)) * UNITS_PER_DEGREE * YAW_SIGN + aim_rest_yaw;
+    const float pu = static_cast<float>(aim_turn_pitch.exchange(0.0)) * UNITS_PER_DEGREE * PITCH_SIGN * AimPitchSign() + aim_rest_pitch;
+    const int dy = static_cast<int>(yu), dp = static_cast<int>(pu);
+    aim_rest_yaw = yu - dy, aim_rest_pitch = pu - dp;
+    if (aim) {
+        if (dy) {
+            wr32(ctx, work + WORK_AIM_YAW, static_cast<u16>(rd32(ctx, work + WORK_AIM_YAW) + dy));
+            SetFacing(ctx, hunter, static_cast<u16>(rd16(ctx, hunter + HUNTER_FACING) + dy));
+        }
+        if (dp) {
+            const int p = static_cast<s16>(static_cast<u16>(rd16(ctx, work + WORK_AIM_PITCH)));
+            wr16(ctx, work + WORK_AIM_PITCH, static_cast<u16>(std::clamp(p + dp, -AIM_PITCH_LIMIT, AIM_PITCH_LIMIT)));
+        }
+    } else if (drawing && !(pad_held & SMHPAD_STICK) && (mode & 2)) {
+        // (standing: the hunter faces where the camera looks; walking, the stick's way)
+        SetFacing(ctx, hunter, static_cast<u16>((rd32(ctx, camera + CAMERA_WEAPON_YAW) ^ 0x8000) & 0xffff));
+        aim_rest_yaw = aim_rest_pitch = 0;
+    } else {
+        aim_rest_yaw = aim_rest_pitch = 0;
+    }
+}
+
 // (jpn_pad) sMhPad::update: its held buttons, for the wait's hold below (MhPadUpdate's other features need USA's
 // HUD and panel addresses).
 void Pad(RCtx* ctx, RFunc original) {
     const u32 pad = ctx->r[0];
     original(ctx);
     pad_held = rd32(ctx, pad + SPAD_HELD);
+    AimStep(ctx);
     // The kick and the target camera, as MhPadUpdate's, at MH4G's addresses: the kick panel's handler (type 14 of
     // QuestHud::updatePanels 0x00b7cc24) sets bit 0 of sMhPad (0x01037c4c) + 0x3f0, as 4U's; the target driver (0x00b76e50)
     // takes the quest HUD's (0x01062ed4) + 0x27e as a tap on the target camera panel, panel or none
@@ -4781,9 +4859,8 @@ void ProbeLog(ProbeRegion& r, const u32 frames[5]) {
 void AimProbe(RCtx* ctx, u32 hunter, int weapon, int action) {
     static int on = -1;
     if (on < 0) {
-        on = 1;
-        const char* e = std::getenv("MH4G_AIM_PROBE");
-        if (e && (e[0] == '0' || e[0] == 'n' || e[0] == 'o')) on = 0;
+        const char* e = std::getenv("MH4G_AIM_PROBE");  // (off unless MH4G_AIM_PROBE=1)
+        on = e && e[0] == '1' ? 1 : 0;
     }
     static ProbeRegion body{'H'}, state{'S'}, cam{'C'};
     static u32 frames[5] = {};
@@ -4947,6 +5024,7 @@ void FrameState(RCtx* ctx) {
     s.weapon = weapon;
     s.action = action;
     s.ranged = ranged;
+    s.aim_reticle = mh4g_aids::aim_reticle_now.load(std::memory_order_relaxed) ? 1 : 0;
     s.bow_type = bow;
     s.item_bar_shown = bar ? 1 : 0;
     {  // (the PC's hunt HUD, and the item shortcut keys' taps: GameState::hunt_panels, touch_items_slot)
@@ -5354,6 +5432,16 @@ void AddCameraTurn(float yaw_degrees, float pitch_degrees) {
     add(camera_turn_yaw, yaw_degrees);
     add(camera_turn_pitch, pitch_degrees);
 }
+
+void AddAimTurn(float yaw_degrees, float pitch_degrees) {
+    auto add = [](std::atomic<double>& a, double d) {
+        double v = a.load(std::memory_order_relaxed);
+        while (!a.compare_exchange_weak(v, v + d, std::memory_order_relaxed)) {}
+    };
+    add(mh4g_aids::aim_turn_yaw, yaw_degrees);
+    add(mh4g_aids::aim_turn_pitch, pitch_degrees);
+}
+bool AimActive() { return mh4g_aids::aim_active.load(std::memory_order_relaxed); }
 
 bool CameraTurnActive() {
     const s64 at = camera_hook_ran_at.load(std::memory_order_relaxed);
