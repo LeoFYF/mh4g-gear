@@ -158,7 +158,7 @@ bool controls_menu_mouse_engaged();
 // [Mouse] FastMenuCursor (on by default): the menu mouse's hover jumps the cursor of a list whose cursor variable it has
 // learned (Port::Hooks::Mh4gMenuJump) instead of stepping there
 bool controls_fast_menu_cursor();
-// [Controls] PreInput (the PC): off, short, normal (the default), long - how long, in ms, a press of A, B, X or Y made
+// [Controls] PreInput (the PC): off, short 0.4 s, normal 0.6 s (the default), long 0.9 s, longest 1.2 s - how long, in ms, a press of A, B, X or Y made
 // during a hunter's move is kept, to be made again as the hunter comes back to idle (0 off)
 int controls_pre_input_ms(const std::string& value);
 // (the menu mouse: a left click on a top-screen menu's entry, touch.cpp) The D-pad presses that take the menu's cursor

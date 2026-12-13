@@ -163,7 +163,7 @@ const char* const TOWN_KEYS[] = {"select", "l3", "r3", "off"};  // [Controls] To
 #ifndef __ANDROID__
 // (the PC) [Controls] ButtonIcons: the controller's buttons in the menu's guides, by its own look (auto: the one in use's)
 const char* const ICON_KEYS[] = {"auto", "xbox", "playstation", "bayx", "game"};
-const char* const PRE_INPUT_KEYS[] = {"off", "short", "normal", "long"};  // [Controls] PreInput (controls.h)
+const char* const PRE_INPUT_KEYS[] = {"off", "short", "normal", "long", "longest"};  // [Controls] PreInput (controls.h)
 #endif
 
 // The touch controls' buttons that can be hidden (touch.cpp's TB_KEY, show_<key>), and whether each shows at first

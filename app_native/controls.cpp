@@ -73,7 +73,7 @@ struct Settings {
     bool mouse_hunt = true;                         // (the PC) [Mouse] Capture hunt (the default) or click
     bool menu_mouse = true;                         // (the PC) [Mouse] MenuMouse (controls_menu_mouse)
     bool fast_menu_cursor = true;                   // (the PC) [Mouse] FastMenuCursor (controls_fast_menu_cursor)
-    int pre_input_ms = 400;                         // (the PC) [Controls] PreInput: off 0, short 250, normal 400, long 600
+    int pre_input_ms = 600;                         // (the PC) [Controls] PreInput: off 0, short 400, normal 600, long 900, longest 1200
 #endif
 };
 Settings g_set;
@@ -2104,7 +2104,8 @@ void controls_press(std::uint32_t bits) { pressed(bits); }
 bool controls_menu_mouse() { return g_set.menu_mouse; }
 int controls_pre_input_ms(const std::string& v) {
     const char* s = v.c_str();
-    return !SDL_strcasecmp(s, "off") ? 0 : !SDL_strcasecmp(s, "short") ? 250 : !SDL_strcasecmp(s, "long") ? 600 : 400;
+    return !SDL_strcasecmp(s, "off") ? 0 : !SDL_strcasecmp(s, "short") ? 400 : !SDL_strcasecmp(s, "long") ? 900
+           : !SDL_strcasecmp(s, "longest") ? 1200 : 600;
 }
 bool controls_fast_menu_cursor() { return g_set.menu_mouse && g_set.fast_menu_cursor; }
 bool controls_menu_presses(int down, int right, bool then_a) {

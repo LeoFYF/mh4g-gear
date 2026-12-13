@@ -71,13 +71,14 @@ void pc_mouse_rows(std::vector<Row>& r) {
         "paso a paso. Cada lista lo aprende la primera vez que la recorres (unos pasos con las teclas o el puntero); una "
         "lista donde no funciona sigue avanzando paso a paso.");
     {
-        const std::vector<std::string> names = {en_es("Off", "Desactivada"), en_es("Short (0.25 s)", "Corta (0,25 s)"),
-                                                en_es("Normal (0.4 s)", "Normal (0,4 s)"), en_es("Long (0.6 s)", "Larga (0,6 s)")};
+        const std::vector<std::string> names = {en_es("Off", "Desactivada"), en_es("Short (0.4 s)", "Corta (0,4 s)"),
+                                                en_es("Normal (0.6 s)", "Normal (0,6 s)"), en_es("Long (0.9 s)", "Larga (0,9 s)"),
+                                                en_es("Longest (1.2 s)", "Máxima (1,2 s)")};
         Row row;
         row.id = "pad.preinput", row.title = en_es("Pre-input in hunts", "Preentrada en las cacerías"), row.key = "PreInput";
-        const int sel = std::clamp(s.draft.pre_input, 0, 3);
+        const int sel = std::clamp(s.draft.pre_input, 0, 4);
         row.value = names[sel];
-        row.adjust = [sel](int d) { s.draft.pre_input = (sel + d + 4) % 4; };
+        row.adjust = [sel](int d) { s.draft.pre_input = (sel + d + 5) % 5; };
         row.help = en_es("In a hunt, A, B, X or Y pressed while the hunter is still in a move (an attack, a roll, an item) "
                          "and ignored by the game is kept this long: when the move ends, it is pressed again, so the next "
                          "one starts at once. A press the game takes as it is (a combo) is not repeated. With the keyboard, "

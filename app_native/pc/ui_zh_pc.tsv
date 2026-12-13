@@ -254,7 +254,8 @@ Menu / skip	菜单 / 跳过
 In a town, the button at the touch screen's top right: Menu while the town's map is up, and in a scene such as the canteen's meal it skips it (START skips it too).	在村里等于点下屏右上角的按钮：平时打开菜单，吃猫饭之类的动画中则是跳过（START 也能跳过）。
 Menu	菜单
 Pre-input in hunts	狩猎预输入
-Short (0.25 s)	短（0.25 秒）
-Normal (0.4 s)	普通（0.4 秒）
-Long (0.6 s)	长（0.6 秒）
+Short (0.4 s)	短（0.4 秒）
+Normal (0.6 s)	普通（0.6 秒）
+Long (0.9 s)	长（0.9 秒）
+Longest (1.2 s)	最长（1.2 秒）
 In a hunt, A, B, X or Y pressed while the hunter is still in a move (an attack, a roll, an item) and ignored by the game is kept this long: when the move ends, it is pressed again, so the next one starts at once. A press the game takes as it is (a combo) is not repeated. With the keyboard, the mouse or a controller.	狩猎中，猎人仍在动作里（攻击、翻滚、使用道具）时按下、被游戏忽略的 A、B、X、Y 会保留这么久：动作一结束就自动再按一次，下一个动作立刻接上。游戏已经接收的按键（连招）不会重复。键盘、鼠标和手柄都有效。
