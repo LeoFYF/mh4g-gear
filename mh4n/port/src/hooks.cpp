@@ -4891,8 +4891,8 @@ void ProbeLog(ProbeRegion& r, const u32 frames[5]) {
 void AimProbe(RCtx* ctx, u32 hunter, int weapon, int action) {
     static int on = -1;
     if (on < 0) {
-        const char* e = std::getenv("MH4G_AIM_PROBE");  // (on for now: the bow's pitch is still to find)
-        on = e && e[0] == '0' ? 0 : 1;
+        const char* e = std::getenv("MH4G_AIM_PROBE");  // (off unless MH4G_AIM_PROBE=1)
+        on = e && e[0] == '1' ? 1 : 0;
     }
     static ProbeRegion body{'H'}, state{'S'}, cam{'C'}, work{'W'};
     static u32 frames[5] = {};
