@@ -297,6 +297,10 @@ void draw_help() {
 
 }  // namespace
 
+std::uint32_t g_use_after_pick = 0;  // (an item shortcut without its panel: Y once its slot is chosen)
+bool g_use_wanted = false;
+Uint64 g_use_asked_at = 0;
+
 std::string pc_bind_label(int bind) {
     static Keybinds b;
     static Uint64 read_at = 0;
@@ -319,6 +323,21 @@ void pc_bind_pressed(int bind) {
     if (bind >= BIND_SCREEN_ITEM1 && bind <= BIND_SCREEN_ITEM4) {
         const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
         const int i = bind - BIND_SCREEN_ITEM1, cells = g.touch_items_wide ? 4 : 2;
+        if (g.touch_items_slot < 0 && g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0) {
+            // (no item shortcuts panel: the item's pouch slot chosen on the item bar, then Y uses it - pc_input_frame)
+            const int item = g.shortcut_items[i];
+            int slot = -1;
+            for (int k = 0; k < 24 && item != 0 && item != 0x790; k++)
+                if (g.pouch_item[k] == item && g.pouch_count[k] > 0) slot = k;
+            if (slot < 0) {
+                std::fprintf(stderr, "[input] item shortcut %d: item %d not in the pouch\n", i + 1, item);
+                return;
+            }
+            Port::Hooks::PickItemSlot(slot);
+            g_use_after_pick = Port::Hooks::ItemPicked(), g_use_wanted = true, g_use_asked_at = SDL_GetTicks();
+            std::fprintf(stderr, "[input] item shortcut %d: item %d, pouch slot %d chosen, then Y\n", i + 1, item, slot);
+            return;
+        }
         if (g.touch_items_slot < 0 || i >= cells) {
             std::fprintf(stderr, "[input] item shortcut %d: no item shortcuts panel on the touch screen now\n", i + 1);
             return;
@@ -399,6 +418,15 @@ void pc_bind_pressed(int bind) {
         std::fprintf(stderr, "[input] combine: Back on the big touch panel, a tap at %d, %d\n", g_tap_x, g_tap_y);
         return;
     }
+    if (bind == BIND_COMBINE) {  // (no combine panel in the layout: its list opened as the panel's tap opens it)
+        int x = 0, y = 0;
+        const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+        if (!touch_hunt_panel_tap(bind, &x, &y) && g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0) {
+            Port::Hooks::OpenHuntBigPanel(11);
+            std::fprintf(stderr, "[input] combine: no panel, the list opened\n");
+            return;
+        }
+    }
     if (bind == BIND_COMBINE || bind == BIND_WEAPON_PANEL) {
         int x = 0, y = 0;
         if (!touch_hunt_panel_tap(bind, &x, &y) && bind == BIND_WEAPON_PANEL &&
@@ -441,6 +469,10 @@ bool pc_input_event(const SDL_Event& e) {
 }
 
 void pc_input_frame(int, int) {
+    if (g_use_wanted) {
+        if (Port::Hooks::ItemPicked() != g_use_after_pick) g_use_wanted = false, controls_press(mh4n::kPadY);
+        else if (SDL_GetTicks() - g_use_asked_at > 1000) g_use_wanted = false;
+    }
     // (the first starts: where the settings and this list are, for a few seconds)
     static bool said = false;
     if (!said) {

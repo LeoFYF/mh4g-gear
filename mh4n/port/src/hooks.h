@@ -104,6 +104,11 @@ int TargetCamMonster();
 /// behind the hunter. Taken while the bar is on the screen and the hunter may pick an item; a step that can't be taken
 /// waits a moment and is dropped. A few wait at most. Safe from any thread.
 void ScrollItemBar(int steps);
+/// (MH4G, the PC's item wheel) The pouch slot (0-23, GameState::pouch_item) selected on the item bar at the next frame
+/// the hunter may pick an item (as ScrollItemBar's steps; dropped after a moment it can't), if it holds an item.
+void PickItemSlot(int slot);
+/// One more each time PickItemSlot's slot was selected (the app then presses the item's button).
+std::uint32_t ItemPicked();
 /// The app's finger held on the item bar: the bar open, its neighbours shown, as while L is held (without L). Any thread.
 void HoldItemBarOpen(bool open);
 /// (the PC's mouse wheel on the item bar) The bar open the same way (its neighbours shown) for `ms` from now, while it is
@@ -118,6 +123,9 @@ void TapTargetCamera();
 /// (MH4G, the PC's hunt HUD) Takes a hunt's big touch panel (the combine list) away, as its own way back does (the quest
 /// HUD's panel state 2 to 3)
 void CloseHuntBigPanel();
+/// (MH4G) Opens a hunt's big touch panel of `type` (11: the combine list) as its small panel's tap does (QuestHud::
+/// updatePanels 0x00b7cd64: the panel state 2, the slot, the type), whether or not the layout has that small panel
+void OpenHuntBigPanel(int type);
 
 /// The parts of the hunting HUD the player can move (the app's layout editor; hud_<key> = dx dy in mh4u.ini, top-screen
 /// pixels to the right and down): the clock, the health and stamina bars, the sharpness, the name plates, the area's
@@ -168,6 +176,9 @@ struct GameState {
     int large_monsters = 0;     // the quest's large monsters (the target camera's cycle), 0 not known
     int target_monster = 0;     // the target camera's: 0 off, n the n-th large monster
     std::uint32_t frame = 0;    // the game's frame counter when this was worked out
+    int item_slot = -1;         // (MH4G) in a quest: the item bar's pouch slot (44: no item), -1 not known
+    std::uint16_t pouch_item[24] = {}, pouch_count[24] = {};
+    std::uint16_t shortcut_items[4] = {};  // (MH4G) the item shortcuts' four (the wide panel's), 0 none  // (MH4G) in a quest: the pouch's items (0 empty)
     struct HudPart {
         int shown = 0;          // 1 drawn in the last frames
         int seen = 0;           // drawn at least once since the game started

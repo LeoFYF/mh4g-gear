@@ -5266,6 +5266,42 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
     }
     if (h.combine >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(1), hh_crop(h.combine, HH_ICON)), fs, pc_bind_label(BIND_COMBINE));
     if (h.kick >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(2), hh_crop(h.kick, HH_ICON)), fs, pc_bind_label(BIND_ZR));
+    if (h.items < 0) {  // (no item shortcuts panel: the four shortcuts' own cells, their items and counts)
+        const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+        const Rect r = hh_items_box(true);
+        const float cw = (r.x1 - r.x0) / 4, pad = cw * .06f;
+        for (int c = 0; c < 4; c++) {
+            const ImVec2 p0(r.x0 + c * cw + pad, r.y0 + pad), p1(r.x0 + (c + 1) * cw - pad, r.y1 - pad);
+            const int item = g.shortcut_items[c];
+            int count = 0;
+            for (int k = 0; k < 24; k++)
+                if (item && g.pouch_item[k] == item) count += g.pouch_count[k];
+            const bool none = item == 0 || item == 0x790;
+            dl->AddRectFilled(p0, p1, none || !count ? IM_COL32(60, 46, 34, 150) : IM_COL32(92, 66, 44, 225), (p1.y - p0.y) * .14f);
+            dl->AddRect(p0, p1, IM_COL32(30, 20, 12, 255), (p1.y - p0.y) * .14f, 1.5f);
+            if (!none) {
+                const std::string id = "#" + std::to_string(item);
+                const ImVec2 ts = f->CalcTextSizeA(fs * .8f, FLT_MAX, 0, id.c_str());
+                dl->AddText(f, fs * .8f, ImVec2((p0.x + p1.x - ts.x) * .5f, p0.y + (p1.y - p0.y) * .18f), IM_COL32(238, 226, 196, 255), id.c_str());
+                const std::string n = std::to_string(count);
+                game_key_cap(dl, f, p1.x - pad, p1.y - fs * .5f, fs * .85f, n);
+            }
+            const std::string key = pc_bind_label(BIND_SCREEN_ITEM1 + c);
+            if (!key.empty()) hh_key_centred(dl, f, (p0.x + p1.x) * .5f, r.y0 - fs * .55f, fs, key);
+        }
+    }
+    if (h.combine < 0) {  // (no combine panel: its place, C opens the list all the same)
+        const Rect b = hh_left_box(1);
+        const Rect r{b.x0, b.y0, b.x0 + (b.y1 - b.y0) * 63.0f / 55.0f, b.y1, true};
+        const float rad = (r.y1 - r.y0) * .16f;
+        dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(92, 66, 44, 235), rad);
+        dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(30, 20, 12, 255), rad, 1.5f);
+        const char *t = "\xe8\xb0\x83\xe5\x90\x88";  // (调合)
+        ImFont *zh = font;
+        const ImVec2 ts = zh->CalcTextSizeA(fs * .75f, FLT_MAX, 0, t);
+        dl->AddText(zh, fs * .75f, ImVec2((r.x0 + r.x1 - ts.x) * .5f, (r.y0 + r.y1 - ts.y) * .5f), IM_COL32(238, 226, 196, 255), t);
+        hh_key_after(dl, f, r, fs, pc_bind_label(BIND_COMBINE));
+    }
     if (h.items >= 0) {
         const Rect r = hh_items_box(h.wide);
         const int cells = h.wide ? 4 : 2;

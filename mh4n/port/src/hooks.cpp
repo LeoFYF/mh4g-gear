@@ -1532,6 +1532,7 @@ constexpr u32 PANEL_BUSY = 0xac;        // u8 (panel manager)
 u32 target_held = 0;
 std::atomic<bool> target_tap_asked{false};  // TapTargetCamera
 std::atomic<bool> close_big_asked{false};   // CloseHuntBigPanel
+std::atomic<int> open_big_asked{0};         // OpenHuntBigPanel: the type, 0 none
 // The skip after a quest (docs/research/second-screen.md, "Skipping the wait after a quest").
 // Once the quest is complete the touch screen shows "Skip" (the panel manager's fixed
 // button 0xb) while the scene of the monster's end plays, and a tap on it skips the scene;
@@ -2528,6 +2529,11 @@ constexpr u32 STATE_MODE = 0x371;           // u8 of the hunter's state object: 
 constexpr u32 STATE_MODE_ACTION = 0x372;    //   u16 0x1a here, close the bar; 0 with 0x78 or 0x79 too
 constexpr s64 ITEM_STEP_KEEP = 600'000'000; // ns a step the hunter can't take now waits (a swing, a roll)
 std::atomic<int> item_steps_asked{0};       // ScrollItemBar: steps not taken yet, > 0 to the right
+std::atomic<int> item_pick_asked{-1};       // PickItemSlot: the pouch slot to select, -1 none
+std::atomic<s64> item_pick_at{0};           // steady ns it was asked
+std::atomic<u32> item_pick_done{0};         // ItemPicked: one more each time a slot was selected
+constexpr u32 STATE_POUCH = 0x236;          // the hunter's state: the pouch, (u16 item, u16 count) a slot (gather.cpp)
+constexpr u32 POUCH_ITEM_SLOTS = 24;        // (its items' slots; the ammo's after them)
 std::atomic<s64> item_steps_at{0};          // steady ns of the last
 int item_test_steps = 0;                    // the item_step option (tests)
 
@@ -3978,6 +3984,13 @@ void Pad(RCtx* ctx, RFunc original) {
         if (now && !target_held) tap = true;
         target_held = now;
     }
+    if (const int big = open_big_asked.exchange(0); big > 0 && rd8(ctx, hud + HUD_STATE) == HUD_HUNTING &&
+                                                      rd8(ctx, hud + HUD_PANEL_STATE) != PANELS_BIG) {
+        wr8(ctx, hud + HUD_PANEL_STATE, PANELS_BIG);  // (as updatePanels does for a tapped panel: +0x2a9, +0x2aa, +0x2ab)
+        wr8(ctx, hud + 0x2aa, 0);
+        wr8(ctx, hud + 0x2ab, static_cast<u8>(big));
+        LogInfo("hunt panels: the big panel {} opened by its key", big);
+    }
     if (close_big_asked.exchange(false) && rd8(ctx, hud + HUD_STATE) == HUD_HUNTING && rd8(ctx, hud + HUD_PANEL_STATE) == PANELS_BIG) {
         wr8(ctx, hud + HUD_PANEL_STATE, 3);  // (the way back, as the game takes it: 2, 3, then the small panels' 1)
         LogInfo("hunt panels: the big panel {} closed by its key", rd8(ctx, hud + 0x2ab));
@@ -4664,8 +4677,9 @@ void ItemInput(RCtx* ctx, u32 hunter, bool enabled) {
     if (open) wr32(ctx, open + ITEMS_FLAGS, rd32(ctx, open + ITEMS_FLAGS) | ITEMS_FLAG_OPEN);
     item_info_open = open;
 
+    const int pick = item_pick_asked.load(std::memory_order_relaxed);
     const int steps = item_steps_asked.load(std::memory_order_relaxed);
-    if (steps == 0) return;
+    if (steps == 0 && pick < 0) return;
     const u32 holder = enabled ? rd32(ctx, QUEST_HOLDER) : 0;
     const u32 state = hunter ? rd32(ctx, hunter + HUNTER_STATE) : 0;
     if (HeapPointer(items) && HeapPointer(holder) && HeapPointer(state)) {
@@ -4674,6 +4688,14 @@ void ItemInput(RCtx* ctx, u32 hunter, bool enabled) {
         if (mode != 8 && mode != 9 && !(mode == 6 && action == 0x1a) && !(mode == 0 && (action == 0x78 || action == 0x79)) &&
             CallGame(ctx, FN_IS_LOCAL, {hunter}) != 0 && CallGame(ctx, FN_HOLDER_ASK, {holder, 5}) == 0 &&
             CallGame(ctx, FN_HOLDER_ENDING, {holder}) == 0) {
+            if (pick >= 0) {  // (the item wheel's: that slot selected at once, if it holds an item)
+                item_pick_asked = -1;
+                if (pick < static_cast<int>(POUCH_ITEM_SLOTS) && rd16(ctx, state + STATE_POUCH + 4 * static_cast<u32>(pick)) != 0) {
+                    wr16(ctx, items + ITEMS_SLOT, static_cast<u16>(pick));
+                    item_pick_done.fetch_add(1, std::memory_order_relaxed);
+                }
+                return;
+            }
             const u32 slot = rd16(ctx, items + ITEMS_SLOT);
             const u32 next = CallGame(ctx, FN_ITEM_NEXT, {hunter, slot, steps < 0 ? 1u : 0u});
             wr16(ctx, items + ITEMS_SLOT, static_cast<u16>(next));
@@ -4683,6 +4705,7 @@ void ItemInput(RCtx* ctx, u32 hunter, bool enabled) {
         }
     }
     if (SteadyNs() - item_steps_at.load(std::memory_order_relaxed) > ITEM_STEP_KEEP) item_steps_asked = 0;
+    if (pick >= 0 && SteadyNs() - item_pick_at.load(std::memory_order_relaxed) > ITEM_STEP_KEEP) item_pick_asked = -1;
 }
 
 /// (town_navigation) The lobby's busy byte, as UpdateGameState reads it (its stale case after the touch screen's three
@@ -4846,6 +4869,23 @@ void FrameState(RCtx* ctx) {
         const u32 camera = rd32(ctx, SCAMERA);
         s.target_monster = place == GameState::PLACE_QUEST && HeapPointer(camera) ? rd8(ctx, camera + CAMERA_TARGET) : 0;
         if (place == GameState::PLACE_QUEST && s.target_monster == 0) s.target_monster = hud_locked;
+    }
+    s.item_slot = -1;
+    for (u32 i = 0; i < POUCH_ITEM_SLOTS; ++i) s.pouch_item[i] = s.pouch_count[i] = 0;
+    if (place == GameState::PLACE_QUEST && hunter) {  // (the item wheel: the pouch and the bar's item)
+        const u32 st = rd32(ctx, hunter + HUNTER_STATE), items = rd32(ctx, hunter + HUNTER_ITEMS);
+        if (HeapPointer(st) && HeapPointer(items)) {
+            s.item_slot = rd16(ctx, items + ITEMS_SLOT);
+            for (u32 i = 0; i < POUCH_ITEM_SLOTS; ++i) {
+                s.pouch_item[i] = static_cast<std::uint16_t>(rd16(ctx, st + STATE_POUCH + 4 * i));
+                s.pouch_count[i] = static_cast<std::uint16_t>(rd16(ctx, st + STATE_POUCH + 4 * i + 2));
+            }
+        }
+        // (the item shortcuts, as the panel's cells read them - 0x00b8a120: the save's + 0x58 + 0xec00, + 0x36 the narrow
+        // panel's two, + 0x3a the wide one's four; 0 or 0x790 none)
+        const u32 save = rd32(ctx, 0x00fb02a8u);
+        for (int i = 0; i < 4; ++i)
+            s.shortcut_items[i] = save >= 0x00100000u && (save & 3) == 0 ? rd16(ctx, save + 0x58 + 0xec00 + 0x3a + 2 * i) : 0;
     }
     // (this profile's top screen is the console's 400 pixels: the bar's selection and name, as UpdateGameState's)
     s.top_width = TOP_ROWS;
@@ -6976,6 +7016,10 @@ const char* HudPartKey(int part) {
     return part >= 0 && part < HUD_PART_COUNT ? HUD_KEYS[part] : "";
 }
 
+void OpenHuntBigPanel(int type) {
+    open_big_asked = type;
+}
+
 void CloseHuntBigPanel() {
     close_big_asked = true;
 }
@@ -6991,6 +7035,13 @@ void HoldItemBarOpen(bool open) {
 void ShowItemBarNeighbours(int ms) {
     item_open_until = ms > 0 ? SteadyNs() + static_cast<s64>(ms) * 1'000'000 : 0;
 }
+
+void PickItemSlot(int slot) {
+    item_pick_at = SteadyNs();
+    item_pick_asked = slot;
+}
+
+std::uint32_t ItemPicked() { return item_pick_done.load(std::memory_order_relaxed); }
 
 void ScrollItemBar(int steps) {
     if (steps == 0) {
