@@ -5349,6 +5349,9 @@ void Widen(const GroupNote& g, List* l) {
 /// pixels, apart from each other and not far, no text's glyphs; one list under two parents merged, MergeSets) with one
 /// under the pointer, the one of the most entries (then of the larger ones). `need_click` false: the largest.
 bool FindList(const GroupNote& g, float x, float y, List* out, bool need_click = true) {
+    // (no list: the quest counter's details (ui408_sitaji) - its "Hunt" tags read as one, and the hover's presses after
+    // a cursor it never has moved the quest list's own cursor)
+    if (g.hash == 0xc066f291) return false;
     const auto& P = mh4g::panes_shown;
     const u32 end = g.first + g.count;
     std::vector<u32> solid;

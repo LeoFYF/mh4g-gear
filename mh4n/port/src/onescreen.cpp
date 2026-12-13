@@ -225,7 +225,17 @@ constexpr int TOUCH_PAGE_BLOCK = -2;
 constexpr u32 OK_BACK_BUTTONS[] = {0x5547DCD4u /* ui006_button00 */, 0x2240EC42u /* ui006_button01 */};
 constexpr u32 NOT_CONTENT[] = {0xEEBBF9F7u, 0x5547DCD4u, 0x2240EC42u, 0xBB49BDF8u, 0x3A59C5D9u, 0xAA4CB539u, 0xDD4B85AFu,
                                0x5969BF97u, 0x58F49C97u, 0x8C55CD13u, 0xA45BBB3Fu, 0x688A1837u, 0x0FC2D1CBu};
-bool touch_content_up = false;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
+bool touch_content_up = false;
+// (MH4G) The quest lists' page arrows under them (ui036_yazi00, "<< 1/3 >>"): not drawn while a quest list shows (the
+// player's ask; L / R turn the pages)
+constexpr u32 QUEST_PAGE_ARROWS = 0xC84E6EBEu;
+constexpr u32 QUEST_LISTS[] = {0xA98B3F04u /* ui409_list */, 0x3138BB2Eu /* ui413_questboad */};
+// (MH4G) The combining screen (ui021_listwaku00 and ui027_listwaku00 shown): its touch screen's Reset order button
+// (ui002_custum, the village Settings' too) and the Y / X keys' help (ui006_key_assign) small inside the black message
+// box at the top screen's bottom left (ui006_help00's, 4,196 - 196,234: its words at the top left): the help under the
+// words (8,212 - 63,233), the button at the right (88,200 - 194,230)
+constexpr u32 COMBINE_LISTS[] = {0xDE1AC958u, 0x31276CB8u};
+constexpr u32 RESET_ORDER = 0xB386A59Eu, KEY_ASSIGN = 0xA45BBB3Fu;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
 constexpr u32 MODE_TOWN = 2;
 std::string unmoved_line;
 
@@ -457,12 +467,18 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     bool town_settings = false;  // (one of TOWN_SETTINGS_GROUPS shown)
     bool touch_page = false;     // (one of TOUCH_PAGE_GROUPS shown)
     std::vector<u32> unplaced;   // (MH4G: the groups of no block, for a touch page)
+    bool quest_list = false;     // (one of QUEST_LISTS shown)
+    int combine = 0;             // (how many of COMBINE_LISTS shown: 2 the combining screen)
     for (u32 i = 0; i < count; ++i) {
         const u32 group = rd32(ctx, list + 4 * i);
         if (group == 0) continue;
         // ui540_yajirushi uses ui540_help's identical default placement.
         // Neither participates in a rule; state remains per actual group.
         const u32 hash = rd32(ctx, group);
+        if (jpn && (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN)) {
+            quest_list |= std::find(std::begin(QUEST_LISTS), std::end(QUEST_LISTS), hash) != std::end(QUEST_LISTS);
+            combine += std::find(std::begin(COMBINE_LISTS), std::end(COMBINE_LISTS), hash) != std::end(COMBINE_LISTS);
+        }
         if (jpn && (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) &&
             std::find(std::begin(TOUCH_PAGE_GROUPS), std::end(TOUCH_PAGE_GROUPS), hash) != std::end(TOUCH_PAGE_GROUPS))
             touch_page = true;
@@ -579,6 +595,11 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (!note.view || view != note.written_view) note.game_view = view;  // (the game's own, or it set it again)
         if (touch_page && note.game_view == VIEW_TOUCH)  // (a touch page: the touch screen's whole picture on the top one)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 60, 1.0f, {0.0f, 0.0f}, 0.0f};
+        if (jpn && hash == QUEST_PAGE_ARROWS && quest_list) place = Place{F_HIDDEN, 0, 1.0f, {0.0f, 0.0f}, 0.0f};
+        if (jpn && combine == 2 && hash == RESET_ORDER)
+            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.6f, {-19.6f, -19.6f}, 132.8f};
+        if (jpn && combine == 2 && hash == KEY_ASSIGN)
+            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.5f, {-215.0f, -215.0f}, 89.0f};
         if (in_town && touch_content_up && !(place.flags & (F_TOP | F_HIDDEN)) &&
             std::find(std::begin(OK_BACK_BUTTONS), std::end(OK_BACK_BUTTONS), hash) != std::end(OK_BACK_BUTTONS))
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 59, 0.75f, {79.0f, 79.0f}, 26.0f};
