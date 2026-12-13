@@ -4000,6 +4000,8 @@ std::atomic<bool> mouse_aim_on{true};  // [Mouse] MouseAim (SetMouseAim): off, t
 // option at 0 (put back after) and the bit set, before and after the frame. Untested: whether the bit outlives the input.
 constexpr u32 BOW_EFT_VTABLE = 0x00e3fd38, HUNTER_AIM_MODE = 0xace0, OPTION_AIM_TOGGLE = 0x64 + 0x14;
 int sight_option_saved = -1;  // the option's value while we hold it at 0
+constexpr u32 BOW_BUTTON_ROWS = 0x01021e14;  // (the bow's button table, 0x00c99008)
+u8 sight_row4[6] = {};  // row 4 as it was
 u32 sight_mgr = 0, sight_looked_for = 0;  // (the hunter last looked for)
 bool sight_want = false;
 
@@ -4026,6 +4028,7 @@ void SightRestore(RCtx* ctx) {
     if (sight_option_saved < 0) return;
     const u32 gc = rd32(ctx, GAME_CONTROL);
     if (HeapPointer(gc)) wr8(ctx, gc + OPTION_AIM_TOGGLE, static_cast<u8>(sight_option_saved));
+    for (u32 i = 0; i < 6; ++i) wr8(ctx, BOW_BUTTON_ROWS + 4 * 6 + i, sight_row4[i]);
     LogInfo("aim mouse: sight line off, option 0x14 back to {}", sight_option_saved);
     sight_option_saved = -1;
 }
@@ -4045,19 +4048,26 @@ void SightStep(RCtx* ctx, u32 hunter, bool want, bool post) {
         SightRestore(ctx);
         return;
     }
-    // (both only after the frame, put back before the next: the bow's input reads them too. The bit set, it stops
-    // issuing command 6, the draw's hold; the option at 0, the draw's button is another (0x00c99008: command 4's
-    // button by the option) - either way every draw let fly at once (2026-12-13). The bit set after the frame showed
-    // the line, so BowEftMngr's gate runs before the hunter's input; whether before this pad hook too is to be seen)
-    if (!post) {
-        if (sight_option_saved >= 0) wr8(ctx, gc + OPTION_AIM_TOGGLE, static_cast<u8>(sight_option_saved));
-        return;
-    }
+    // The bow's input reads both too (2026-12-13). The bit set before its input, it stops issuing command 6, the draw's
+    // hold: so it is set only after the frame (the input clears it first; BowEftMngr's gate, before the input, sees it).
+    // The option at 0, the draw's command 4 takes another row of the bow's button table (0x00c99008, the vtable's
+    // +0xd0: row 0 with the option at 1, else row 4; 6 bytes a row at 0x01021e14) and every draw let fly at once; put
+    // back before the pad hook, the gate saw 1 and no line. So the option stays at 0 through the draw and row 4 is row
+    // 0 meanwhile (both put back by SightRestore)
     const u8 option = rd8(ctx, gc + OPTION_AIM_TOGGLE);
     if (option == 1) {
-        if (sight_option_saved < 0) sight_option_saved = 1, LogInfo("aim mouse: sight line on, option 0x14 at 0 between frames");
+        if (sight_option_saved < 0) {
+            sight_option_saved = 1;
+            for (u32 i = 0; i < 6; ++i) {
+                sight_row4[i] = rd8(ctx, BOW_BUTTON_ROWS + 4 * 6 + i);
+                wr8(ctx, BOW_BUTTON_ROWS + 4 * 6 + i, rd8(ctx, BOW_BUTTON_ROWS + i));
+            }
+            LogInfo("aim mouse: sight line on, option 0x14 held at 0, button row 4 ({:02x}{:02x} {:02x}{:02x} {:02x}{:02x}) as row 0",
+                    sight_row4[1], sight_row4[0], sight_row4[3], sight_row4[2], sight_row4[5], sight_row4[4]);
+        }
         wr8(ctx, gc + OPTION_AIM_TOGGLE, 0);
     }
+    if (!post) return;
     wr32(ctx, p + 0x3d4, rd32(ctx, p + 0x3d4) | (1u << 0x1b));
     if (!sight_mgr || rd32(ctx, sight_mgr) != BOW_EFT_VTABLE || rd32(ctx, sight_mgr + 0x44) != hunter) {
         static int since = 0;  // (frames since the last search: one each 10 s at most, a 128 MB sweep)
