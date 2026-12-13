@@ -1326,7 +1326,7 @@ void mouse_camera(bool hook, float dt, ControlsInput& out) {
         const float k = kMouseDegPerCount * g_set.mouse_sens;
         if (dx != 0) Port::Hooks::AddAimTurn(dx * k, 0.0f);
         static bool said = false;
-        if (!said) said = true, std::fprintf(stderr, "[input] aiming: the mouse turns the aim itself (up and down: the circle pad)\n");
+        if (!said) said = true, std::fprintf(stderr, "[input] aiming: the mouse turns the aim itself (up and down: the C-stick)\n");
         // (2026-12-13: written straight in, up and down did nothing on the bow - its pitch is worked out again each frame;
         // the circle pad's up and down, by the mouse's vertical speed, as the game's own aim takes it)
         if (dt > 0) {
@@ -1336,8 +1336,10 @@ void mouse_camera(bool hook, float dt, ControlsInput& out) {
         g_mouse_vx = 0;
         if (now - g_mouse_moved_ms > 100) g_mouse_vy = 0;
         const float y = -g_mouse_vy * g_set.mouse_sens / kMouseFullSpeed, m = std::fabs(y);
-        if (m < .02f || out.circle_x != 0 || out.circle_y != 0) return;
-        out.circle_y = units(y * (.3f + .7f * std::min(1.0f, m)) / m);
+        // (2026-12-13: "aiming, the mouse's up and down became the circle pad, not the camera keys: I can't raise or lower
+        // the aim" - the camera's up and down, the C-stick's, as the D-pad's camera keys turn it)
+        if (m < .02f || out.cstick_x != 0 || out.cstick_y != 0) return;
+        out.cstick_y = units(y * (.3f + .7f * std::min(1.0f, m)) / m);
         return;
     }
 #endif
