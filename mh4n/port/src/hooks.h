@@ -154,6 +154,7 @@ struct GameState {
     int weapon_drawn = -1;      // in a quest: 1 the weapon is out, 0 sheathed
     int action = -1;            // in a quest: the hunter's action (hunter+0x244, the hunter's virtual 33: 0x43
                                 // standing, 0x42 and 0x04 running, 0x05xx a sword and shield's drawn moves...)
+    int aim_reticle = 0;        // (PC) the player aims a bow or a bowgun: the crosshair in the top screen's middle
     int ranged = 0;             // 1 a bow, 2 a bowgun (light or heavy), 0 anything else
     int bow_type = 0;           // in a quest: the game's Bow Controls, 1 R draws and shoots (X the aiming mode), 0 X
                                 // draws and shoots (R aims)

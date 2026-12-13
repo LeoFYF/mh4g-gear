@@ -5343,6 +5343,101 @@ bool hunt_item_icon(ImDrawList *dl, int cell, uint32_t color, ImVec2 p0, ImVec2 
     dl->AddImage(t->GetTexRef(), p0, p1, ImVec2(u0, v0), ImVec2(u0 + du, v0 + dv), tint);
     return true;
 }
+// ---- the aim's crosshair (2026-12-13, "a crosshair in the middle as I draw the bow, the game's own, not drawn by hand"):
+// the bowguns' own scope mark, lyt\quest\texture\qst01_GSM_NOMIP of data/core_quest.arc (256 x 256, IA4 as the icon
+// sheet), its cell x 208 y 0, 48 x 48 - the layout ui201's pane ui201_scope00 draws it 48 x 48 at the top screen's
+// middle (200, 120), its vertex colour red (FF0000FF): the texels are white. Shown in the top screen's middle while
+// GameState::aim_reticle says the player aims (hooks.cpp: a bow drawn in the aim mode, or aiming by the mouse).
+std::mutex g_scope_mutex;
+std::vector<uint8_t> g_scope_rgba;
+std::atomic<int> g_scope_state{0};  // 0 not asked, 1 being read, 2 read, 3 none
+ImTextureData *g_scope_tex = nullptr;
+const int SCOPE_W = 256, SCOPE_H = 256;
+bool scope_read(std::vector<uint8_t> *out, std::string *where) {
+    static const char *const arcs[] = {"data/core_quest.arc", "jpn/data/core_quest.arc", "eng/data/core_quest.arc"};
+    static const char suffix[] = "lyt\\quest\\texture\\qst01_GSM_NOMIP";
+    for (const char *path : arcs) {
+        mh4n::fs::GameRomFsFile arc;
+        std::string why;
+        if (!mh4n::fs::OpenGameRomFsFile(path, &arc, &why)) {
+            if (why == "no game runs") return *where = why, false;
+            continue;
+        }
+        unsigned char h[12];
+        if (arc.size < 12 || arc.Read(0, h, sizeof h) != sizeof h || memcmp(h, "ARC", 4) != 0) continue;
+        const unsigned count = h[6] | h[7] << 8;
+        if (12 + 80ull * count > arc.size) continue;
+        std::vector<unsigned char> table(80ull * count);
+        if (arc.Read(12, table.data(), table.size()) != table.size()) continue;
+        for (unsigned i = 0; i < count; i++) {
+            const char *name = (const char *)table.data() + 80ull * i;
+            const size_t n = strnlen(name, 64), k = sizeof suffix - 1;
+            if (n < k || memcmp(name + n - k, suffix, k) != 0) continue;
+            std::vector<unsigned char> t;
+            if (!mh4n::platform::monster_names::ArcFile(arc, std::string(name, n), &t) || t.size() < 16 || memcmp(t.data(), "TEX", 4) != 0)
+                continue;
+            auto le32 = [&](size_t at) { return uint32_t{t[at]} | t[at + 1] << 8 | t[at + 2] << 16 | uint32_t{t[at + 3]} << 24; };
+            const uint32_t b = le32(8), c = le32(12), w = (b >> 6) & 0x1fff, hh = (b >> 19) & 0x1fff;
+            if (((c >> 8) & 0xff) != 0x10 || w != SCOPE_W || hh != SCOPE_H || t.size() < 16 + size_t{w} * hh) {
+                fprintf(stderr, "[touch] aim crosshair: %s in %s is not the texture expected (levels %u, %ux%u, format 0x%x)\n",
+                        name, path, b & 0x3f, w, hh, (c >> 8) & 0xff);
+                continue;
+            }
+            const unsigned char *texels = t.data() + t.size() - size_t{w} * hh;
+            if ((b & 0x3f) != 1) texels = t.data() + 16;
+            out->assign(size_t{w} * hh * 4, 0);
+            for (uint32_t y = 0; y < hh; y++)
+                for (uint32_t x = 0; x < w; x++) {
+                    uint32_t m = 0;
+                    for (int bit = 0; bit < 3; bit++) m |= ((x >> bit) & 1) << (2 * bit) | ((y >> bit) & 1) << (2 * bit + 1);
+                    const unsigned char v = texels[((y / 8) * (w / 8) + x / 8) * 64 + m];
+                    uint8_t *o = &(*out)[(size_t(y) * w + x) * 4];
+                    o[0] = o[1] = o[2] = (uint8_t)((v >> 4) * 17), o[3] = (uint8_t)((v & 15) * 17);
+                }
+            *where = std::string(name) + " of " + path + (arc.update ? " (the update's)" : " (the game's)");
+            return true;
+        }
+    }
+    *where = "no qst01_GSM_NOMIP in the game's core_quest.arc";
+    return false;
+}
+ImTextureData *aim_scope_texture() {
+    if (g_scope_tex) return g_scope_tex;
+    int st = g_scope_state.load();
+    if (st == 0 && g_scope_state.compare_exchange_strong(st, 1)) {
+        std::thread([]() {
+            std::vector<uint8_t> rgba;
+            std::string where;
+            const bool ok = scope_read(&rgba, &where);
+            if (!ok && where == "no game runs") { g_scope_state = 0; return; }
+            fprintf(stderr, "[touch] aim crosshair: %s\n", ok ? ("the game's, " + where).c_str() : where.c_str());
+            std::lock_guard<std::mutex> lock(g_scope_mutex);
+            g_scope_rgba = std::move(rgba);
+            g_scope_state = ok ? 2 : 3;
+        }).detach();
+        return nullptr;
+    }
+    if (st != 2) return nullptr;
+    std::lock_guard<std::mutex> lock(g_scope_mutex);
+    ImTextureData *t = IM_NEW(ImTextureData)();
+    t->Create(ImTextureFormat_RGBA32, SCOPE_W, SCOPE_H);
+    t->UseColors = true;
+    memcpy(t->Pixels, g_scope_rgba.data(), g_scope_rgba.size());
+    ImGui::RegisterUserTexture(t);
+    g_scope_rgba.clear();
+    g_scope_rgba.shrink_to_fit();
+    return g_scope_tex = t;
+}
+void draw_aim_crosshair(ImDrawList *dl) {
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    if (!g.aim_reticle || g.place != Port::Hooks::GameState::PLACE_QUEST || g.menu != 0 || g_top.w <= 0 || g_top.h <= 0) return;
+    ImTextureData *t = aim_scope_texture();
+    if (!t) return;
+    const float side = g_top.h * 48.0f / 240.0f, cx = g_top.x + g_top.w * .5f, cy = g_top.y + g_top.h * .5f;
+    const float u0 = 208.0f / SCOPE_W, v0 = 0.0f, du = 48.0f / SCOPE_W, dv = 48.0f / SCOPE_H;
+    dl->AddImage(t->GetTexRef(), ImVec2(cx - side * .5f, cy - side * .5f), ImVec2(cx + side * .5f, cy + side * .5f),
+                 ImVec2(u0, v0), ImVec2(u0 + du, v0 + dv), IM_COL32(255, 0, 0, 255));
+}
 void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
     HuntSlots h;
     if (!hunt_slots(h)) return;
@@ -5449,6 +5544,7 @@ void draw(State &s, float w, float h) {
 #ifndef __ANDROID__
     draw_world_map_button(dl, font);
     draw_hunt_hud(dl, font);
+    draw_aim_crosshair(dl);
 #endif
     if (s.edit) {
         draw_editor(dl, font, title, s, w, h);
