@@ -4005,7 +4005,13 @@ void AimStep(RCtx* ctx) {
     const u32 flags = rd16(ctx, work + WORK_AIM_FLAGS);
     const bool bow = weapon == WEAPON_BOW;
     const bool bow_aim_actions = action == BOW_AIMING || ((action == BOW_DRAW || action == BOW_SHOT_CHARGED || BowShotAction(action)) && flags != 0);
-    const bool aim = bow ? (bow_aim_actions || flags != 0) : (mode & 2) != 0 || flags != 0;
+    // (the bow's aiming mode, seen 2026-12-13: 0x565 standing, 0x504 its turn, 0x569 / 0x56c a draw in it, 0x573 / 0x576
+    // its shots; it ends at another action - 0x501 the drawn stand, 0x505 the draw's walk)
+    static bool bow_session = false;
+    if (!bow || action == 0x501 || action == 0x505 || action == 0x514) bow_session = false;
+    else if (action == BOW_AIMING) bow_session = true;
+    else if (action != 0x504 && action != BOW_DRAW && action != BOW_SHOT_CHARGED && !BowShotAction(action)) bow_session = false;
+    const bool aim = bow ? (bow_session || bow_aim_actions || flags != 0) : (mode & 2) != 0 || flags != 0;
     const bool drawing = bow && !aim && (action == BOW_DRAW || action == BOW_SHOT_CHARGED);
     {
         static u32 said = ~0u;
@@ -4885,10 +4891,10 @@ void ProbeLog(ProbeRegion& r, const u32 frames[5]) {
 void AimProbe(RCtx* ctx, u32 hunter, int weapon, int action) {
     static int on = -1;
     if (on < 0) {
-        const char* e = std::getenv("MH4G_AIM_PROBE");  // (off unless MH4G_AIM_PROBE=1)
-        on = e && e[0] == '1' ? 1 : 0;
+        const char* e = std::getenv("MH4G_AIM_PROBE");  // (on for now: the bow's pitch is still to find)
+        on = e && e[0] == '0' ? 0 : 1;
     }
-    static ProbeRegion body{'H'}, state{'S'}, cam{'C'};
+    static ProbeRegion body{'H'}, state{'S'}, cam{'C'}, work{'W'};
     static u32 frames[5] = {};
     static int last_action = -1;
     static u32 last_mode = ~0u;
@@ -4914,26 +4920,31 @@ void AimProbe(RCtx* ctx, u32 hunter, int weapon, int action) {
     if (stick == 0) k = 0;
     else if (stick == 1 || stick == 2 || stick == 4 || stick == 8) k = stick == 1 ? 1 : stick == 2 ? 2 : stick == 4 ? 3 : 4;
     if (!still || k < 0) k = -1;
+    // (probe 3: only while aiming - the bow's aiming mode standing, 0x565 and its turn 0x504; a bowgun's mode-2 camera)
+    const bool aiming = weapon == WEAPON_BOW ? action == 0x565 || action == 0x504 : (mode & 2) != 0;
+    const u32 wk = rd32(ctx, hunter + 0xa29c);
+    if (!aiming || !HeapPointer(wk)) k = -1;
     if (k >= 0) {
         ProbeStep(ctx, body, hunter, 0x10000, k);
         ProbeStep(ctx, state, st, 0x1000, k);
         ProbeStep(ctx, cam, camera, 0x2000, k);
+        ProbeStep(ctx, work, wk, 0x800, k);
         ++frames[k];
     }
     static int window_action = -1;
     static u32 window_mode = 0;
     const u32 pushed = frames[1] + frames[2] + frames[3] + frames[4];
-    const bool changed = window_action >= 0 && (action != window_action || mode != window_mode);
-    if (pushed >= 300 || (changed && pushed >= 30) || (frames[0] >= 1200 && pushed >= 30)) {
+    const bool changed = window_action >= 0 && weapon != window_action;  // (probe 3: the window kept across the aim's actions)
+    if (pushed >= 240 || (changed && pushed >= 30) || (frames[0] >= 2400 && pushed >= 30)) {
         LogInfo("aim probe2: report ({} action {:04x}, camera mode {:08x})", weapon == WEAPON_BOW ? "bow" : "bowgun",
                 window_action, window_mode);
-        ProbeLog(body, frames), ProbeLog(state, frames), ProbeLog(cam, frames);
+        ProbeLog(body, frames), ProbeLog(state, frames), ProbeLog(cam, frames), ProbeLog(work, frames);
         for (u32& f : frames) f = 0;
-    } else if (frames[0] >= 1200 || changed) {
+    } else if (frames[0] >= 2400 || changed) {
         for (u32& f : frames) f = 0;
-        for (ProbeRegion* r : {&body, &state, &cam}) for (auto& m : r->moved) std::fill(m.begin(), m.end(), 0);
+        for (ProbeRegion* r : {&body, &state, &cam, &work}) for (auto& m : r->moved) std::fill(m.begin(), m.end(), 0);
     }
-    window_action = action, window_mode = mode;
+    window_action = weapon, window_mode = mode;
 }
 
 void FrameState(RCtx* ctx) {
