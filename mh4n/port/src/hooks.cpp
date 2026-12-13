@@ -3977,7 +3977,7 @@ void Projection(RCtx* ctx, RFunc original) {
 constexpr u32 HUNTER_WORK = 0xa29c;          // the hunter's work object*
 constexpr u32 WORK_AIM_YAW = 0xb0, WORK_AIM_PITCH = 0x50e, WORK_AIM_FLAGS = 0x50c;
 constexpr int AIM_PITCH_LIMIT = 0x2000;
-constexpr float AIM_MOUSE_SCALE = 0.5f;
+constexpr float AIM_MOUSE_SCALE = 1.0f;  // (the view at the camera's own rate a count)
 constexpr u32 CAMERA_MODE = 0xe30, CAMERA_WEAPON_YAW = 0xfd8;
 std::atomic<double> aim_turn_yaw{0.0}, aim_turn_pitch{0.0};
 std::atomic<bool> aim_active{false}, aim_reticle_now{false};
@@ -4026,7 +4026,7 @@ void AimStep(RCtx* ctx) {
     }
     aim_active = aim;
     aim_reticle_now = false;  // (2026-12-13: "take the crosshair off the bow, it's ugly")
-    // (2026-12-13: "much smoother, too smooth": the aim turns at half the camera's rate a count)
+    // (the turn at the camera's own rate a count: AIM_MOUSE_SCALE)
     const float yu = static_cast<float>(aim_turn_yaw.exchange(0.0)) * AIM_MOUSE_SCALE * UNITS_PER_DEGREE * YAW_SIGN + aim_rest_yaw;
     const float pu = static_cast<float>(aim_turn_pitch.exchange(0.0)) * AIM_MOUSE_SCALE * UNITS_PER_DEGREE * PITCH_SIGN * AimPitchSign() + aim_rest_pitch;
     const int dy = static_cast<int>(yu), dp = static_cast<int>(pu);
@@ -4038,12 +4038,19 @@ void AimStep(RCtx* ctx) {
         // reads the aim's pitch as its own, 0x00be8fa8: the same units and sign)
         const u32 cam_yaw[] = {0xfcc, 0xfd8, CAMERA_INPUT_MAIN + INPUT_YAW, CAMERA_RIG + RIG_YAW, CAMERA_RIG + RIG_YAW_NOW};
         const u32 cam_pitch[] = {0xfc8, 0xfd4, CAMERA_INPUT_MAIN + INPUT_PITCH, CAMERA_RIG + RIG_PITCH, CAMERA_RIG + RIG_PITCH_NOW};
+        // (the work object is inside the hunter - work + 0xb0 is hunter + 0xa350, the facing: adding to both turned the
+        // hunter twice as far as the view. The mouse turns the view; the aim is set to where the view looks)
         if (dy) {
-            wr32(ctx, work + WORK_AIM_YAW, static_cast<u16>(rd32(ctx, work + WORK_AIM_YAW) + dy));
-            SetFacing(ctx, hunter, static_cast<u16>(rd16(ctx, hunter + HUNTER_FACING) + dy));
-            const u32 st = rd32(ctx, hunter + HUNTER_STATE);
-            if (HeapPointer(st)) wr32(ctx, st + 0x24, static_cast<u16>(rd32(ctx, st + 0x24) + dy));  // (the state's facing)
             for (const u32 f : cam_yaw) wr32(ctx, camera + f, static_cast<u16>(rd32(ctx, camera + f) + dy));
+        }
+        {
+            const u16 look = static_cast<u16>((rd32(ctx, camera + 0xfcc) ^ 0x8000) & 0xffff);
+            if (look != static_cast<u16>(rd16(ctx, hunter + HUNTER_FACING))) {
+                SetFacing(ctx, hunter, look);
+                wr32(ctx, work + WORK_AIM_YAW, look);
+                const u32 st = rd32(ctx, hunter + HUNTER_STATE);
+                if (HeapPointer(st)) wr32(ctx, st + 0x24, look);  // (the state's facing)
+            }
         }
         if (dp) {
             const int p = static_cast<s16>(static_cast<u16>(rd16(ctx, work + WORK_AIM_PITCH)));
