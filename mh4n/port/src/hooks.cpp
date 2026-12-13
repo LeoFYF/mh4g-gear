@@ -4000,7 +4000,7 @@ std::atomic<bool> mouse_aim_on{true};  // [Mouse] MouseAim (SetMouseAim): off, t
 // option at 0 (put back after) and the bit set, before and after the frame. Untested: whether the bit outlives the input.
 constexpr u32 BOW_EFT_VTABLE = 0x00e3fd38, HUNTER_AIM_MODE = 0xace0, OPTION_AIM_TOGGLE = 0x64 + 0x14;
 int sight_option_saved = -1;  // the option's value while we hold it at 0
-u32 sight_mgr = 0;
+u32 sight_mgr = 0, sight_looked_for = 0;  // (the hunter last looked for)
 bool sight_want = false;
 
 u32 FindBowEft(RCtx* ctx, u32 hunter) {
@@ -4035,7 +4035,7 @@ void SightStep(RCtx* ctx, u32 hunter, bool want, bool post) {
     sight_want = want;
     if (!want || !hunter) {
         SightRestore(ctx);
-        if (!hunter) sight_mgr = 0;
+        if (!hunter) sight_mgr = sight_looked_for = 0;
         return;
     }
     const u32 gc = rd32(ctx, GAME_CONTROL);
@@ -4053,9 +4053,8 @@ void SightStep(RCtx* ctx, u32 hunter, bool want, bool post) {
     wr32(ctx, p + 0x3d4, rd32(ctx, p + 0x3d4) | (1u << 0x1b));
     if (!post) return;
     if (!sight_mgr || rd32(ctx, sight_mgr) != BOW_EFT_VTABLE || rd32(ctx, sight_mgr + 0x44) != hunter) {
-        static u32 looked_for = 0;
-        if (looked_for != hunter) {
-            looked_for = hunter;
+        if (sight_looked_for != hunter) {
+            sight_looked_for = hunter;
             sight_mgr = FindBowEft(ctx, hunter);
             LogInfo("aim mouse: the bow's effects (BowEftMngr) at {:08x}", sight_mgr);
         }
