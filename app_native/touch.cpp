@@ -5279,7 +5279,7 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
             const Rect r = hh_monster_box(k, h.monsters);
             const bool on = h.locked == k + 1;
             const float rad = (r.y1 - r.y0) * .14f;
-            if (!g_hh_cached[k] && !on) {  // (not seen yet: a plate with its number)
+            if (h.target < 0 || (!g_hh_cached[k] && !on)) {  // (not seen yet, or no target panel: a plate, its number)
                 dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(52, 38, 26, 190), rad);
                 hh_key_centred(dl, f, (r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f, fs * 1.1f, std::to_string(k + 1));
             }
