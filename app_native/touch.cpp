@@ -5378,9 +5378,7 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
         for (int c = 0; c < 4; c++) {
             const ImVec2 p0(r.x0 + c * cw + pad, r.y0 + pad), p1(r.x0 + (c + 1) * cw - pad, r.y1 - pad);
             const int item = g.shortcut_items[c];
-            int count = 0;
-            for (int k = 0; k < 24; k++)
-                if (item && g.pouch_item[k] == item) count += g.pouch_count[k];
+            const int count = g.shortcut_count[c];  // (-1 the game's endless items)
             const bool none = item == 0 || item == 0x790;
             dl->AddRectFilled(p0, p1, none || !count ? IM_COL32(60, 46, 34, 150) : IM_COL32(92, 66, 44, 225), (p1.y - p0.y) * .14f);
             dl->AddRect(p0, p1, IM_COL32(30, 20, 12, 255), (p1.y - p0.y) * .14f, 1.5f);
@@ -5393,8 +5391,8 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
                     const ImVec2 ts = f->CalcTextSizeA(fs * .8f, FLT_MAX, 0, id.c_str());
                     dl->AddText(f, fs * .8f, ImVec2((p0.x + p1.x - ts.x) * .5f, p0.y + (p1.y - p0.y) * .18f), IM_COL32(238, 226, 196, 255), id.c_str());
                 }
-                const std::string n = std::to_string(count);
-                game_key_cap(dl, f, p1.x - pad, p1.y - fs * .5f, fs * .85f, n);
+                const std::string n = count < 0 ? "\xe2\x88\x9e" : std::to_string(count);  // (∞)
+                game_key_cap(dl, count < 0 ? font : f, p1.x - pad, p1.y - fs * .5f, fs * .85f, n);  // (∞: the UI font, the keys' is ASCII)
             }
             const std::string key = pc_bind_label(BIND_SCREEN_ITEM1 + c);
             if (!key.empty()) hh_key_centred(dl, f, (p0.x + p1.x) * .5f, r.y0 - fs * .55f, fs, key);

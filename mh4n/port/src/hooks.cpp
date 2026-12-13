@@ -2533,7 +2533,8 @@ std::atomic<int> item_pick_asked{-1};       // PickItemSlot: the pouch slot to s
 std::atomic<s64> item_pick_at{0};           // steady ns it was asked
 std::atomic<u32> item_pick_done{0};         // ItemPicked: one more each time a slot was selected
 constexpr u32 STATE_POUCH = 0x236;          // the hunter's state: the pouch, (u16 item, u16 count) a slot (gather.cpp)
-constexpr u32 POUCH_ITEM_SLOTS = 24;        // (its items' slots; the ammo's after them)
+constexpr u32 POUCH_ITEM_SLOTS = 24;
+constexpr u32 BAR_ITEM_SLOTS = 46;          // (the item bar's: the pouch's, then the ammo's and the special items')        // (its items' slots; the ammo's after them)
 std::atomic<s64> item_steps_at{0};          // steady ns of the last
 int item_test_steps = 0;                    // the item_step option (tests)
 
@@ -4690,7 +4691,7 @@ void ItemInput(RCtx* ctx, u32 hunter, bool enabled) {
             CallGame(ctx, FN_HOLDER_ENDING, {holder}) == 0) {
             if (pick >= 0) {  // (the item wheel's: that slot selected at once, if it holds an item)
                 item_pick_asked = -1;
-                if (pick < static_cast<int>(POUCH_ITEM_SLOTS) && rd16(ctx, state + STATE_POUCH + 4 * static_cast<u32>(pick)) != 0) {
+                if (pick < static_cast<int>(BAR_ITEM_SLOTS) && rd16(ctx, state + STATE_POUCH + 4 * static_cast<u32>(pick)) != 0) {
                     wr16(ctx, items + ITEMS_SLOT, static_cast<u16>(pick));
                     item_pick_done.fetch_add(1, std::memory_order_relaxed);
                 }
@@ -4890,10 +4891,24 @@ void FrameState(RCtx* ctx) {
         // icon sheet's large cell (ten a row from y 208, 24 pixels each), +5 its colour, an index of the colours at
         // 0x0106aa1c that the game fills as it starts)
         for (int i = 0; i < 4; ++i) {
-            s.shortcut_icon[i] = 0, s.shortcut_color[i] = 0;
+            s.shortcut_icon[i] = 0, s.shortcut_color[i] = 0, s.shortcut_slot[i] = -1, s.shortcut_count[i] = 0;
             const u32 item = s.shortcut_items[i];
             if (item == 0 || item >= 0x790) continue;
             const u32 row = 0x00ee2c04u + item * 20;
+            // (its slot as the game's cell counts it - 0x005ce948: all 46 slots of the bar, the pouch's 24 then the ammo's
+            // and the special items' (the endless LV2 stones' and others'); an endless item counts 0xff there, and the
+            // bar takes it with no count, 0x00b1ad4c)
+            const u32 st = hunter ? rd32(ctx, hunter + HUNTER_STATE) : 0;
+            if (HeapPointer(st))
+                for (u32 k = 0; k < BAR_ITEM_SLOTS; ++k) {
+                    if (rd16(ctx, st + STATE_POUCH + 4 * k) != item) continue;
+                    const s16 n = static_cast<s16>(rd16(ctx, st + STATE_POUCH + 4 * k + 2));
+                    const bool endless = (rd8(ctx, row + 2) & 0x40) != 0;
+                    if (!endless && n <= 0 && s.shortcut_slot[i] >= 0) continue;
+                    s.shortcut_slot[i] = static_cast<s8>(k);
+                    s.shortcut_count[i] = endless ? -1 : std::max<s16>(n, 0);
+                    if (endless || n > 0) break;
+                }
             s.shortcut_icon[i] = rd8(ctx, row + 4);
             s.shortcut_color[i] = rd32(ctx, 0x0106aa1cu + 4 * rd8(ctx, row + 5));
         }

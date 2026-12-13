@@ -326,11 +326,10 @@ void pc_bind_pressed(int bind) {
         if (g.touch_items_slot < 0 && g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0) {
             // (no item shortcuts panel: the item's pouch slot chosen on the item bar, then Y uses it - pc_input_frame)
             const int item = g.shortcut_items[i];
-            int slot = -1;
-            for (int k = 0; k < 24 && item != 0 && item != 0x790; k++)
-                if (g.pouch_item[k] == item && g.pouch_count[k] > 0) slot = k;
-            if (slot < 0) {
-                std::fprintf(stderr, "[input] item shortcut %d: item %d not in the pouch\n", i + 1, item);
+            const int slot = g.shortcut_slot[i];
+            if (slot < 0 || g.shortcut_count[i] == 0) {
+                std::fprintf(stderr, "[input] item shortcut %d: item %d not on the item bar (slot %d, count %d)\n", i + 1, item, slot,
+                             g.shortcut_count[i]);
                 return;
             }
             Port::Hooks::PickItemSlot(slot);
