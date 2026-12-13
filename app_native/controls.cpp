@@ -1094,6 +1094,7 @@ bool g_mouse_manual_off = false;  // (hunt) Escape or the Free mouse key: no cap
 bool g_mouse_resume = false;      // (click) it was captured as the window lost focus: captured again as it comes back
 bool g_mouse_hunt_was = false;    // (hunt) the camera was the player's at the last turn
 bool g_pointer_on_touch = false;  // the free pointer is over the touch screen's picture
+bool g_big_touch = false;         // a hunt's big touch panel shown large (controls_mouse_free_for_touch): no capture
 #endif
 float g_mouse_dx = 0, g_mouse_dy = 0, g_mouse_vx = 0, g_mouse_vy = 0;
 Uint64 g_mouse_moved_ms = 0;
@@ -1173,6 +1174,9 @@ bool mouse_event(const SDL_Event& e) {
         const bool may = !g_set.mouse_hunt || touch_camera_free();
 #else
         const bool may = true;
+#endif
+#ifndef __ANDROID__
+        if (g_big_touch) return take;  // (a hunt's big touch panel up: the pointer stays, a click off it captures nothing)
 #endif
         if (!take && picture && may && !ui_settings_open() && !typing() && controls_keyboard_mouse()) {
             std::fprintf(stderr, "[input] capturing the mouse (a click on the game's picture; Escape lets it go)\n");
@@ -1270,7 +1274,7 @@ void mouse_capture(bool settings_open) {
             std::fprintf(stderr, "[input] the camera is %s\n", cam ? "the player's (a hunt)" : "not the player's (a menu, a cutscene, a town)");
         }
         if (!cam) mouse_let_go("not in a hunt");
-        else if (!g_mouse_grab && !g_mouse_manual_off && !g_mouse_refused && !g_pointer_on_touch && controls_keyboard_mouse() &&
+        else if (!g_mouse_grab && !g_mouse_manual_off && !g_mouse_refused && !g_pointer_on_touch && !g_big_touch && controls_keyboard_mouse() &&
                  SDL_GetKeyboardFocus() != nullptr)
             g_mouse_grab = true, std::fprintf(stderr, "[input] capturing the mouse (a hunt)\n");
     }
@@ -1278,6 +1282,7 @@ void mouse_capture(bool settings_open) {
     bool want = g_mouse_grab && !settings_open && !typing() && controls_keyboard_mouse();
 #ifndef __ANDROID__
     if (controls_menu_mouse_engaged()) want = false;  // (a menu of the game's: the pointer its, until it closes)
+    if (g_big_touch) want = false;  // (a hunt's big touch panel: the pointer the player's, until it closes)
 #endif
     if (g_mouse_grab && !controls_keyboard_mouse()) mouse_let_go("no keyboard and mouse connected");
     if (want == g_mouse_captured) return;
@@ -2142,6 +2147,7 @@ void controls_mouse_toggle_free() {
 }
 void controls_mouse_free_for_touch(bool free) {
     static bool freed = false;
+    g_big_touch = free;
     if (free && !freed) {
         freed = g_mouse_captured || g_mouse_grab;
         if (freed) mouse_free("a hunt's big touch panel");

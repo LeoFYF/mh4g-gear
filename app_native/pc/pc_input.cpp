@@ -15,6 +15,7 @@
 #include "app_settings.h"
 #include "controls.h"
 #include "hooks.h"
+#include "mh4n/host.h"  // (mh4n::kPad*: the weapon panel key's L + X)
 #include "pc_display.h"
 #include "pc_net.h"
 #include "imgui.h"
@@ -390,8 +391,19 @@ void pc_bind_pressed(int bind) {
         std::fprintf(stderr, "[input] target camera: next (now monster %d of %d)\n", g.target_monster, g.large_monsters);
         return;
     }
+    if (bind == BIND_COMBINE && Port::Hooks::CurrentGameState().hunt_big_panel) {  // (the list open: C again closes it)
+        Port::Hooks::CloseHuntBigPanel();
+        std::fprintf(stderr, "[input] combine: the big touch panel closed\n");
+        return;
+    }
     if (bind == BIND_COMBINE || bind == BIND_WEAPON_PANEL) {
         int x = 0, y = 0;
+        if (!touch_hunt_panel_tap(bind, &x, &y) && bind == BIND_WEAPON_PANEL &&
+            Port::Hooks::CurrentGameState().ranged == 1) {  // (no weapon panel, a bow: the game's own next coating, L + X)
+            controls_press(mh4n::kPadL | mh4n::kPadX);
+            std::fprintf(stderr, "[input] weapon panel: none on the touch screen, a bow: L + X (the next coating)\n");
+            return;
+        }
         if (!touch_hunt_panel_tap(bind, &x, &y)) {
             std::fprintf(stderr, "[input] %s: no such panel on the touch screen now\n", bind == BIND_COMBINE ? "combine" : "weapon panel");
             return;

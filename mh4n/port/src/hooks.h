@@ -115,6 +115,9 @@ void ShowItemBarNeighbours(int ms);
 /// touch screen's panel does with a tap (one monster: on and off; two: the first, the second, off). In a hunt, at the
 /// next frame. Any thread.
 void TapTargetCamera();
+/// (MH4G, the PC's hunt HUD) Takes a hunt's big touch panel (the combine list) away, as its own way back does (the quest
+/// HUD's panel state 2 to 3)
+void CloseHuntBigPanel();
 
 /// The parts of the hunting HUD the player can move (the app's layout editor; hud_<key> = dx dy in mh4u.ini, top-screen
 /// pixels to the right and down): the clock, the health and stamina bars, the sharpness, the name plates, the area's

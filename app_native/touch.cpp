@@ -5254,6 +5254,16 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
         hh_key_after(dl, f, r, fs, pc_bind_label(BIND_ZR));
     }
     if (h.weapon >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(0), hh_crop(h.weapon, HH_PLATE)), fs, pc_bind_label(BIND_WEAPON_PANEL));
+    else {  // (no weapon panel in the layout: a coating's flask, its key the game's own L + X with a bow)
+        const Rect b = hh_left_box(0);
+        const Rect r{b.x0, b.y0, b.x0 + (b.y1 - b.y0) * 63.0f / 55.0f, b.y1, true};
+        const float rad = (r.y1 - r.y0) * .16f;
+        dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(92, 66, 44, 235), rad);
+        dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(30, 20, 12, 255), rad, 1.5f);
+        icon(dl, I_COATING, ImVec2((r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f), (r.y1 - r.y0) * .4f, IM_COL32(238, 226, 196, 255),
+             IM_COL32(92, 66, 44, 255));
+        hh_key_after(dl, f, r, fs, pc_bind_label(BIND_WEAPON_PANEL));
+    }
     if (h.combine >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(1), hh_crop(h.combine, HH_ICON)), fs, pc_bind_label(BIND_COMBINE));
     if (h.kick >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(2), hh_crop(h.kick, HH_ICON)), fs, pc_bind_label(BIND_ZR));
     if (h.items >= 0) {
@@ -5264,7 +5274,7 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
             if (!key.empty()) hh_key_centred(dl, f, r.x0 + (c + .5f) * (r.x1 - r.x0) / cells, r.y0 - fs * .55f, fs, key);
         }
     }
-    if (h.target >= 0) {
+    {  // (with or without the target camera panel: without it no monster's picture, its number)
         for (int k = 0; k < h.monsters; k++) {
             const Rect r = hh_monster_box(k, h.monsters);
             const bool on = h.locked == k + 1;

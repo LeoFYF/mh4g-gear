@@ -1531,6 +1531,7 @@ constexpr u8 PANELS_BIG = 2;
 constexpr u32 PANEL_BUSY = 0xac;        // u8 (panel manager)
 u32 target_held = 0;
 std::atomic<bool> target_tap_asked{false};  // TapTargetCamera
+std::atomic<bool> close_big_asked{false};   // CloseHuntBigPanel
 // The skip after a quest (docs/research/second-screen.md, "Skipping the wait after a quest").
 // Once the quest is complete the touch screen shows "Skip" (the panel manager's fixed
 // button 0xb) while the scene of the monster's end plays, and a tap on it skips the scene;
@@ -3962,6 +3963,30 @@ void Pad(RCtx* ctx, RFunc original) {
     const u32 pad = ctx->r[0];
     original(ctx);
     pad_held = rd32(ctx, pad + SPAD_HELD);
+    // The kick and the target camera, as MhPadUpdate's, at MH4G's addresses: the kick panel's handler (type 14 of
+    // QuestHud::updatePanels 0x00b7cc24) sets bit 0 of sMhPad (0x01037c4c) + 0x3f0, as 4U's; the target driver (0x00b76e50)
+    // takes the quest HUD's (0x01062ed4) + 0x27e as a tap on the target camera panel, panel or none
+    const u32 held = pad_held | host_triggers.load(std::memory_order_relaxed);
+    const u32 mhpad = rd32(ctx, 0x01037c4cu);
+    const u32 inject = HeapPointer(mhpad) ? mhpad : pad;
+    if (options.kick_button && (held & options.kick_button))
+        wr32(ctx, inject + SMHPAD_INJECTED, rd32(ctx, inject + SMHPAD_INJECTED) | ACTION_KICK);
+    const u32 hud = QuestHudHere();
+    bool tap = target_tap_asked.exchange(false);
+    if (options.target_button) {
+        const u32 now = held & options.target_button;
+        if (now && !target_held) tap = true;
+        target_held = now;
+    }
+    if (close_big_asked.exchange(false) && rd8(ctx, hud + HUD_STATE) == HUD_HUNTING && rd8(ctx, hud + HUD_PANEL_STATE) == PANELS_BIG) {
+        wr8(ctx, hud + HUD_PANEL_STATE, 3);  // (the way back, as the game takes it: 2, 3, then the small panels' 1)
+        LogInfo("hunt panels: the big panel {} closed by its key", rd8(ctx, hud + 0x2ab));
+    }
+    if (tap && rd8(ctx, hud + HUD_STATE) == HUD_HUNTING) {
+        wr8(ctx, hud + HUD_TARGET_REQUEST, 1);
+        LogInfo("hunt panels: target camera asked (locked +0x274 {:02X} +0x275 {:02X}, met +0x270 {:02X} +0x271 {:02X})",
+                rd8(ctx, hud + 0x274), rd8(ctx, hud + 0x275), rd8(ctx, hud + 0x270), rd8(ctx, hud + 0x271));
+    }
 }
 
 // (jpn_wait) aQuest::playing: 4U's hold of skip_end_buttons for skip_end_hold seconds and its vote (MH4U offers it
@@ -6949,6 +6974,10 @@ int SkipHint() {
 
 const char* HudPartKey(int part) {
     return part >= 0 && part < HUD_PART_COUNT ? HUD_KEYS[part] : "";
+}
+
+void CloseHuntBigPanel() {
+    close_big_asked = true;
 }
 
 void TapTargetCamera() {
