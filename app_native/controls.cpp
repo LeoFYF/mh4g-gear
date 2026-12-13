@@ -616,18 +616,31 @@ u32 code_bits(int code) {
 // (an attack, a roll, an item's use...) is kept for a moment; if the game lets it go by (the move goes on as it was)
 // and the hunter comes back to an idle action (standing, walking, the weapon out or away) within that moment, the
 // press is made again then, once: the next move starts as the last one ends. R held with it (R+X, R+A) goes with it.
-// A press the game takes (the move changes to another, not idle) is forgotten. The idle actions are learned: an
-// action the hunter stays in for kIdleLearnMs with no button held (standing, walking; per weapon class, the drawn
-// ones are its own), and the sheathed stand and runs (0x43, 0x42, 0x04) from the start.
+// A press the game takes (the move changes to another, not idle) is forgotten.
+// The idle actions (the weapon out is each class's own) are learned as the hunt goes, with no need to stand still
+// first: the action a move gives way to by itself (no button, no change of the stick for kNaturalMs) is idle - an
+// attack's end gives the drawn stand or walk, a draw's the drawn stand; an action stayed in for kIdleLearnMs with no
+// button too. An action seen to end by itself twice after the same time (within a seventh: a drink, a carve, a
+// flinch, a fall) is a move, never idle. The sheathed stand and runs (0x43, 0x42, 0x04) are idle from the start. What
+// is learned is kept in pre_input.txt in the home folder (lines "idle 000A0512", "move 00000123"), for the next start.
 namespace pre {
 constexpr u32 kFace = mh4n::kPadA | mh4n::kPadB | mh4n::kPadX | mh4n::kPadY;
 constexpr u32 kCarry = mh4n::kPadR;
 constexpr u32 kAnyButton = kFace | mh4n::kPadL | mh4n::kPadR | ZL_BIT | ZR_BIT;
-constexpr Uint64 kIdleLearnMs = 1000, kGapMs = 40;
-std::vector<u32> g_idle = {0x43, 0x42, 0x04};  // (keys: action, or weapon << 16 | action for the weapon's own, 0x500 up)
+constexpr Uint64 kIdleLearnMs = 1000, kLongMs = 3000, kNaturalMs = 500, kGapMs = 40;
+const u32 kSeeds[] = {0x43, 0x42, 0x04};
+std::vector<u32> g_idle(std::begin(kSeeds), std::end(kSeeds));  // (keys: action, or weapon << 16 | action, 0x500 up)
+std::vector<u32> g_move;                                        // (seen to end by themselves: never idle)
+std::vector<std::pair<u32, Uint64>> g_natural_ms;               // (an action's last end by itself: how long it lasted)
+std::vector<u32> g_long;  // (stayed in kLongMs with no button: a stand, a walk - never a move, whatever ends it)
+std::string g_file;      // pre_input.txt
+bool g_moving = false;   // the Circle Pad pushed (the last turn's)
 u32 g_key = ~0u;         // the hunter's action now (key), ~0 none (no hunt, a menu)
 Uint64 g_key_since = 0;  // since when
 Uint64 g_button_at = 0;  // a button last held (kAnyButton)
+Uint64 g_input_at = 0;   // the buttons or the stick last changed
+u32 g_last_bits = 0;
+bool g_last_moving = false;
 u32 g_bits = 0;          // the press kept, 0 none
 u32 g_bits_key = 0;      // the action it was pressed in
 Uint64 g_until = 0;
@@ -639,10 +652,54 @@ u32 key_of(const Port::Hooks::GameState& g) {
     const u32 a = static_cast<u32>(g.action) & 0xffff;
     return a >= 0x500 ? static_cast<u32>(g.weapon) << 16 | a : a;
 }
-bool idle(u32 key) { return key != ~0u && std::find(g_idle.begin(), g_idle.end(), key) != g_idle.end(); }
+bool has(const std::vector<u32>& v, u32 k) { return std::find(v.begin(), v.end(), k) != v.end(); }
+bool seed(u32 k) { return std::find(std::begin(kSeeds), std::end(kSeeds), k) != std::end(kSeeds); }
+bool idle(u32 key) { return key != ~0u && has(g_idle, key) && !has(g_move, key); }
 bool bow_raised(u32 key) {  // (a bow's aim, draw and shots: no button held in them with Bow Controls Type 2, never idle)
     static const u32 BOW[] = {0x565, 0x569, 0x505, 0x573, 0x56c, 0x576};
     return std::find(std::begin(BOW), std::end(BOW), key & 0xffff) != std::end(BOW);
+}
+void save() {
+    if (g_file.empty()) return;
+    std::ofstream f(g_file, std::ios::trunc);
+    for (u32 k : g_idle)
+        if (!seed(k)) f << "idle " << std::hex << k << "\n";
+    for (u32 k : g_move) f << "move " << std::hex << k << "\n";
+}
+void load(const std::string& dir) {
+    g_file = dir + "/pre_input.txt";
+    std::ifstream f(g_file);
+    std::string what, hex;
+    int n = 0;
+    while (f >> what >> hex) {
+        const u32 k = static_cast<u32>(std::strtoul(hex.c_str(), nullptr, 16));
+        if (what == "idle" && !has(g_idle, k)) g_idle.push_back(k), n++;
+        if (what == "move" && !has(g_move, k) && !seed(k)) g_move.push_back(k), n++;
+    }
+    if (n) std::fprintf(stderr, "[Info] Controls: pre-input: %d actions known from pre_input.txt\n", n);
+}
+void learn_idle(u32 key, int weapon, const char* how) {
+    if (key == ~0u || has(g_idle, key) || has(g_move, key) || bow_raised(key)) return;
+    g_idle.push_back(key);
+    std::fprintf(stderr, "[Info] Controls: pre-input: action %04X (weapon %d) learned as idle (%s)\n", key & 0xffff, weapon, how);
+    save();
+}
+// `key` ended by itself after `ms`: twice after about the same time, a move
+void ended_by_itself(u32 key, Uint64 ms, int weapon) {
+    if (key == ~0u || seed(key) || has(g_move, key) || has(g_long, key) || ms > 5000) return;
+    for (auto& [k, last] : g_natural_ms) {
+        if (k != key) continue;
+        const Uint64 d = ms > last ? ms - last : last - ms;
+        if (d * 7 <= std::max(ms, last)) {
+            g_move.push_back(key);
+            std::fprintf(stderr, "[Info] Controls: pre-input: action %04X (weapon %d) is a move (ends by itself after %llu ms)\n",
+                         key & 0xffff, weapon, static_cast<unsigned long long>(ms));
+            save();
+        }
+        last = ms;
+        return;
+    }
+    g_natural_ms.emplace_back(key, ms);
 }
 const char* names(u32 b) {
     static char s[24];
@@ -663,12 +720,18 @@ u32 apply(u32 bits, u32 prev, Uint64 now) {
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
     const u32 key = key_of(g);
     if (bits & kAnyButton) g_button_at = now;
+    if (bits != g_last_bits || g_moving != g_last_moving) g_input_at = now;
+    g_last_bits = bits, g_last_moving = g_moving;
     if (key != g_key) {
+        if (key != ~0u && g_key != ~0u && now - g_input_at >= kNaturalMs) {  // (the last action ended by itself)
+            // (only into an idle one: a stand cut by a monster's hit goes into a flinch, which is not)
+            if (idle(key)) ended_by_itself(g_key, now - g_key_since, g.weapon);
+            learn_idle(key, g.weapon, "a move gave way to it");
+        }
         g_key = key, g_key_since = now;
-    } else if (key != ~0u && !idle(key) && !bow_raised(key) && now - g_key_since >= kIdleLearnMs &&
-               now - g_button_at >= kIdleLearnMs) {
-        g_idle.push_back(key);
-        std::fprintf(stderr, "[Info] Controls: pre-input: action %04X (weapon %d) learned as idle\n", key & 0xffff, g.weapon);
+    } else if (key != ~0u && now - g_key_since >= kIdleLearnMs && now - g_button_at >= kIdleLearnMs) {
+        learn_idle(key, g.weapon, "stayed in");
+        if (now - g_key_since >= kLongMs && now - g_button_at >= kLongMs && !has(g_long, key)) g_long.push_back(key);
     }
     if (g_phase) {  // (the press made again: let go, then pressed)
         if (key == ~0u) {
@@ -1318,6 +1381,9 @@ void controls_init(const std::string& data_dir, std::function<void(bool, int, in
     g_set_touch = std::move(set_touch);
     if (const char* v = std::getenv("MH4U_PAD_DEBUG"); v && *v == '1') g_debug = true;
     padmap_init(data_dir);
+#ifndef __ANDROID__
+    pre::load(data_dir);
+#endif
     read_settings();
     imgui_pad();
     if (const char* v = std::getenv("MH4U_TEST_JOYSTICK"); v && !SDL_strcmp(v, "pad")) {
@@ -1785,6 +1851,9 @@ ControlsInput controls_input(std::uint32_t game_frame) {
         right = add(right, stick(pad, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY));
     }
     out.circle_x = units(left.x), out.circle_y = units(left.y);
+#ifndef __ANDROID__
+    pre::g_moving = std::hypot(left.x, left.y) > 0.2f;
+#endif
     // the right stick: the port's camera turn while the game's camera takes it (a smooth turn by the tilt, with or
     // without the Circle Pad Pro), else the C-stick
     const float m = std::hypot(right.x, right.y);
