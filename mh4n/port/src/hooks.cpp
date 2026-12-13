@@ -4011,8 +4011,12 @@ void AimStep(RCtx* ctx) {
     if (!bow || action == 0x501 || action == 0x505 || action == 0x514) bow_session = false;
     else if (action == BOW_AIMING) bow_session = true;
     else if (action != 0x504 && action != BOW_DRAW && action != BOW_SHOT_CHARGED && !BowShotAction(action)) bow_session = false;
-    const bool aim = bow ? (bow_session || bow_aim_actions || flags != 0) : (mode & 2) != 0 || flags != 0;
-    const bool drawing = bow && !aim && (action == BOW_DRAW || action == BOW_SHOT_CHARGED);
+    // (2026-12-13, the player's choice: the bow aims by the ordinary draw, not the game's aiming mode - "walk while
+    // aiming, the view as before the aiming mode". The aiming mode is left as the game has it: the mouse there is the
+    // circle pad again, controls.cpp's)
+    (void)bow_session, (void)bow_aim_actions;
+    const bool aim = bow ? false : (mode & 2) != 0 || flags != 0;
+    const bool drawing = bow && (action == BOW_DRAW || action == BOW_SHOT_CHARGED);
     {
         static u32 said = ~0u;
         const u32 now = (aim ? 1u : 0u) | (drawing ? 2u : 0u) | flags << 2 | action << 18 | (mode & 0x103) << 8;
@@ -4074,9 +4078,28 @@ void AimStep(RCtx* ctx) {
                     rd32(ctx, camera + CAMERA_RIG + RIG_YAW_NOW) & 0xffff, rd32(ctx, camera + CAMERA_RIG + RIG_PITCH_NOW) & 0xffff,
                     mode, action);
         }
-    } else if (drawing && !(pad_held & SMHPAD_STICK) && (mode & 2)) {
-        // (standing: the hunter faces where the camera looks; walking, the stick's way)
-        SetFacing(ctx, hunter, static_cast<u16>((rd32(ctx, camera + CAMERA_WEAPON_YAW) ^ 0x8000) & 0xffff));
+    } else if (drawing && !(pad_held & SMHPAD_STICK)) {
+        // (standing: the hunter faces where the view looks - the weapon camera's input in its mode 2, else the player
+        // camera's; walking, the stick's way)
+        const u32 view = (mode & 2) ? camera + 0xfcc : camera + CAMERA_INPUT_MAIN + INPUT_YAW;
+        SetFacing(ctx, hunter, static_cast<u16>((rd32(ctx, view) ^ 0x8000) & 0xffff));
+        // the arrow's height: the bow's pitch (work +0xdc, +0xe0 its copy: percent of 60 degrees up) as the game's aim
+        // works it out (0x00b08c88, 0x00b28c8c) - from the drawn camera ([sMhCamera+0x1c]: its eye +0x40, its target
+        // +0x60), the view's slope. Whether the ordinary draw's shot takes it is to be seen (logged)
+        const u32 drawn = rd32(ctx, camera + 0x1c);
+        if (HeapPointer(drawn)) {
+            const float dx = ReadF32(ctx, drawn + 0x60) - ReadF32(ctx, drawn + 0x40);
+            const float dyv = ReadF32(ctx, drawn + 0x64) - ReadF32(ctx, drawn + 0x44);
+            const float dz = ReadF32(ctx, drawn + 0x68) - ReadF32(ctx, drawn + 0x48);
+            const float deg = std::atan2(dyv, std::sqrt(dx * dx + dz * dz)) * 57.29578f;
+            if (std::isfinite(deg)) {
+                const float pct = std::clamp(deg / 60.0f, -1.0f, 1.0f) * 100.0f;
+                WriteF32(ctx, work + 0xdc, pct), WriteF32(ctx, work + 0xe0, pct);
+                static int every = 0;
+                if (++every >= 30) every = 0, LogInfo("aim mouse: the draw's pitch {:.1f} (view {:.1f} degrees), facing {:04x}", pct, deg,
+                                                      rd16(ctx, hunter + HUNTER_FACING));
+            }
+        }
         aim_rest_yaw = aim_rest_pitch = 0;
     } else {
         aim_rest_yaw = aim_rest_pitch = 0;
