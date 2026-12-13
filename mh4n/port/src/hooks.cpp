@@ -4035,7 +4035,7 @@ void SightStep(RCtx* ctx, u32 hunter, bool want, bool post) {
     sight_want = want;
     if (!want || !hunter) {
         SightRestore(ctx);
-        if (!hunter) sight_mgr = sight_looked_for = 0;
+        if (!hunter) sight_mgr = 0;
         return;
     }
     const u32 gc = rd32(ctx, GAME_CONTROL);
@@ -4053,8 +4053,9 @@ void SightStep(RCtx* ctx, u32 hunter, bool want, bool post) {
     wr32(ctx, p + 0x3d4, rd32(ctx, p + 0x3d4) | (1u << 0x1b));
     if (!post) return;
     if (!sight_mgr || rd32(ctx, sight_mgr) != BOW_EFT_VTABLE || rd32(ctx, sight_mgr + 0x44) != hunter) {
-        if (sight_looked_for != hunter) {
-            sight_looked_for = hunter;
+        static int since = 0;  // (frames since the last search: one each 10 s at most, a 128 MB sweep)
+        if (sight_looked_for != hunter || ++since >= 600) {
+            sight_looked_for = hunter, since = 0;
             sight_mgr = FindBowEft(ctx, hunter);
             LogInfo("aim mouse: the bow's effects (BowEftMngr) at {:08x}", sight_mgr);
         }
