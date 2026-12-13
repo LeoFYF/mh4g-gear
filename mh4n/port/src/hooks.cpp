@@ -4713,8 +4713,8 @@ void FrameState(RCtx* ctx) {
     }
     int weapon = -1, weapon_drawn = 1, action = -1, ranged = 0, bow = 0;
     u32 hunter = 0;
-    bool hunt_panels = false;
-    int panel_types[PANEL_SLOTS] = {}, large = 0;
+    bool hunt_panels = false, hunt_big = false;
+    int panel_types[PANEL_SLOTS] = {}, large = 0, hud_locked = 0;
     if (place == GameState::PLACE_TOWN || place == GameState::PLACE_QUEST) {
         menu = rd8(ctx, GAME_MENU + GAME_MENU_OPEN) != 0 || (rd16(ctx, GAME_MENU + GAME_MENU_WINDOWS) & 15) != 0 ||
                ((mode == 1 || mode == 2) && rd8(ctx, HUD_MENU_PANEL) != 0);
@@ -4731,7 +4731,22 @@ void FrameState(RCtx* ctx) {
         menu |= mode == 5 || (end >= AQUEST_END_REWARDS && end < 0x100) || hud == HUD_MENU_OPENING || hud == HUD_MENU ||
                 (hud >= HUD_BOX_OPENING && hud <= HUD_DELIVERY);
         hunter = LocalHunter(ctx, &weapon);
-        hunt_panels = !menu && hud == HUD_HUNTING && rd8(ctx, QUEST_HUD_PANEL_STATE) != PANELS_BIG;
+        const u8 panel_state = rd8(ctx, QUEST_HUD_PANEL_STATE);
+        hunt_panels = !menu && hud == HUD_HUNTING && panel_state != PANELS_BIG;
+        hunt_big = hud == HUD_HUNTING && panel_state == PANELS_BIG;
+        {  // (the hunt HUD's states, when they change: hud, panel state, a menu)
+            static u32 said = ~0u;
+            const u32 now = hud | panel_state << 8 | (menu ? 1u : 0u) << 16;
+            if (now != said) {
+                said = now;
+                LogInfo("hunt panels: HUD state {}, panel state {}, menu {}, big panel {} (quest HUD +0x274 {:02X} +0x275 {:02X})",
+                        hud, panel_state, menu ? 1 : 0, rd8(ctx, QUEST_HUD + 0x2ab), rd8(ctx, QUEST_HUD + 0x274),
+                        rd8(ctx, QUEST_HUD + 0x275));
+            }
+        }
+        // (the target camera, MH4G's driver 0x00b76e50: +0x274 / +0x275 the first / second monster locked onto; it
+        // takes the request only for monsters it has met - +0x270 / +0x271 -, a tap before that is refused)
+        hud_locked = rd8(ctx, QUEST_HUD + 0x274) & 1 ? 1 : rd8(ctx, QUEST_HUD + 0x275) & 1 ? 2 : 0;
         if (hunt_panels) {
             const u32 covered = rd8(ctx, QUEST_PANELS + PANEL_HIDDEN);
             for (u32 slot = 0; slot < PANEL_SLOTS; ++slot) {
@@ -4782,6 +4797,7 @@ void FrameState(RCtx* ctx) {
     {  // (the PC's hunt HUD, and the item shortcut keys' taps: GameState::hunt_panels, touch_items_slot)
         static u64 logged = ~0ull;
         s.hunt_panels = hunt_panels ? 1 : 0;
+        s.hunt_big_panel = hunt_big ? 1 : 0;
         if (hunt_panels) {  // (kept through a big panel or a talk: the layout is the same when they come back)
             s.touch_items_slot = -1, s.touch_items_wide = 0;
             u64 key = 0;
@@ -4804,6 +4820,7 @@ void FrameState(RCtx* ctx) {
         s.large_monsters = place == GameState::PLACE_QUEST ? large : 0;
         const u32 camera = rd32(ctx, SCAMERA);
         s.target_monster = place == GameState::PLACE_QUEST && HeapPointer(camera) ? rd8(ctx, camera + CAMERA_TARGET) : 0;
+        if (place == GameState::PLACE_QUEST && s.target_monster == 0) s.target_monster = hud_locked;
     }
     // (this profile's top screen is the console's 400 pixels: the bar's selection and name, as UpdateGameState's)
     s.top_width = TOP_ROWS;

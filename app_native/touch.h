@@ -95,6 +95,9 @@ struct HuntHudPiece {
     Uint8 alpha;
 };
 bool touch_hunt_hud_shown();
+// A hunt's big touch panel (the combine list...) up while the touch screen is hidden: where the touch screen shows, large
+// in the middle of the window, for the mouse's taps (the mouse let go meanwhile); false: none
+bool touch_hunt_big_view(int w, int h, SDL_FRect *rect);
 int touch_hunt_hud_pieces(HuntHudPiece out[16]);
 bool touch_hunt_hud_hot();   // (the touch screen's picture wanted every frame for a moment: a monster's icon changes)
 void touch_hunt_hud_poke();  // (the target camera's key: its icon is about to change)

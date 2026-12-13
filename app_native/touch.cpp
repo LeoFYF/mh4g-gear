@@ -5151,10 +5151,11 @@ int hh_weapon_type() {  // [HuntHud] WeaponPanel: the weapon panel's type (15: i
     if (read != app_settings_version()) read = app_settings_version(), t = std::atoi(app_setting("HuntHud", "WeaponPanel", "15").c_str());
     return t;
 }
-int hh_combine_type() {  // [HuntHud] CombinePanel: the combine panel's type; 0: the first panel no other part takes
+int hh_combine_type() {  // [HuntHud] CombinePanel: the combine panel's type (11, its caption 从列表调和, 12 its wide form:
+    // the player's log); 0: the first panel no other part takes
     static unsigned read = ~0u;
     static int t = 0;
-    if (read != app_settings_version()) read = app_settings_version(), t = std::atoi(app_setting("HuntHud", "CombinePanel", "0").c_str());
+    if (read != app_settings_version()) read = app_settings_version(), t = std::atoi(app_setting("HuntHud", "CombinePanel", "11").c_str());
     return t;
 }
 bool hh_on() {
@@ -5186,7 +5187,7 @@ bool hunt_slots(HuntSlots &h) {
         else if ((t == HH_ITEMS || (t == HH_ITEMS_WIDE && slot < 3)) && h.items < 0) h.items = slot, h.wide = t == HH_ITEMS_WIDE;
         else if (t == HH_KICK && h.kick < 0) h.kick = slot;
         else if (t == weapon && h.weapon < 0) h.weapon = slot;
-        else if (combine > 0 && t == combine && h.combine < 0) h.combine = slot;
+        else if (combine > 0 && (t == combine || (combine == 11 && t == 12)) && h.combine < 0) h.combine = slot;
     }
     for (int slot = 0; slot < 6; slot++) {  // (the rest, but the map and the camera pad: the combine panel unless set)
         const int t = g.panel_types[slot];
@@ -5242,6 +5243,16 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
     if (!hunt_slots(h)) return;
     ImFont *f = g_ui_key_font ? g_ui_key_font : font;
     const float H = g_top.h, fs = .026f * H;
+    if (h.kick < 0) {  // (no kick panel in the player's layout: the kick's own picture, its key still kicks - ZR)
+        const Rect b = hh_left_box(2);
+        const Rect r{b.x0, b.y0, b.x0 + (b.y1 - b.y0) * 63.0f / 55.0f, b.y1, true};
+        const float rad = (r.y1 - r.y0) * .16f;
+        dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(92, 66, 44, 235), rad);
+        dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(30, 20, 12, 255), rad, 1.5f);
+        icon(dl, I_KICK, ImVec2((r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f), (r.y1 - r.y0) * .4f, IM_COL32(238, 226, 196, 255),
+             IM_COL32(92, 66, 44, 255));
+        hh_key_after(dl, f, r, fs, pc_bind_label(BIND_ZR));
+    }
     if (h.weapon >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(0), hh_crop(h.weapon, HH_PLATE)), fs, pc_bind_label(BIND_WEAPON_PANEL));
     if (h.combine >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(1), hh_crop(h.combine, HH_ICON)), fs, pc_bind_label(BIND_COMBINE));
     if (h.kick >= 0) hh_key_after(dl, f, hh_piece_rect(hh_left_box(2), hh_crop(h.kick, HH_ICON)), fs, pc_bind_label(BIND_ZR));
@@ -5710,6 +5721,18 @@ struct MenuDump {
 
 void touch_note_pointer(float x, float y) { g_pointer_x = x, g_pointer_y = y; }
 
+bool touch_hunt_big_view(int w, int h, SDL_FRect *rect) {
+    bool big = false;
+    if (!g_s.edit && Port::Hooks::Mh4gMenus() && w > 0 && h > 0) {
+        const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+        big = g.place == Port::Hooks::GameState::PLACE_QUEST && g.hunt_big_panel != 0 && !ui_bottom_wanted_lobby(false);
+    }
+    controls_mouse_free_for_touch(big);
+    if (!big) return false;
+    const float vh = std::min(h * .72f, w * .72f * 3.0f / 4.0f), vw = vh * 4.0f / 3.0f;
+    *rect = SDL_FRect{(w - vw) * .5f, (h - vh) * .5f, vw, vh};
+    return true;
+}
 bool touch_hunt_hud_shown() {
     HuntSlots h;
     return hunt_slots(h);

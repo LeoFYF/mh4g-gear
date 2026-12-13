@@ -1732,7 +1732,9 @@ int main(int argc, char* argv[]) {
         SDL_FRect town_rect{};
         float town_alpha = 1;
         const bool town_large = town_view(win_w, win_h, &town_rect, &town_alpha);
-        bottom_shown = ui_bottom_wanted_lobby(display.mode == DisplayOptions::Overlay) || town_large;
+        SDL_FRect hunt_rect{};  // (MH4G: a hunt's big touch panel - the combine list - large in the middle: touch.h)
+        const bool hunt_large = !town_large && touch_hunt_big_view(win_w, win_h, &hunt_rect);
+        bottom_shown = ui_bottom_wanted_lobby(display.mode == DisplayOptions::Overlay) || town_large || hunt_large;
         if (settings_panel_closed_now()) {
             display = ReadDisplayOptions();
             pc_display_apply(window);
@@ -1779,6 +1781,7 @@ int main(int argc, char* argv[]) {
             layout.bottom = town_rect, layout.bottom_shown = true;
             layout.bottom_alpha = static_cast<u8>(std::clamp(town_alpha, 0.0f, 1.0f) * 255);
         }
+        if (hunt_large) layout.bottom = hunt_rect, layout.bottom_shown = true, layout.bottom_alpha = 255;
         {
             const Port::Hooks::GameState game = Port::Hooks::CurrentGameState();
             {  // [place]: where the game is, at each change that holds a second (android_main.cpp's)
@@ -1947,9 +1950,9 @@ int main(int argc, char* argv[]) {
             }
         }
         if (layout.bottom_shown) {
-            if (town_large) {
+            if (town_large || hunt_large) {
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-                SDL_SetRenderDrawColor(renderer, 0, 0, 0, static_cast<u8>(160 * std::clamp(town_alpha, 0.0f, 1.0f)));
+                SDL_SetRenderDrawColor(renderer, 0, 0, 0, static_cast<u8>(160 * (hunt_large ? 1.0f : std::clamp(town_alpha, 0.0f, 1.0f))));
                 SDL_RenderFillRect(renderer, nullptr);
             }
             shared_screens_draw(bottom_view, layout.bottom, win_w, win_h, layout.bottom_alpha);
@@ -1995,7 +1998,7 @@ int main(int argc, char* argv[]) {
         else SDL_RenderPresent(renderer);
         mh4n::pacing::Mark(mh4n::pacing::kAppPresentOut, shown_game_frame);
         {  // (the touch screen in a window of its own: open while the layout says so and the touch screen is shown)
-            const bool want = display.mode == DisplayOptions::Window && bottom_shown && !town_large;
+            const bool want = display.mode == DisplayOptions::Window && bottom_shown && !town_large && !hunt_large;
             if (want && g_touch_window.window == nullptr) OpenTouchWindow(window);
             else if (!want && g_touch_window.window != nullptr) CloseTouchWindow();
             if (g_touch_window.window != nullptr) {

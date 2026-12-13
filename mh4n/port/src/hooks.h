@@ -160,6 +160,7 @@ struct GameState {
     // panels are up (the HUD hunting, no big panel, no menu); each slot's panel type (QuestHud's +0x7a: 13 the target
     // camera, 14 the kick, 16 / 17 the item shortcuts, 6 the map; 0 none or covered by the slot above / beside it)
     int hunt_panels = 0;
+    int hunt_big_panel = 0;     // 1 while a hunt's big touch panel is up (the combine list, the big map...): touch only
     int panel_types[6] = {};
     int large_monsters = 0;     // the quest's large monsters (the target camera's cycle), 0 not known
     int target_monster = 0;     // the target camera's: 0 off, n the n-th large monster

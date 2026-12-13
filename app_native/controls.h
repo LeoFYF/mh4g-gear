@@ -151,6 +151,8 @@ void controls_mouse_let_go(const char* why);
 void controls_pointer_on_touch_screen(bool on);
 // The Free mouse key: let go of the captured mouse, or take it again
 void controls_mouse_toggle_free();
+// (a hunt's big touch panel shown: touch.cpp) the mouse let go for it (no capture by itself meanwhile), and taken back
+void controls_mouse_free_for_touch(bool free);
 // What the player used last: 0 the mouse or a finger, 1 the keyboard, 2 a controller (the menu's guides)
 int controls_last_device();
 // A key the program took for itself went down (F1, F11, Alt+Enter): a modifier held with it is a shortcut's, no tap

@@ -2140,6 +2140,18 @@ void controls_mouse_toggle_free() {
     if (controls_keyboard_mouse() && (!g_set.mouse_hunt || touch_camera_free())) g_mouse_grab = true;
     std::fprintf(stderr, "[input] the Free mouse key: the mouse is the game's again\n");
 }
+void controls_mouse_free_for_touch(bool free) {
+    static bool freed = false;
+    if (free && !freed) {
+        freed = g_mouse_captured || g_mouse_grab;
+        if (freed) mouse_free("a hunt's big touch panel");
+    } else if (!free && freed) {
+        freed = false;
+        g_mouse_refused = false, g_mouse_manual_off = false;
+        if (controls_keyboard_mouse() && (!g_set.mouse_hunt || touch_camera_free())) g_mouse_grab = true;
+        std::fprintf(stderr, "[input] the big touch panel closed: the mouse is the game's again\n");
+    }
+}
 void controls_shortcut_used() { mods_spend(); }
 void controls_press(std::uint32_t bits) { pressed(bits); }
 bool controls_menu_mouse() { return g_set.menu_mouse; }

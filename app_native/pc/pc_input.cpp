@@ -302,8 +302,11 @@ std::string pc_bind_label(int bind) {
     const Uint64 now = SDL_GetTicks();
     if (read_at == 0 || now - read_at > 500) b = controls_read_binds(), read_at = now;  // (a change in the settings soon)
     if (bind < 0 || bind >= BINDS) return "";
+    // (the set in force: the Hunt keybinds in a quest, the Town ones elsewhere)
+    const bool hunt = Port::Hooks::CurrentGameState().place == Port::Hooks::GameState::PLACE_QUEST;
+    const int (&keys)[kBindKeys] = hunt ? b.hunt[bind] : b.keys[bind];
     for (int k = 0; k < kBindKeys; k++)
-        if (b.keys[bind][k]) return key_label(b.keys[bind][k]);
+        if (keys[k]) return key_label(keys[k]);
     return "";
 }
 
