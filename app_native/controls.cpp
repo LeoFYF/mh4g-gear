@@ -1327,7 +1327,13 @@ void mouse_camera(bool hook, float dt, ControlsInput& out) {
         g_mouse_vx = g_mouse_vy = 0;
         return;
     }
-    // elsewhere the C-stick, by the mouse's speed (smoothed), unless the stick or the keys push it already
+    // elsewhere the C-stick, by the mouse's speed (smoothed), unless the stick or the keys push it already; while a bow
+    // or bowgun aims (touch_hunt_aiming), the circle pad, which moves the aim
+#ifndef __ANDROID__
+    const bool aim = touch_hunt_aiming();
+#else
+    const bool aim = false;
+#endif
     if (dt > 0) {
         const float a = 1.0f - std::exp(-dt / kMouseSmooth);
         g_mouse_vx += (dx / dt - g_mouse_vx) * a, g_mouse_vy += (dy / dt - g_mouse_vy) * a;
@@ -1335,9 +1341,14 @@ void mouse_camera(bool hook, float dt, ControlsInput& out) {
     if (now - g_mouse_moved_ms > 100) g_mouse_vx = g_mouse_vy = 0;
     const float x = g_mouse_vx * g_set.mouse_sens / kMouseFullSpeed, y = -g_mouse_vy * g_set.mouse_sens / kMouseFullSpeed;
     const float m = std::hypot(x, y);
-    if (m < .02f || out.cstick_x != 0 || out.cstick_y != 0) return;
+    if (aim) {
+        static bool said = false;
+        if (!said) said = true, std::fprintf(stderr, "[input] aiming: the mouse moves the aim (the circle pad)\n");
+    }
+    if (m < .02f || (aim ? out.circle_x != 0 || out.circle_y != 0 : out.cstick_x != 0 || out.cstick_y != 0)) return;
     const float push = (.3f + .7f * std::min(1.0f, m)) / m;  // (past the game's own dead zone, as a drag's)
-    out.cstick_x = units(x * push), out.cstick_y = units(y * push);
+    if (aim) out.circle_x = units(x * push), out.circle_y = units(y * push);
+    else out.cstick_x = units(x * push), out.cstick_y = units(y * push);
 }
 
 // ---- the settings choosing a key (controls_capture): the next key, mouse button or wheel notch

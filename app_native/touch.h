@@ -49,6 +49,8 @@ bool touch_game_menu();
 // (the PC's mouse capture, [Mouse] Capture hunt) the hunter is played in a quest with the camera under the player's control:
 // no menu of the game's, no cutscene, no town
 bool touch_camera_free();
+// A bow or bowgun aiming in a hunt (the camera hook idle with the HUD hunting): the mouse stays captured, moving the aim
+bool touch_hunt_aiming();
 #ifndef __ANDROID__
 // (MH4G, the PC's menu mouse: controls.h controls_menu_mouse) The free pointer at (x, y), the window's render pixels
 // (pc_main.cpp, each motion while not captured): over an entry of a touch-screen menu (on the touch screen, or on the top

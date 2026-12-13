@@ -6282,7 +6282,21 @@ bool touch_controls_shown() { return g_s.visible || g_s.gear_only; }
 bool touch_game_menu() { return g_menu_layout; }
 bool touch_camera_free() {
     return g_game.place == 2 && g_game.menu != 1 && !g_menu_layout && g_game.front_end != 1 && !g_town_edit && !g_s.edit &&
-           Port::Hooks::CameraTurnActive();
+           (Port::Hooks::CameraTurnActive() || touch_hunt_aiming());
+}
+// (2026-12-13, the bow: "aiming lets the mouse go, I can't draw") While a bow or bowgun aims the game turns its camera
+// another way and the port's camera hook stops running, which read as "not the player's camera". In a hunt with the HUD
+// hunting and its small panels up (no menu, no big panel) that is the player aiming: the capture stays, and the mouse
+// moves the aim (the circle pad, controls.cpp's mouse_camera)
+bool touch_hunt_aiming() {
+#ifndef __ANDROID__
+    if (Port::Hooks::CameraTurnActive()) return false;
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    return g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0 && g.hunt_panels && !g.hunt_big_panel &&
+           !g_menu_layout && !g_s.edit;
+#else
+    return false;
+#endif
 }
 
 bool touch_mouse_click_on_picture(Uint64 click_ns) {
