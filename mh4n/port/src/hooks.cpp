@@ -4732,39 +4732,51 @@ bool TownBusy(RCtx* ctx, u32 lobby, int* panel) {
 // circle pad is pushed (the mouse in the aim mode pushes it) and not in the calm before it, logged at the end of each
 // push of 10 frames or more ("aim probe:" lines), with the hunter's action and the stick's bits; the action's changes
 // and the camera's mode bits (+0xe30) logged as they change. Off with aim_probe = off in mh4u.ini.
-struct ProbeArea {
-    u32 base = 0, lo = 0, hi = 0;
-    std::vector<u16> start, last;
-    std::vector<u16> moved, calm;  // frames each changed in the push / in the calm before it
+struct ProbeRegion {
+    char tag;
+    u32 base = 0, size = 0;
+    std::vector<u16> last, lo, hi;
+    std::vector<u32> moved[5];  // frames each changed: 0 calm, 1-4 the stick's bit 0x10000 << (k - 1) alone
 };
-void ProbeSnap(RCtx* ctx, ProbeArea& a, u32 base, bool pushing, bool fresh) {
-    const u32 n = (a.hi - a.lo) / 2;
-    if (a.base != base || a.last.size() != n) {
-        a.base = base, a.last.assign(n, 0), a.start.assign(n, 0), a.moved.assign(n, 0), a.calm.assign(n, 0);
-        for (u32 i = 0; i < n; ++i) a.last[i] = static_cast<u16>(rd16(ctx, base + a.lo + 2 * i));
-        a.start = a.last;
+// (probe 2) While a bow or bowgun is out and the hunter stands still: per stick bit (one at a time) and calm, how often
+// each u16 of the hunter [0, 0x10000), its state object [0, 0x1000) and sMhCamera [0, 0x2000) changes; every 300 such
+// frames the fields that change in most frames of one direction and in few calm ones, with their range ("aim probe2:")
+void ProbeStep(RCtx* ctx, ProbeRegion& r, u32 base, u32 size, int k) {
+    const u32 n = size / 2;
+    if (r.base != base || r.last.size() != n) {
+        r.base = base, r.size = size, r.last.assign(n, 0), r.lo.assign(n, 0xffff), r.hi.assign(n, 0);
+        for (auto& m : r.moved) m.assign(n, 0);
+        for (u32 i = 0; i < n; ++i) r.last[i] = static_cast<u16>(rd16(ctx, base + 2 * i));
         return;
     }
-    if (fresh) a.start = a.last, std::fill(a.moved.begin(), a.moved.end(), 0);
     for (u32 i = 0; i < n; ++i) {
-        const u16 v = static_cast<u16>(rd16(ctx, base + a.lo + 2 * i));
-        if (v != a.last[i]) {
-            u16& c = pushing ? a.moved[i] : a.calm[i];
-            if (c < 0xffff) ++c;
+        const u16 v = static_cast<u16>(rd16(ctx, base + 2 * i));
+        if (v != r.last[i]) {
+            ++r.moved[k][i];
+            if (k) r.lo[i] = std::min(r.lo[i], v), r.hi[i] = std::max(r.hi[i], v);
         }
-        a.last[i] = v;
+        r.last[i] = v;
     }
 }
-void ProbeReport(const char* what, ProbeArea& a, int frames) {
-    std::string out;
-    int shown = 0;
-    for (u32 i = 0; i < a.last.size() && shown < 40; ++i) {
-        if (a.moved[i] * 3 < frames || a.calm[i] != 0) continue;
-        out += fmt::format(" +{:x}:{:04x}->{:04x}({})", a.lo + 2 * i, a.start[i], a.last[i], a.moved[i]);
-        ++shown;
+void ProbeLog(ProbeRegion& r, const u32 frames[5]) {
+    for (int k = 1; k <= 4; ++k) {
+        if (frames[k] < 8) continue;
+        std::vector<std::pair<float, u32>> best;
+        for (u32 i = 0; i < r.last.size(); ++i) {
+            const float on = r.moved[k][i] / float(frames[k]), off = frames[0] ? r.moved[0][i] / float(frames[0]) : 0.0f;
+            if (on >= .3f && off <= .15f) best.push_back({on - off, i});
+        }
+        std::sort(best.begin(), best.end(), [](auto& x, auto& y) { return x.first > y.first; });
+        std::string out;
+        for (size_t j = 0; j < best.size() && j < 24; ++j) {
+            const u32 i = best[j].second;
+            out += fmt::format(" {}{:x}:{}/{}c{}[{:04x}..{:04x}]={:04x}", r.tag, 2 * i, r.moved[k][i], frames[k], r.moved[0][i], r.lo[i],
+                               r.hi[i], r.last[i]);
+        }
+        LogInfo("aim probe2: stick {:06x} ({} frames, calm {}), {} fields{}", 0x10000u << (k - 1), frames[k], frames[0], best.size(), out);
     }
-    LogInfo("aim probe: {} fields moved by the push:{}", what, out.empty() ? " none" : out);
-    std::fill(a.calm.begin(), a.calm.end(), 0);
+    for (auto& m : r.moved) std::fill(m.begin(), m.end(), 0);
+    std::fill(r.lo.begin(), r.lo.end(), 0xffff), std::fill(r.hi.begin(), r.hi.end(), 0);
 }
 void AimProbe(RCtx* ctx, u32 hunter, int weapon, int action) {
     static int on = -1;
@@ -4773,39 +4785,52 @@ void AimProbe(RCtx* ctx, u32 hunter, int weapon, int action) {
         const char* e = std::getenv("MH4G_AIM_PROBE");
         if (e && (e[0] == '0' || e[0] == 'n' || e[0] == 'o')) on = 0;
     }
-    static ProbeArea body{0, 0, 0xb400}, cam{0, 0xd00, 0x1800};
-    static int pushed = 0, calm = 0, last_action = -1;
-    static u32 bits = 0, last_mode = ~0u;
+    static ProbeRegion body{'H'}, state{'S'}, cam{'C'};
+    static u32 frames[5] = {};
+    static int last_action = -1;
+    static u32 last_mode = ~0u;
+    static float px = 0, pz = 0;
     if (!on || !hunter || (weapon != WEAPON_BOW && weapon != WEAPON_BOWGUN) || WeaponOut(ctx, hunter) != 1) {
-        pushed = calm = 0, last_action = -1;
+        last_action = -1;
         return;
     }
-    const u32 camera = rd32(ctx, SCAMERA_INSTANCE);
-    if (!HeapPointer(camera)) return;
+    const u32 camera = rd32(ctx, SCAMERA_INSTANCE), st = rd32(ctx, hunter + HUNTER_STATE);
+    if (!HeapPointer(camera) || !HeapPointer(st)) return;
     const u32 mode = rd32(ctx, camera + 0xe30);
     if (action != last_action || mode != last_mode) {
-        LogInfo("aim probe: {} action {:04x} camera mode {:08x} facing a350 {:04x}", weapon == WEAPON_BOW ? "bow" : "bowgun",
-                action, mode, rd16(ctx, hunter + 0xa350));
+        LogInfo("aim probe: {} action {:04x} camera mode {:08x} facing a350 {:04x} a34c {:04x} d20 {:04x}",
+                weapon == WEAPON_BOW ? "bow" : "bowgun", action, mode, rd16(ctx, hunter + 0xa350), rd16(ctx, hunter + 0xa34c),
+                rd16(ctx, hunter + 0xd20));
         last_action = action, last_mode = mode;
     }
-    const u32 stick = mh4g_aids::pad_held & SMHPAD_STICK;
-    const bool fresh = stick && pushed == 0;
-    ProbeSnap(ctx, body, hunter, stick != 0, fresh);
-    ProbeSnap(ctx, cam, camera, stick != 0, fresh);
-    if (stick) {
-        bits |= stick, ++pushed;
-        return;
+    const float x = ReadF32(ctx, st + HUNTER_POINT), z = ReadF32(ctx, st + HUNTER_POINT + 8);
+    const bool still = std::fabs(x - px) < .5f && std::fabs(z - pz) < .5f;
+    px = x, pz = z;
+    const u32 stick = (mh4g_aids::pad_held & SMHPAD_STICK) >> 16;
+    int k = -1;
+    if (stick == 0) k = 0;
+    else if (stick == 1 || stick == 2 || stick == 4 || stick == 8) k = stick == 1 ? 1 : stick == 2 ? 2 : stick == 4 ? 3 : 4;
+    if (!still || k < 0) k = -1;
+    if (k >= 0) {
+        ProbeStep(ctx, body, hunter, 0x10000, k);
+        ProbeStep(ctx, state, st, 0x1000, k);
+        ProbeStep(ctx, cam, camera, 0x2000, k);
+        ++frames[k];
     }
-    if (pushed >= 10 && calm >= 10) {
-        LogInfo("aim probe: a push of {} frames, stick bits {:06x}, action {:04x}, after {} calm frames", pushed, bits,
-                action, calm);
-        ProbeReport("hunter", body, pushed);
-        ProbeReport("camera", cam, pushed);
-        calm = 0;
-    } else if (pushed > 0) {
-        std::fill(body.calm.begin(), body.calm.end(), 0), std::fill(cam.calm.begin(), cam.calm.end(), 0), calm = 0;
+    static int window_action = -1;
+    static u32 window_mode = 0;
+    const u32 pushed = frames[1] + frames[2] + frames[3] + frames[4];
+    const bool changed = window_action >= 0 && (action != window_action || mode != window_mode);
+    if (pushed >= 300 || (changed && pushed >= 30) || (frames[0] >= 1200 && pushed >= 30)) {
+        LogInfo("aim probe2: report ({} action {:04x}, camera mode {:08x})", weapon == WEAPON_BOW ? "bow" : "bowgun",
+                window_action, window_mode);
+        ProbeLog(body, frames), ProbeLog(state, frames), ProbeLog(cam, frames);
+        for (u32& f : frames) f = 0;
+    } else if (frames[0] >= 1200 || changed) {
+        for (u32& f : frames) f = 0;
+        for (ProbeRegion* r : {&body, &state, &cam}) for (auto& m : r->moved) std::fill(m.begin(), m.end(), 0);
     }
-    pushed = 0, bits = 0, ++calm;
+    window_action = action, window_mode = mode;
 }
 
 void FrameState(RCtx* ctx) {
