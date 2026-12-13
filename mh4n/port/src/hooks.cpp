@@ -4044,7 +4044,10 @@ void AimStep(RCtx* ctx) {
             for (const u32 f : cam_yaw) wr32(ctx, camera + f, static_cast<u16>(rd32(ctx, camera + f) + dy));
         }
         {
-            const u16 look = static_cast<u16>((rd32(ctx, camera + 0xfcc) ^ 0x8000) & 0xffff);
+            // (the weapon camera's yaw in its mode 2; in the others - a bowgun's mode 4, the bow's 0x565 in mode 1 - it is
+            // stale, and the player camera's input is the view)
+            const u32 view = (mode & 2) ? camera + 0xfcc : camera + CAMERA_INPUT_MAIN + INPUT_YAW;
+            const u16 look = static_cast<u16>((rd32(ctx, view) ^ 0x8000) & 0xffff);
             if (look != static_cast<u16>(rd16(ctx, hunter + HUNTER_FACING))) {
                 SetFacing(ctx, hunter, look);
                 wr32(ctx, work + WORK_AIM_YAW, look);
