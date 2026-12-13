@@ -3990,7 +3990,14 @@ int AimPitchSign() {
     }
     return sign;
 }
+std::atomic<bool> mouse_aim_on{true};  // [Mouse] MouseAim (SetMouseAim): off, the game's own aim untouched
+
 void AimStep(RCtx* ctx) {
+    if (!mouse_aim_on.load(std::memory_order_relaxed)) {
+        aim_active = aim_reticle_now = false;
+        aim_turn_yaw = aim_turn_pitch = 0.0;
+        return;
+    }
     int weapon = -1;
     const u32 hunter = LocalHunter(ctx, &weapon);
     const bool ranged = hunter && (weapon == WEAPON_BOW || weapon == WEAPON_BOWGUN) && WeaponOut(ctx, hunter) == 1;
@@ -5512,6 +5519,7 @@ void AddAimTurn(float yaw_degrees, float pitch_degrees) {
     add(mh4g_aids::aim_turn_pitch, pitch_degrees);
 }
 bool AimActive() { return mh4g_aids::aim_active.load(std::memory_order_relaxed); }
+void SetMouseAim(bool on) { mh4g_aids::mouse_aim_on.store(on, std::memory_order_relaxed); }
 
 bool CameraTurnActive() {
     const s64 at = camera_hook_ran_at.load(std::memory_order_relaxed);

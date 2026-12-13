@@ -139,6 +139,7 @@ void read_settings() {
     s.menu_mouse = app_setting_bool("Mouse", "MenuMouse", true);
     s.fast_menu_cursor = app_setting_bool("Mouse", "FastMenuCursor", true);
     s.pre_input_ms = controls_pre_input_ms(app_setting("Controls", "PreInput", "normal"));
+    Port::Hooks::SetMouseAim(app_setting_bool("Mouse", "MouseAim", true));
 #endif
     static bool read_once = false;  // (the first read: no change to say)
     if (read_once && !(s.binds == g_set.binds)) std::fprintf(stderr, "[Info] Controls: the keybinds changed\n");

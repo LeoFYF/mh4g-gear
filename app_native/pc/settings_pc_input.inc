@@ -70,6 +70,11 @@ void pc_mouse_rows(std::vector<Row>& r) {
         "Con el ratón en los menús, el cursor del juego salta al instante a la opción bajo el puntero en lugar de avanzar "
         "paso a paso. Cada lista lo aprende la primera vez que la recorres (unos pasos con las teclas o el puntero); una "
         "lista donde no funciona sigue avanzando paso a paso.");
+    add("mouse.aim", "Mouse aim (bow, bowguns)", "Puntería con el ratón (arco, ballestas)", &s.draft.mouse_aim, "MouseAim",
+        "On: drawing a bow, the hunter faces the view and the arrow flies where the camera looks, up and down too; the "
+        "bowguns' aim turns with the mouse. Off: the game's own aim, as it comes.",
+        "Activada: al tensar el arco, el cazador mira hacia la vista y la flecha va hacia donde mira la cámara, también "
+        "arriba y abajo; la mira de las ballestas gira con el ratón. Desactivada: la puntería propia del juego.");
     {
         const std::vector<std::string> names = {en_es("Off", "Desactivada"), en_es("Short (0.4 s)", "Corta (0,4 s)"),
                                                 en_es("Normal (0.6 s)", "Normal (0,6 s)"), en_es("Long (0.9 s)", "Larga (0,9 s)"),
@@ -111,6 +116,7 @@ void reset_pc_mouse() {
     s.draft.mouse_capture = f.mouse_capture;
     s.draft.menu_mouse = f.menu_mouse;
     s.draft.fast_menu_cursor = f.fast_menu_cursor;
+    s.draft.mouse_aim = f.mouse_aim;
     s.draft.pre_input = f.pre_input;
     s.draft.cursor_style = f.cursor_style;
 }

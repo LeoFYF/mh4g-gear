@@ -259,3 +259,5 @@ Normal (0.6 s)	普通（0.6 秒）
 Long (0.9 s)	长（0.9 秒）
 Longest (1.2 s)	最长（1.2 秒）
 In a hunt, A, B, X or Y pressed while the hunter is still in a move (an attack, a roll, an item) and ignored by the game is kept this long: when the move ends, it is pressed again, so the next one starts at once. A press the game takes as it is (a combo) is not repeated. With the keyboard, the mouse or a controller.	狩猎中，猎人仍在动作里（攻击、翻滚、使用道具）时按下、被游戏忽略的 A、B、X、Y 会保留这么久：动作一结束就自动再按一次，下一个动作立刻接上。游戏已经接收的按键（连招）不会重复。键盘、鼠标和手柄都有效。
+Mouse aim (bow, bowguns)	鼠标瞄准(弓、弩)
+On: drawing a bow, the hunter faces the view and the arrow flies where the camera looks, up and down too; the bowguns' aim turns with the mouse. Off: the game's own aim, as it comes.	开启:拉弓时猎人朝向画面方向,箭射向镜头所看的地方(含上下);弩的瞄准随鼠标转动。关闭:游戏原生的瞄准方式。
