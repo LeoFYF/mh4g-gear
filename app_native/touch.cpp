@@ -5255,6 +5255,10 @@ struct MenuJump {
     int to = -1;
 } g_jump;
 bool g_hover_again = false;
+struct HoverStuck {
+    std::uint32_t group = 0;
+    int entry = -1;
+} g_hover_stuck;  // (an entry the hover's presses did not take the cursor to)
 unsigned g_jump_after = 0;
 float g_hover_px = NAN, g_hover_py = NAN;  // the hover's last pointer (render pixels)
 // The entry the hover last acted on (its rect on the top screen): the pointer within 3 px of it stays on it (no flicker
@@ -5378,15 +5382,21 @@ void touch_menu_mouse_motion(float x, float y) {
     if (controls_menu_hover_settled(3)) {  // (nothing held or waiting for 3 frames: the cursor read is true)
         if (c.cursor < 0) return;
         er = c.cursor / c.cols, ec = c.cursor % c.cols;
-        if (tracked && (g_hover_exp.row != er || g_hover_exp.col != ec))
+        if (tracked && (g_hover_exp.row != er || g_hover_exp.col != ec)) {
             fprintf(stderr, "[Info] Controls: hover re-sync: expected row %d col %d, the cursor is on row %d col %d\n",
                     g_hover_exp.row, g_hover_exp.col, er, ec);
+            // (the cursor did not go there: an entry it skips (greyed out). Not pressed for again till the pointer is on
+            // another entry)
+            g_hover_stuck = {c.group, g_hover_exp.row * c.cols + g_hover_exp.col};
+        }
         g_hover_exp = {true, c.group, c.cols, er, ec};
         if (tr == er && tc == ec) {  // (the cursor is on it: a click chooses)
             g_hover_target = t;
             g_menu_target = {};
             return;
         }
+        if (g_hover_stuck.group == c.group && g_hover_stuck.entry == c.entry) return;
+        g_hover_stuck = {};
     } else {
         if (!tracked) return;  // (a click's or the wheel's presses are going: the cursor unknown till they are done)
         controls_menu_hover_pending(&pd, &pr);

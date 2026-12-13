@@ -5662,6 +5662,8 @@ bool ProjectedTouchLocked(float x, float y, ProjectedTouch* hit, bool quiet) {
         for (int b = 0; b < mh4g::MENU_BUTTONS; ++b) {
             if (G[i].hash == mh4g::MENU_GROUPS[b].hash && try_group(G[i])) return true;
         }
+        // (the combining screen's Reset order button, moved into the message box: over the box, the button)
+        if (G[i].hash == 0xb386a59e && try_group(G[i])) return true;
     }
     // (the quest counter and the quest board: their lists the stylus's too, as every touch-screen menu's - the player's
     // ask)
@@ -6421,6 +6423,10 @@ void UpdateActiveList() {
             List l;
             const char* how = "";
             if (!FindList(g, 0, 0, &l, false) || FindCursor(gi, l, &how) < 0) continue;
+            // (no column of item icons beside a list (16 px wide entries, their own group, shown with it: the item
+            // pouch's, the combining list's, the Palico's gear's), nor the Palico status's info pane: the list is the
+            // words' beside them)
+            if (l.boxes.empty() || l.boxes[0].w() < 40 || g.hash == 0x68011828) continue;
             best = g.hash, best_seq = seq;
         }
     }
