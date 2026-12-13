@@ -4050,8 +4050,11 @@ void SightStep(RCtx* ctx, u32 hunter, bool want, bool post) {
         if (sight_option_saved < 0) sight_option_saved = 1, LogInfo("aim mouse: sight line on, option 0x14 held at 0");
         wr8(ctx, gc + OPTION_AIM_TOGGLE, 0);
     }
-    wr32(ctx, p + 0x3d4, rd32(ctx, p + 0x3d4) | (1u << 0x1b));
+    // (only after the frame: the bow's input reads the bit too - set, it stops issuing command 6, the draw's hold, and
+    // every draw let fly at once (2026-12-13). The hunter's input clears it before it reads it, so set after the frame
+    // it reaches only what runs before that input in the next frame - BowEftMngr's gate, if it runs first)
     if (!post) return;
+    wr32(ctx, p + 0x3d4, rd32(ctx, p + 0x3d4) | (1u << 0x1b));
     if (!sight_mgr || rd32(ctx, sight_mgr) != BOW_EFT_VTABLE || rd32(ctx, sight_mgr + 0x44) != hunter) {
         static int since = 0;  // (frames since the last search: one each 10 s at most, a 128 MB sweep)
         if (sight_looked_for != hunter || ++since >= 600) {
