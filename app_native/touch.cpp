@@ -5453,7 +5453,7 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
     }
     if (h.target >= 0) {  // (the target camera panel's own icon at the top right, its key at its left)
         const std::string key = pc_bind_label(BIND_TARGET_CYCLE);
-        const Rect r = hh_monster_box(0, std::max(1, h.monsters));
+        const Rect r = hh_monster_box(0, h.monsters >= 2 ? 2 : 1);
         if (!key.empty()) game_key_cap(dl, f, r.x0 - .008f * H, (r.y0 + r.y1) * .5f, fs, key);
     }
 }
@@ -5936,16 +5936,14 @@ int touch_hunt_hud_pieces(HuntHudPiece out[16]) {
     }
     if (h.items >= 0) add(hh_crop(h.items, HH_PLATE, h.wide), hh_items_box(h.wide), -1, false, HH_ALPHA);
     if (h.target >= 0) {  // (2026-12-14, the owner's: the game's own picture, as the touch screen shows it - nothing drawn)
-        // (one icon a large monster, the game's own pictures only: the locked one's live from the panel once it has
-        // settled and kept for when another is locked, the others as last seen, dimmer; none until first seen)
-        const SDL_FRect c = hh_crop(h.target, HH_ICON);
-        const bool settled = now - g_hh_locked_at > 450;
-        if (h.monsters <= 1) add(c, hh_monster_box(0, 1), -1, false, HH_ALPHA);
+        // (the panel's own pictures, live: one monster, its icon in the middle; two, the game's other panel
+        // (ui601_panel01), their icons 40 pixels left and right of the middle - each cut from its half, the locked one
+        // brighter. From the player's watch dumps, 2026-12-14)
+        if (h.monsters <= 1) add(hh_crop(h.target, HH_ICON), hh_monster_box(0, 1), -1, false, HH_ALPHA);
         else
-            for (int k = 0; k < h.monsters; k++) {
-                const bool on = h.locked == k + 1;
-                if (on && settled) g_hh_cached[k] = true;
-                if (on || g_hh_cached[k]) add(c, hh_monster_box(k, h.monsters), k, on && settled, on ? HH_ALPHA : 110);
+            for (int k = 0; k < 2; k++) {
+                const float part[4] = {HH_ICON[0] + (k ? 40.0f : -40.0f), HH_ICON[1], HH_ICON[2] + (k ? 40.0f : -40.0f), HH_ICON[3]};
+                add(hh_crop(h.target, part), hh_monster_box(k, 2), -1, false, h.locked == k + 1 || h.locked == 0 ? HH_ALPHA : 110);
             }
     }
     return n;
