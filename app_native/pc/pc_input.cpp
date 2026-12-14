@@ -431,6 +431,13 @@ void pc_bind_pressed(int bind) {
             return;
         }
     }
+    if (bind == BIND_GESTURE && Port::Hooks::CurrentGameState().hunt_big_panel) {  // (the gestures open: G again closes)
+        // (the top bar's right button reads Close while a big panel is up: its tap, the game's way back)
+        g_tap_x = 286, g_tap_y = 18;
+        g_tap_until = SDL_GetTicks() + kTapMs;
+        std::fprintf(stderr, "[input] gestures: Close on the top bar, a tap at %d, %d\n", g_tap_x, g_tap_y);
+        return;
+    }
     if (bind == BIND_SPECIAL_ATTACK || bind == BIND_MARK || bind == BIND_GESTURE) {
         const char *what = bind == BIND_SPECIAL_ATTACK ? "special attack" : bind == BIND_MARK ? "mark" : "gestures";
         int x = 0, y = 0;

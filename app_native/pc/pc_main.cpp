@@ -1749,7 +1749,9 @@ int main(int argc, char* argv[]) {
             ApplyFsr1();
         }
         layout = ComputeLayout(win_w, win_h, static_cast<u32>(top_view.width), static_cast<u32>(top_view.height),
-                               static_cast<u32>(bottom_view.width), static_cast<u32>(bottom_view.height), bottom_shown, display);
+                               static_cast<u32>(bottom_view.width), static_cast<u32>(bottom_view.height),
+                               bottom_shown && !hunt_large, display);  // (2026-12-14: the big hunt panel over the picture,
+                                                                       // the top screen kept at its full size)
         {  // (the part of the picture shown: the HUD's sides go to its edges)
             static float told = -1;
             const float shown = 1.0f - 2.0f * layout.crop;

@@ -4779,8 +4779,8 @@ std::vector<u32> scene_seen, scene_shown;  // (scene_shown under game_state_mute
 constexpr std::size_t SCENE_MAX = 256;
 // (the PC's hunt HUD: Mh4gSpecialAttackShown) The touch screen's top bar (ui002_up_bar00) right button: its special
 // attack icon (ui002_icon02_01) shown, or its kick icon (ui002_icon02) - the same button, by the weapon drawn or not
-constexpr u32 TOP_BAR_GROUP = 0x0FC2D1CBu, TOP_BAR_SPECIAL_ICON = 0xE7EA090Cu;
-int top_bar_special_seen = 0;                 // this frame's: 0 the bar not drawn, 1 drawn without it, 2 with it
+constexpr u32 TOP_BAR_GROUP = 0x0FC2D1CBu, TOP_BAR_SPECIAL_ICON = 0xE7EA090Cu, TOP_BAR_KICK_ICON = 0x8019DD7Eu;
+int top_bar_special_seen = 0;  // this frame's: 0 the bar not drawn, 1 drawn without either, 2 special attack, 3 kick
 std::atomic<int> top_bar_special_shown{0};    // the last frame's
 /// The sprite named `hash` from `pane` on (its siblings and their children): 1 shown, 0 hidden, -1 none.
 int SpriteShownNamed(RCtx* ctx, u32 pane, u32 hash, int depth) {
@@ -4801,7 +4801,11 @@ int SpriteShownNamed(RCtx* ctx, u32 pane, u32 hash, int depth) {
 void NotePanes(RCtx* ctx, u32 object, u32 constants, u32 screen) {
     s32 noted = -1;
     if (rd32(ctx, object) == TOP_BAR_GROUP && (rd32(ctx, object + PANE.group_flags) & PANE.group_shown_bit))
-        top_bar_special_seen = SpriteShownNamed(ctx, rd32(ctx, object + PANE.group_first), TOP_BAR_SPECIAL_ICON, 0) == 1 ? 2 : 1;
+    {
+        const u32 first = rd32(ctx, object + PANE.group_first);
+        top_bar_special_seen = SpriteShownNamed(ctx, first, TOP_BAR_SPECIAL_ICON, 0) == 1 ? 2
+                               : SpriteShownNamed(ctx, first, TOP_BAR_KICK_ICON, 0) == 1 ? 3 : 1;
+    }
     if (scene_seen.size() < SCENE_MAX && (rd32(ctx, object + PANE.group_flags) & PANE.group_shown_bit))
         scene_seen.push_back(rd32(ctx, object) ^ (screen ? 0x80000000u : 0u)) ;
     [&] {
@@ -7371,8 +7375,9 @@ bool Mh4gTakeMenuDump(std::string* text) {
 #endif
 
 #ifndef __ANDROID__
-bool Mh4gSpecialAttackShown() {
-    return mh4g::top_bar_special_shown.load(std::memory_order_relaxed) == 2;
+int Mh4gSpecialAttackShown() {
+    const int s = mh4g::top_bar_special_shown.load(std::memory_order_relaxed);
+    return s == 2 ? 1 : s == 3 ? 2 : 0;
 }
 #endif
 

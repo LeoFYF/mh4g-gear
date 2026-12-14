@@ -819,7 +819,7 @@ Uint64 press_until = 0, next_at = 0;
 bool active() {
     if (touch_editing() || !bind_held(BIND_L)) return false;
     const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
-    return g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0;
+    return g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0 && g.ranged != 0;  // (a bow, a bowgun alone)
 }
 void step(int dir) { queued = std::clamp(queued + dir, -3, 3); }
 u32 bits() {

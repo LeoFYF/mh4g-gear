@@ -5189,7 +5189,7 @@ bool hunt_slots(HuntSlots &h) {
         else if (t == HH_MARK && h.mark < 0) h.mark = slot;
         else if (t == HH_GESTURE && h.gesture < 0) h.gesture = slot;
     }
-    h.special = Port::Hooks::Mh4gSpecialAttackShown();
+    h.special = Port::Hooks::Mh4gSpecialAttackShown() != 0;  // (the special attack, or the kick sheathed: the same button)
     h.locked = std::clamp(g.target_monster, 0, 4);
     h.monsters = g.large_monsters >= 1 && g.large_monsters <= 4 ? g.large_monsters : 1;
     h.monsters = std::max(h.monsters, h.locked);
@@ -5212,6 +5212,11 @@ Rect hh_monster_box(int k, int n) {  // (k from 0, of n: the last at the right)
     const float W = g_top.w, H = g_top.h, s = .056f * H, gap = .008f * W;
     const float x1 = g_top.x + .969f * W - (n - 1 - k) * (s + gap), y0 = g_top.y + .073f * H;
     return {x1 - s, y0, x1, y0 + s, true};
+}
+Rect hh_target_box() {  // (the target camera's icon at the top right)
+    const Rect r = hh_monster_box(0, 1);
+    const float h = r.y1 - r.y0, w = h * 63.0f / 55.0f;  // (HH_ICON's shape)
+    return {r.x1 - w, r.y0, r.x1, r.y1, true};
 }
 Rect hh_items_box(bool wide) {
     const float W = g_top.w, H = g_top.h, h = .062f * H;
@@ -5451,23 +5456,10 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
             if (!key.empty()) hh_key_centred(dl, f, r.x0 + (c + .5f) * (r.x1 - r.x0) / cells, r.y0 - fs * .55f, fs, key);
         }
     }
-    if (h.target >= 0) {  // (the target camera's monsters: the locked one framed)
-        for (int k = 0; k < h.monsters; k++) {
-            const Rect r = hh_monster_box(k, h.monsters);
-            const bool on = h.locked == k + 1;
-            const float rad = (r.y1 - r.y0) * .14f;
-            if (!g_hh_cached[k] && !on) {  // (not seen yet: a plate, its number)
-                dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(52, 38, 26, 130), rad);
-                hh_key_centred(dl, f, (r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f, fs * 1.1f, std::to_string(k + 1));
-            }
-            if (on) dl->AddRect(ImVec2(r.x0 - 2, r.y0 - 2), ImVec2(r.x1 + 2, r.y1 + 2), IM_COL32(246, 206, 92, 230), rad, 2.5f);
-            else dl->AddRect(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), IM_COL32(20, 14, 10, 140), rad, 1.5f);
-        }
+    if (h.target >= 0) {  // (the target camera panel's own icon at the top right, its key at its left)
         const std::string key = pc_bind_label(BIND_TARGET_CYCLE);
-        if (!key.empty()) {
-            const Rect r = hh_monster_box(0, h.monsters);
-            game_key_cap(dl, f, r.x0 - .008f * H, (r.y0 + r.y1) * .5f, fs, key);
-        }
+        const Rect r = hh_target_box();
+        if (!key.empty()) game_key_cap(dl, f, r.x0 - .008f * H, (r.y0 + r.y1) * .5f, fs, key);
     }
 }
 #endif
@@ -5948,15 +5940,9 @@ int touch_hunt_hud_pieces(HuntHudPiece out[16]) {
         add(c, hh_piece_rect(hh_left_box(row), c), -1, false, HH_ALPHA);
     }
     if (h.items >= 0) add(hh_crop(h.items, HH_PLATE, h.wide), hh_items_box(h.wide), -1, false, HH_ALPHA);
-    if (h.target >= 0) {
+    if (h.target >= 0) {  // (2026-12-14, the owner's: the game's own picture, as the touch screen shows it - nothing drawn)
         const SDL_FRect c = hh_crop(h.target, HH_ICON);
-        // (the locked monster's icon live once it has settled, kept for when another is; the others as last seen, dim)
-        const bool settled = now - g_hh_locked_at > 450;
-        for (int k = 0; k < h.monsters; k++) {
-            const bool on = h.locked == k + 1;
-            if (on && settled) g_hh_cached[k] = true;
-            if (on || g_hh_cached[k]) add(c, hh_monster_box(k, h.monsters), k, on && settled, on ? HH_ALPHA : 77);
-        }
+        add(c, hh_target_box(), -1, false, HH_ALPHA);
     }
     return n;
 }
