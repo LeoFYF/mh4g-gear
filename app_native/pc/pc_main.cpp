@@ -1006,7 +1006,7 @@ static void DrawTownButtons(SDL_Renderer* renderer, SharedScreenView& view, int 
             pics[i] = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
             sizes[i][0] = w, sizes[i][1] = h;
             if (pics[i] == nullptr) {  // (no picture of its own: the part as a plain rectangle, as before)
-                shared_screens_draw_part(view, crops[i], rects[i], win_w, win_h, 255);
+                shared_screens_draw_part(view, crops[i], rects[i], win_w, win_h, 178);
                 continue;
             }
             SDL_SetTextureScaleMode(pics[i], SDL_SCALEMODE_LINEAR);
@@ -1026,7 +1026,7 @@ static void DrawTownButtons(SDL_Renderer* renderer, SharedScreenView& view, int 
         SDL_FlushRenderer(renderer);
         // (a fan from the middle: the outline is convex)
         SDL_Vertex v[33];
-        const SDL_FColor white{1, 1, 1, 1};
+        const SDL_FColor white{1, 1, 1, 0.7f};  // (2026-12-14, the owner's: 70% opaque, as the hunt's HUD)
         auto vertex = [&](float x, float y) {
             return SDL_Vertex{SDL_FPoint{x, y}, white, SDL_FPoint{(x - rects[i].x) / rects[i].w, (y - rects[i].y) / rects[i].h}};
         };
