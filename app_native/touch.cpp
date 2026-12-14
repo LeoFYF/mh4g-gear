@@ -5213,10 +5213,10 @@ Rect hh_monster_box(int k, int n) {  // (k from 0, of n: the last at the right)
     const float x1 = g_top.x + .969f * W - (n - 1 - k) * (s + gap), y0 = g_top.y + .073f * H;
     return {x1 - s, y0, x1, y0 + s, true};
 }
-Rect hh_target_box() {  // (the target camera's icon at the top right)
+Rect hh_target_box() {  // (the target camera panel whole at the top right: one monster's icon, or two side by side)
     const Rect r = hh_monster_box(0, 1);
-    const float h = r.y1 - r.y0, w = h * 63.0f / 55.0f;  // (HH_ICON's shape)
-    return {r.x1 - w, r.y0, r.x1, r.y1, true};
+    const float h = (r.y1 - r.y0) * 1.15f, w = h * 154.0f / 62.0f;  // (HH_PLATE's shape)
+    return {r.x1 - w, r.y0, r.x1, r.y0 + h, true};
 }
 Rect hh_items_box(bool wide) {
     const float W = g_top.w, H = g_top.h, h = .062f * H;
@@ -5941,7 +5941,7 @@ int touch_hunt_hud_pieces(HuntHudPiece out[16]) {
     }
     if (h.items >= 0) add(hh_crop(h.items, HH_PLATE, h.wide), hh_items_box(h.wide), -1, false, HH_ALPHA);
     if (h.target >= 0) {  // (2026-12-14, the owner's: the game's own picture, as the touch screen shows it - nothing drawn)
-        const SDL_FRect c = hh_crop(h.target, HH_ICON);
+        const SDL_FRect c = hh_crop(h.target, HH_PLATE);  // (the whole panel: two monsters' icons fit too)
         add(c, hh_target_box(), -1, false, HH_ALPHA);
     }
     return n;
