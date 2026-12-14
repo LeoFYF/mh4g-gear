@@ -103,6 +103,9 @@ enum Bind {
     // monster: on, off; two: the first, the second, off), the combine panel's tap (the combining list), the weapon
     // panel's (the coating / phial panel: its up arrow)
     BIND_TARGET_CYCLE, BIND_COMBINE, BIND_WEAPON_PANEL,
+    // (2026-12-14) the touch screen's Special Attack button (its top bar's right), the Mark panel's tap, the Gestures
+    // panel's tap
+    BIND_SPECIAL_ATTACK, BIND_MARK, BIND_GESTURE,
 #endif
     BINDS
 };
@@ -115,7 +118,7 @@ inline constexpr const char* kBindNames[BINDS] = {
 #ifndef __ANDROID__
     "Run", "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
     "HuntersForHire", "FreeMouse", "SwapScreens", "DumpMenu", "WheelMode", "Watch", "WorldMap", "TouchCorner", "TargetCamera",
-    "CombineList", "WeaponPanel",
+    "CombineList", "WeaponPanel", "SpecialAttack", "MarkPanel", "GesturePanel",
 #endif
 };
 constexpr int kBindKeys = 3;  // (three: O and F were both A before there were keybinds, and the right click joins them)

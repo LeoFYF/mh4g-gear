@@ -4777,8 +4777,31 @@ void DumpGroupDrawn(RCtx* ctx, u32 object, u32 constants, u32 screen, s32 noted)
 // (the PC's watch mode: Mh4gSceneGroups) The shown groups of either screen this frame (hash, screen), the last frame's
 std::vector<u32> scene_seen, scene_shown;  // (scene_shown under game_state_mutex)
 constexpr std::size_t SCENE_MAX = 256;
+// (the PC's hunt HUD: Mh4gSpecialAttackShown) The touch screen's top bar (ui002_up_bar00) right button: its special
+// attack icon (ui002_icon02_01) shown, or its kick icon (ui002_icon02) - the same button, by the weapon drawn or not
+constexpr u32 TOP_BAR_GROUP = 0x0FC2D1CBu, TOP_BAR_SPECIAL_ICON = 0xE7EA090Cu;
+int top_bar_special_seen = 0;                 // this frame's: 0 the bar not drawn, 1 drawn without it, 2 with it
+std::atomic<int> top_bar_special_shown{0};    // the last frame's
+/// The sprite named `hash` from `pane` on (its siblings and their children): 1 shown, 0 hidden, -1 none.
+int SpriteShownNamed(RCtx* ctx, u32 pane, u32 hash, int depth) {
+    const PaneLayout& L = PANE;
+    for (int n = 0; DataPointer(pane) && n < 128; ++n, pane = rd32(ctx, pane + L.next)) {
+        if (rd32(ctx, pane + L.hash) == hash) {
+            const u32 data = rd32(ctx, pane + L.data);
+            if (rd8(ctx, pane + L.kind) != L.kind_sprite || !DataPointer(data)) return 0;
+            return (rd32(ctx, data + L.sprite_flags) & L.sprite_shown_bit) && !(ReadF32(ctx, data + L.sprite_alpha) <= 0.0f) ? 1 : 0;
+        }
+        const u32 child = rd32(ctx, pane + L.child);
+        if (DataPointer(child) && depth < 8) {
+            if (const int r = SpriteShownNamed(ctx, child, hash, depth + 1); r >= 0) return r;
+        }
+    }
+    return -1;
+}
 void NotePanes(RCtx* ctx, u32 object, u32 constants, u32 screen) {
     s32 noted = -1;
+    if (rd32(ctx, object) == TOP_BAR_GROUP && (rd32(ctx, object + PANE.group_flags) & PANE.group_shown_bit))
+        top_bar_special_seen = SpriteShownNamed(ctx, rd32(ctx, object + PANE.group_first), TOP_BAR_SPECIAL_ICON, 0) == 1 ? 2 : 1;
     if (scene_seen.size() < SCENE_MAX && (rd32(ctx, object + PANE.group_flags) & PANE.group_shown_bit))
         scene_seen.push_back(rd32(ctx, object) ^ (screen ? 0x80000000u : 0u)) ;
     [&] {
@@ -5295,6 +5318,7 @@ void FrameState(RCtx* ctx) {
     groups_shown.swap(groups_seen), panes_shown.swap(panes_seen);
     groups_seen.clear(), panes_seen.clear();
     scene_shown.swap(scene_seen), scene_seen.clear();
+    top_bar_special_shown.store(top_bar_special_seen, std::memory_order_relaxed), top_bar_special_seen = 0;
     panes_wanted = menu == 1 || front == 1;  // (the next frame's groups: their panes while a menu is open)
     UpdateActiveList();
     UpdateMenuLR();
@@ -5368,6 +5392,7 @@ std::vector<std::string> Install(const RCodeInfo& info) {
 #ifndef __ANDROID__
     mh4g::groups_seen.clear(), mh4g::panes_seen.clear(), mh4g::panes_wanted = false, mh4g::moved_object = 0;
     mh4g::scene_seen.clear();
+    mh4g::top_bar_special_seen = 0, mh4g::top_bar_special_shown = 0;
     mh4g::dumping = false, mh4g::dump_asked = false, mh4g::dump_groups.clear(), mh4g::dump_panes.clear();
     {
         std::lock_guard lock(game_state_mutex);
@@ -7342,6 +7367,12 @@ bool Mh4gTakeMenuDump(std::string* text) {
     *text = std::move(mh4g::dump_text);
     mh4g::dump_text.clear();
     return true;
+}
+#endif
+
+#ifndef __ANDROID__
+bool Mh4gSpecialAttackShown() {
+    return mh4g::top_bar_special_shown.load(std::memory_order_relaxed) == 2;
 }
 #endif
 

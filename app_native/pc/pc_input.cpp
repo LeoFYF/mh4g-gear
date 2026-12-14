@@ -157,6 +157,9 @@ std::vector<Line> keyboard_lines() {
     row(L("Target camera: next monster (hunt)", "Cámara de objetivo: siguiente monstruo (cacería)"), keys_of(b, BIND_TARGET_CYCLE));
     row(L("Combine list (hunt)", "Lista de combinación (cacería)"), keys_of(b, BIND_COMBINE));
     row(L("Weapon panel (hunt)", "Panel del arma (cacería)"), keys_of(b, BIND_WEAPON_PANEL));
+    row(L("Special attack (hunt)", "Ataque especial (cacería)"), keys_of(b, BIND_SPECIAL_ATTACK));
+    row(L("Mark (hunt)", "Marca (cacería)"), keys_of(b, BIND_MARK));
+    row(L("Gestures (hunt)", "Gestos (cacería)"), keys_of(b, BIND_GESTURE));
     if (!keys_of(b, BIND_L).empty())
         row(L("L held + wheel: X / B (hunt)", "L mantenido + rueda: X / B (cacería)"), keys_of(b, BIND_L, " / ") + " + " + L("Wheel", "Rueda"));
     row(L("World map", "Mapa del mundo"), keys_of(b, BIND_WORLD_MAP));
@@ -427,6 +430,18 @@ void pc_bind_pressed(int bind) {
             std::fprintf(stderr, "[input] combine: no panel, the list opened\n");
             return;
         }
+    }
+    if (bind == BIND_SPECIAL_ATTACK || bind == BIND_MARK || bind == BIND_GESTURE) {
+        const char *what = bind == BIND_SPECIAL_ATTACK ? "special attack" : bind == BIND_MARK ? "mark" : "gestures";
+        int x = 0, y = 0;
+        if (!touch_hunt_panel_tap(bind, &x, &y)) {
+            std::fprintf(stderr, "[input] %s: not on the touch screen now\n", what);
+            return;
+        }
+        g_tap_x = std::clamp(x, 0, 319), g_tap_y = std::clamp(y, 0, 239);
+        g_tap_until = SDL_GetTicks() + kTapMs;
+        std::fprintf(stderr, "[input] %s: a tap at %d, %d\n", what, g_tap_x, g_tap_y);
+        return;
     }
     if (bind == BIND_COMBINE || bind == BIND_WEAPON_PANEL) {
         int x = 0, y = 0;

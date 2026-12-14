@@ -2123,7 +2123,13 @@ Keybinds controls_default_binds() {
     b.hunt[BIND_TARGET_CYCLE][0] = SDL_SCANCODE_Y;
     b.hunt[BIND_COMBINE][0] = SDL_SCANCODE_C;
     b.hunt[BIND_WEAPON_PANEL][0] = SDL_SCANCODE_V;
-    for (int i : {int(BIND_TARGET_CYCLE), int(BIND_COMBINE), int(BIND_WEAPON_PANEL)})
+    b.hunt[BIND_SPECIAL_ATTACK][0] = SDL_SCANCODE_E;
+    b.hunt[BIND_MARK][0] = SDL_SCANCODE_Z;
+    b.hunt[BIND_GESTURE][0] = SDL_SCANCODE_G;
+    for (int k = 0; k < kBindKeys; k++)  // (G: the hunt's gestures panel; the town's Gestures keep it in the town)
+        if (b.hunt[BIND_TOWN_GESTURES][k] == SDL_SCANCODE_G) b.hunt[BIND_TOWN_GESTURES][k] = 0;
+    for (int i : {int(BIND_TARGET_CYCLE), int(BIND_COMBINE), int(BIND_WEAPON_PANEL), int(BIND_SPECIAL_ATTACK), int(BIND_MARK),
+                  int(BIND_GESTURE)})
         for (int& c : b.keys[i]) c = 0;
 #endif
     return b;
@@ -2209,6 +2215,16 @@ Keybinds controls_read_binds() {
             for (int k = 0; k < kBindKeys; k++) b.hunt[i][k] = taken ? 0 : d.hunt[i][k];
         }
         if (bind_contains(b.hunt[BIND_TARGET_CYCLE], SDL_SCANCODE_Y)) bind_remove(b.hunt[BIND_Y], SDL_SCANCODE_Y);
+    }
+    // (an ini of before the special attack, mark and gestures keys: theirs as the defaults unless a key of the ini's has
+    // it - G the town's Gestures' in a hunt goes to the gestures panel)
+    for (int i : {int(BIND_SPECIAL_ATTACK), int(BIND_MARK), int(BIND_GESTURE)}) {
+        if (!app_setting("KeybindsHunt", kBindNames[i], "").empty()) continue;
+        if (i == BIND_GESTURE) bind_remove(b.hunt[BIND_TOWN_GESTURES], SDL_SCANCODE_G);
+        bool taken = false;
+        for (int j = 0; j < BINDS; j++)
+            if (j != i && bind_contains(b.hunt[j], d.hunt[i][0])) taken = true;
+        for (int k = 0; k < kBindKeys; k++) b.hunt[i][k] = taken ? 0 : d.hunt[i][k];
     }
 #endif
     return b;

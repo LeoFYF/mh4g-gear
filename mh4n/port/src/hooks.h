@@ -390,6 +390,9 @@ bool Mh4gRequestMenuDump(float x, float y, bool any = false);  // (any: with no 
 std::uint64_t Mh4gSceneGroups(std::vector<std::uint32_t>* groups = nullptr);
 /// The dump's text, once it is written (true once for each dump asked).
 bool Mh4gTakeMenuDump(std::string* text);
+/// (the PC's hunt HUD) The touch screen's top bar shows its Special Attack button (its right button's special attack
+/// icon, not the kick's), as of the last frame.
+bool Mh4gSpecialAttackShown();
 #endif
 
 /// (keep_lobby_player_panel) The Gathering Hall's player list is kept on the touch screen now (single-screen mode): the
