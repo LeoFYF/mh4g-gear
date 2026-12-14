@@ -103,9 +103,6 @@ enum Bind {
     // monster: on, off; two: the first, the second, off), the combine panel's tap (the combining list), the weapon
     // panel's (the coating / phial panel: its up arrow)
     BIND_TARGET_CYCLE, BIND_COMBINE, BIND_WEAPON_PANEL,
-    // (a hunt with a bow or a bowgun: held, the item bar's keys - the wheel - change the coating or the ammo instead,
-    // the game's L + X / B; let go, they turn the item bar alone)
-    BIND_AMMO_WHEEL,
 #endif
     BINDS
 };
@@ -118,7 +115,7 @@ inline constexpr const char* kBindNames[BINDS] = {
 #ifndef __ANDROID__
     "Run", "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
     "HuntersForHire", "FreeMouse", "SwapScreens", "DumpMenu", "WheelMode", "Watch", "WorldMap", "TouchCorner", "TargetCamera",
-    "CombineList", "WeaponPanel", "AmmoWheelHold",
+    "CombineList", "WeaponPanel",
 #endif
 };
 constexpr int kBindKeys = 3;  // (three: O and F were both A before there were keybinds, and the right click joins them)

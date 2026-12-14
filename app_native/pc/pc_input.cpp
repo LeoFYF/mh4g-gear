@@ -157,8 +157,8 @@ std::vector<Line> keyboard_lines() {
     row(L("Target camera: next monster (hunt)", "Cámara de objetivo: siguiente monstruo (cacería)"), keys_of(b, BIND_TARGET_CYCLE));
     row(L("Combine list (hunt)", "Lista de combinación (cacería)"), keys_of(b, BIND_COMBINE));
     row(L("Weapon panel (hunt)", "Panel del arma (cacería)"), keys_of(b, BIND_WEAPON_PANEL));
-    if (!keys_of(b, BIND_AMMO_WHEEL).empty())
-        row(L("Hold + wheel: coating / ammo (hunt)", "Mantener + rueda: capa / munición (cacería)"), keys_of(b, BIND_AMMO_WHEEL) + " + " + L("Wheel", "Rueda"));
+    if (!keys_of(b, BIND_L).empty())
+        row(L("L held + wheel: X / B (hunt)", "L mantenido + rueda: X / B (cacería)"), keys_of(b, BIND_L, " / ") + " + " + L("Wheel", "Rueda"));
     row(L("World map", "Mapa del mundo"), keys_of(b, BIND_WORLD_MAP));
     row(L("Menu / skip", "Menú / saltar"), keys_of(b, BIND_SKIP));
     for (int k = 0; k < kCombos; k++) {

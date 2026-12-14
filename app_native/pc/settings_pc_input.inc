@@ -190,8 +190,6 @@ void pc_bind_help(int i, Row& row) {
         row.help = tr("Hunt: opens the combine list, as a tap on the combine panel of the touch screen does (that panel must be in your touch panel layout).");
     if (i == BIND_WEAPON_PANEL)
         row.help = tr("Hunt: the weapon panel's up arrow (a bow's coating, a weapon's phials), as a tap on it does (that panel must be in your touch panel layout).");
-    if (i == BIND_AMMO_WHEEL)
-        row.help = tr("Hunt with a bow or a bowgun: held, it holds L - the coating or ammo list shows - and the wheel (the item bar's keys) moves through it; let go to keep the choice. Without it the wheel turns the item bar only.");
     if (i >= BIND_TOWN_CARDS && i <= BIND_TOWN_HIRE)
         row.help = en_es("In a town, opens it as the town's touch screen does (also in SELECT's list of the town's actions).",
                          "En un pueblo, lo abre como la pantalla táctil del pueblo (también está en la lista de acciones del "
