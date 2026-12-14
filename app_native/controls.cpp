@@ -1165,9 +1165,10 @@ void wheel_turn(int n) {  // (n notches up, > 0)
         }
         // (a hunt) the game's expanded item bar, the items on both sides of the chosen one shown, as while L is held and Y
         // or A turns it: the hooks set the bar's own "open" bit (as the touch screen's long press on the bar) a moment
-        // past the last notch, without L (L would turn the camera behind the hunter); shown only while the bar is. Not
-        // with a bow or a bowgun out in a quest (above: the open bit brings their coating / ammo list too)
-        if (!touch_editing() && !ranged) {
+        // past the last notch, without L (L would turn the camera behind the hunter); shown only while the bar is. With a
+        // bow or a bowgun the open bit brings their coating / ammo list too: the hooks draw it off the screen meanwhile
+        (void)ranged;
+        if (!touch_editing()) {
             constexpr int kWheelItemOpenMs = 600;  // (shown open this long after the last notch)
             static bool said = false;
             if (!said) said = true, std::fprintf(stderr, "[Info] Controls: the wheel turns the item bar open (its "

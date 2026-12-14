@@ -4798,8 +4798,18 @@ int SpriteShownNamed(RCtx* ctx, u32 pane, u32 hash, int depth) {
     }
     return -1;
 }
+// (2026-12-14, the owner's: the wheel shows the item bar's neighbours with a bow or a bowgun too, without their coating
+// / ammo list) The bar's open bit is the game's "L held", which opens ui205_archer_base (a bow's coatings) and
+// ui205_bowgun_base (a bowgun's ammo) as well: while the wheel holds the bar open (ItemOpenTimed, not the player's L or a
+// finger's hold), those two are drawn off the screen
+constexpr u32 BOW_COATING_LIST = 0x18AFCC8Cu, BOWGUN_AMMO_LIST = 0x68DBFF2Au;
 void NotePanes(RCtx* ctx, u32 object, u32 constants, u32 screen) {
     s32 noted = -1;
+    if (screen == 0 && ItemOpenTimed() && !item_open_asked.load(std::memory_order_relaxed)) {
+        const u32 hash = rd32(ctx, object);
+        if (hash == BOW_COATING_LIST || hash == BOWGUN_AMMO_LIST)
+            WriteF32(ctx, constants + PANE.constants_y, ReadF32(ctx, constants + PANE.constants_y) + 2000.0f);
+    }
     if (rd32(ctx, object) == TOP_BAR_GROUP && (rd32(ctx, object + PANE.group_flags) & PANE.group_shown_bit))
     {
         const u32 first = rd32(ctx, object + PANE.group_first);
