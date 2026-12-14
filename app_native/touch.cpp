@@ -5213,6 +5213,20 @@ Rect hh_monster_box(int k, int n) {  // (k from 0, of n: the last at the right)
     const float x1 = g_top.x + .969f * W - (n - 1 - k) * (s + gap), y0 = g_top.y + .073f * H;
     return {x1 - s, y0, x1, y0 + s, true};
 }
+// The target camera panel shows two monsters (the game's ui601_panel01) - not by the quest's large monsters, who may not
+// all be there yet: the one-monster panel's group (ui601_panel00, 42A3E03D; on the touch screen: the hash's high bit) not
+// drawn this frame. Asked at most every 100 ms
+bool hh_target_two() {
+    static Uint64 at = 0;
+    static bool two = false;
+    const Uint64 now = SDL_GetTicks();
+    if (at && now - at < 100) return two;
+    at = now;
+    std::vector<std::uint32_t> groups;
+    Port::Hooks::Mh4gSceneGroups(&groups);
+    two = !std::binary_search(groups.begin(), groups.end(), 0x42A3E03Du ^ 0x80000000u);
+    return two;
+}
 Rect hh_items_box(bool wide) {
     const float W = g_top.w, H = g_top.h, h = .062f * H;
     const float w = h * (wide ? 314.0f : 154.0f) / 62.0f, x0 = g_top.x + .089f * W, y1 = g_top.y + .986f * H;
@@ -5453,7 +5467,7 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
     }
     if (h.target >= 0) {  // (the target camera panel's own icon at the top right, its key at its left)
         const std::string key = pc_bind_label(BIND_TARGET_CYCLE);
-        const Rect r = hh_monster_box(0, h.monsters >= 2 ? 2 : 1);
+        const Rect r = hh_monster_box(0, hh_target_two() ? 2 : 1);
         if (!key.empty()) game_key_cap(dl, f, r.x0 - .008f * H, (r.y0 + r.y1) * .5f, fs, key);
     }
 }
@@ -5939,7 +5953,7 @@ int touch_hunt_hud_pieces(HuntHudPiece out[16]) {
         // (the panel's own pictures, live: one monster, its icon in the middle; two, the game's other panel
         // (ui601_panel01), their icons 40 pixels left and right of the middle - each cut from its half, the locked one
         // brighter. From the player's watch dumps, 2026-12-14)
-        if (h.monsters <= 1) add(hh_crop(h.target, HH_ICON), hh_monster_box(0, 1), -1, false, HH_ALPHA);
+        if (!hh_target_two()) add(hh_crop(h.target, HH_ICON), hh_monster_box(0, 1), -1, false, HH_ALPHA);
         else
             for (int k = 0; k < 2; k++) {
                 const float part[4] = {HH_ICON[0] + (k ? 40.0f : -40.0f), HH_ICON[1], HH_ICON[2] + (k ? 40.0f : -40.0f), HH_ICON[3]};
