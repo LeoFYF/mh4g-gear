@@ -2858,6 +2858,10 @@ Uint64 g_mouse_tap_ns = 0;  // (when that finger came: the click follows at once
 // 4 s of the last -: once a session a notice names the device and says how to show them anyway (an earbud's or a
 // keyboard's buttons the phone calls a controller hid them, with nothing on the screen to say why)
 void pad_hidden_tap(State &s, uint64_t now) {
+#ifndef __ANDROID__
+    (void)s, (void)now;  // (PC: no touch controls to show - the mouse's clicks are no reason for this notice)
+    return;
+#endif
     if (!s.pad_hidden || s.pad_said || s.menu) return;
     s.pad_taps = now - s.pad_tap_ns < 4000 * MS ? s.pad_taps + 1 : 1;
     s.pad_tap_ns = now;
@@ -6373,6 +6377,11 @@ void touch_lock_key() {
 void touch_item_key(int dir) {
     if (g_s.edit || g_game.item_bar_shown == 0) return;  // (the bar on the screen only)
     item_step(g_s, dir);
+}
+void touch_ammo_key(int dir) {
+    if (g_s.edit) return;
+    ensure_loaded(g_s);  // (the steps' times)
+    ammo_step(g_s, dir);
 }
 bool touch_controls_shown() { return g_s.visible || g_s.gear_only; }
 bool touch_game_menu() { return g_menu_layout; }

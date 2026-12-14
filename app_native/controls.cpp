@@ -1118,10 +1118,24 @@ void wheel_turn(int n) {  // (n notches up, > 0)
 #endif
     if (bind_has(BIND_ITEM_LEFT, code) || bind_has(BIND_ITEM_RIGHT, code)) {
 #ifndef __ANDROID__
+        // (2026-12-14, the owner's: "the wheel turns the items and the bow's coating together") A bow or a bowgun: the
+        // item bar's open bit is the game's "L held", which brings up the coating / ammo list as well - so the wheel
+        // alone turns the bar without it, and with the ammo wheel's key held it steps the coating or the ammo instead
+        // (L held, then X the next - up - or B the one before, as the touch controls' ammo arrows)
+        const Port::Hooks::GameState gs = Port::Hooks::CurrentGameState();
+        const bool ranged = gs.place == Port::Hooks::GameState::PLACE_QUEST && gs.menu == 0 && gs.ranged != 0;
+        if (ranged && bind_held(BIND_AMMO_WHEEL) && !touch_editing()) {
+            const int dir = bind_has(BIND_ITEM_LEFT, code) ? 1 : -1;  // (the wheel up: the list's up, X)
+            for (int k = 0; k < std::min(std::abs(n), 3); k++) touch_ammo_key(dir);
+            std::fprintf(stderr, "[Info] Controls: the wheel with the ammo key held: %s %s x%d\n",
+                         gs.ranged == 1 ? "coating" : "ammo", dir > 0 ? "next (L+X)" : "previous (L+B)", std::min(std::abs(n), 3));
+            return;
+        }
         // (a hunt) the game's expanded item bar, the items on both sides of the chosen one shown, as while L is held and Y
         // or A turns it: the hooks set the bar's own "open" bit (as the touch screen's long press on the bar) a moment
-        // past the last notch, without L (L would turn the camera behind the hunter); shown only while the bar is
-        if (!touch_editing()) {
+        // past the last notch, without L (L would turn the camera behind the hunter); shown only while the bar is. Not
+        // with a bow or a bowgun out in a quest (above: the open bit brings their coating / ammo list too)
+        if (!touch_editing() && !ranged) {
             constexpr int kWheelItemOpenMs = 600;  // (shown open this long after the last notch)
             static bool said = false;
             if (!said) said = true, std::fprintf(stderr, "[Info] Controls: the wheel turns the item bar open (its "
@@ -2077,7 +2091,8 @@ Keybinds controls_default_binds() {
     b.hunt[BIND_TARGET_CYCLE][0] = SDL_SCANCODE_Y;
     b.hunt[BIND_COMBINE][0] = SDL_SCANCODE_C;
     b.hunt[BIND_WEAPON_PANEL][0] = SDL_SCANCODE_V;
-    for (int i : {int(BIND_TARGET_CYCLE), int(BIND_COMBINE), int(BIND_WEAPON_PANEL)})
+    b.hunt[BIND_AMMO_WHEEL][0] = SDL_SCANCODE_E;
+    for (int i : {int(BIND_TARGET_CYCLE), int(BIND_COMBINE), int(BIND_WEAPON_PANEL), int(BIND_AMMO_WHEEL)})
         for (int& c : b.keys[i]) c = 0;
 #endif
     return b;
@@ -2163,6 +2178,13 @@ Keybinds controls_read_binds() {
             for (int k = 0; k < kBindKeys; k++) b.hunt[i][k] = taken ? 0 : d.hunt[i][k];
         }
         if (bind_contains(b.hunt[BIND_TARGET_CYCLE], SDL_SCANCODE_Y)) bind_remove(b.hunt[BIND_Y], SDL_SCANCODE_Y);
+    }
+    // (an ini of before the ammo wheel's key: E, unless a key of the ini's already has it)
+    if (app_setting("KeybindsHunt", kBindNames[BIND_AMMO_WHEEL], "").empty()) {
+        bool taken = false;
+        for (int j = 0; j < BINDS; j++)
+            if (j != BIND_AMMO_WHEEL && bind_contains(b.hunt[j], d.hunt[BIND_AMMO_WHEEL][0])) taken = true;
+        if (taken) for (int& c : b.hunt[BIND_AMMO_WHEEL]) c = 0;
     }
 #endif
     return b;
