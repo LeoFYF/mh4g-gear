@@ -5224,7 +5224,8 @@ bool hh_target_two() {
     at = now;
     std::vector<std::uint32_t> groups;
     Port::Hooks::Mh4gSceneGroups(&groups);
-    two = !std::binary_search(groups.begin(), groups.end(), 0x42A3E03Du ^ 0x80000000u);
+    two = !std::binary_search(groups.begin(), groups.end(), 0x42A3E03Du ^ 0x80000000u) &&
+          !std::binary_search(groups.begin(), groups.end(), 0x42A3E03Du);  // (either screen's)
     return two;
 }
 Rect hh_items_box(bool wide) {
