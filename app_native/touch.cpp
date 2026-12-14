@@ -6378,11 +6378,7 @@ void touch_item_key(int dir) {
     if (g_s.edit || g_game.item_bar_shown == 0) return;  // (the bar on the screen only)
     item_step(g_s, dir);
 }
-void touch_ammo_key(int dir) {
-    if (g_s.edit) return;
-    ensure_loaded(g_s);  // (the steps' times)
-    ammo_step(g_s, dir);
-}
+
 bool touch_controls_shown() { return g_s.visible || g_s.gear_only; }
 bool touch_game_menu() { return g_menu_layout; }
 bool touch_camera_free() {

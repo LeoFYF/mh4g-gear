@@ -29,9 +29,6 @@ bool touch_pad_button(const SDL_Event& e);
 // step of the item bar (-1 the item on the left, 1 the one on the right; the mouse's wheel by default), as a swipe on it
 void touch_lock_key();
 void touch_item_key(int dir);
-// A step of a bow's coating or a bowgun's ammo (1 the next: L held with X; -1 the one before: with B), as the touch
-// controls' ammo arrows
-void touch_ammo_key(int dir);
 // A mouse's left click at click_ns (its event's timestamp) whose finger (SDL makes one of each left click, just before it)
 // landed on the game's picture: no touch control there, not the touch screen's corner. Once a click: it forgets it
 bool touch_mouse_click_on_picture(Uint64 click_ns);

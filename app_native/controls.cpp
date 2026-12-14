@@ -769,7 +769,7 @@ u32 apply(u32 bits, u32 prev, Uint64 wall) {
         return bits;
     }
     if (const u32 fresh = bits & ~prev & kFace) {  // (a press now: kept unless the hunter is idle, the game's at once)
-        if (idle(key)) {
+        if (idle(key) || (bits & mh4n::kPadL)) {  // (L held: X or B steps the coating / ammo list, never kept)
             g_bits = 0;
         } else {
             g_bits = fresh | (bits & kCarry), g_bits_key = key, g_until = now + g_set.pre_input_ms;
@@ -806,6 +806,45 @@ bool typing() {
     return w && SDL_TextInputActive(w);
 }
 
+#ifndef __ANDROID__
+// (2026-12-14, the owner's: "E held shows the coating / ammo list all along, the wheel slides it") A hunt with a bow or
+// a bowgun: the ammo wheel's key held holds the game's L (its coating / ammo list shows, as with L held on the 3DS), and
+// each wheel notch meanwhile presses X (up, the next) or B (the one before); let go, L goes and the game takes the
+// choice. The game takes X or B only a while after L went down (the touch controls' ammo steps wait 380 ms)
+namespace ammo_hold {
+constexpr Uint64 kLeadMs = 380, kPressMs = 80, kGapMs = 90;
+Uint64 since = 0;        // SDL_GetTicks as L went down for it, 0 not held
+int queued = 0;          // the wheel's steps waiting: > 0 X's, < 0 B's
+u32 press = 0;           // X or B held now
+Uint64 press_until = 0, next_at = 0;
+bool active() {
+    if (touch_editing() || !bind_held(BIND_AMMO_WHEEL)) return false;
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    return g.place == Port::Hooks::GameState::PLACE_QUEST && g.menu == 0 && g.ranged != 0;
+}
+void step(int dir) { queued = std::clamp(queued + dir, -3, 3); }
+u32 bits() {
+    const Uint64 now = SDL_GetTicks();
+    if (!active()) {
+        if (since) std::fprintf(stderr, "[Info] Controls: the ammo key let go: L let go (the choice taken)\n");
+        since = 0, queued = 0, press = 0;
+        return 0;
+    }
+    if (!since) {
+        since = now, next_at = now + kLeadMs, queued = 0, press = 0;
+        std::fprintf(stderr, "[Info] Controls: the ammo key held: L held (the coating / ammo list)\n");
+    }
+    u32 b = mh4n::kPadL;
+    if (press && now >= press_until) press = 0, next_at = now + kGapMs;
+    if (!press && queued && now >= next_at) {
+        press = queued > 0 ? mh4n::kPadX : mh4n::kPadB, press_until = now + kPressMs;
+        queued += queued > 0 ? -1 : 1;
+    }
+    return b | press;
+}
+}  // namespace ammo_hold
+#endif
+
 u32 keys_held() {
     u32 b = 0;
     for (int i = 0; i < BINDS; i++) {
@@ -825,6 +864,7 @@ u32 keys_held() {
         if (g_keys_menu && bind_held(kMoveBinds[k])) b |= kMoveDpad[k];
     b |= g_click_pad[0] | g_click_pad[1];      // (the menu mouse's clicks, as they went down)
     b |= g_menu_wheel_hold;                    // (and its wheel's press)
+    b |= ammo_hold::bits();                    // (the ammo wheel's key: L, and the wheel's X or B)
 #endif
     return b;
 }
@@ -1124,9 +1164,9 @@ void wheel_turn(int n) {  // (n notches up, > 0)
         // (L held, then X the next - up - or B the one before, as the touch controls' ammo arrows)
         const Port::Hooks::GameState gs = Port::Hooks::CurrentGameState();
         const bool ranged = gs.place == Port::Hooks::GameState::PLACE_QUEST && gs.menu == 0 && gs.ranged != 0;
-        if (ranged && bind_held(BIND_AMMO_WHEEL) && !touch_editing()) {
+        if (ranged && ammo_hold::active()) {
             const int dir = bind_has(BIND_ITEM_LEFT, code) ? 1 : -1;  // (the wheel up: the list's up, X)
-            for (int k = 0; k < std::min(std::abs(n), 3); k++) touch_ammo_key(dir);
+            for (int k = 0; k < std::min(std::abs(n), 3); k++) ammo_hold::step(dir);
             std::fprintf(stderr, "[Info] Controls: the wheel with the ammo key held: %s %s x%d\n",
                          gs.ranged == 1 ? "coating" : "ammo", dir > 0 ? "next (L+X)" : "previous (L+B)", std::min(std::abs(n), 3));
             return;
