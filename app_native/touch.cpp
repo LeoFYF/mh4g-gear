@@ -5213,11 +5213,6 @@ Rect hh_monster_box(int k, int n) {  // (k from 0, of n: the last at the right)
     const float x1 = g_top.x + .969f * W - (n - 1 - k) * (s + gap), y0 = g_top.y + .073f * H;
     return {x1 - s, y0, x1, y0 + s, true};
 }
-Rect hh_target_box() {  // (the target camera panel whole at the top right: one monster's icon, or two side by side)
-    const Rect r = hh_monster_box(0, 1);
-    const float h = (r.y1 - r.y0) * 1.15f, w = h * 154.0f / 62.0f;  // (HH_PLATE's shape)
-    return {r.x1 - w, r.y0, r.x1, r.y0 + h, true};
-}
 Rect hh_items_box(bool wide) {
     const float W = g_top.w, H = g_top.h, h = .062f * H;
     const float w = h * (wide ? 314.0f : 154.0f) / 62.0f, x0 = g_top.x + .089f * W, y1 = g_top.y + .986f * H;
@@ -5458,7 +5453,7 @@ void draw_hunt_hud(ImDrawList *dl, ImFont *font) {
     }
     if (h.target >= 0) {  // (the target camera panel's own icon at the top right, its key at its left)
         const std::string key = pc_bind_label(BIND_TARGET_CYCLE);
-        const Rect r = hh_target_box();
+        const Rect r = hh_monster_box(0, std::max(1, h.monsters));
         if (!key.empty()) game_key_cap(dl, f, r.x0 - .008f * H, (r.y0 + r.y1) * .5f, fs, key);
     }
 }
@@ -5941,8 +5936,17 @@ int touch_hunt_hud_pieces(HuntHudPiece out[16]) {
     }
     if (h.items >= 0) add(hh_crop(h.items, HH_PLATE, h.wide), hh_items_box(h.wide), -1, false, HH_ALPHA);
     if (h.target >= 0) {  // (2026-12-14, the owner's: the game's own picture, as the touch screen shows it - nothing drawn)
-        const SDL_FRect c = hh_crop(h.target, HH_PLATE);  // (the whole panel: two monsters' icons fit too)
-        add(c, hh_target_box(), -1, false, HH_ALPHA);
+        // (one icon a large monster, the game's own pictures only: the locked one's live from the panel once it has
+        // settled and kept for when another is locked, the others as last seen, dimmer; none until first seen)
+        const SDL_FRect c = hh_crop(h.target, HH_ICON);
+        const bool settled = now - g_hh_locked_at > 450;
+        if (h.monsters <= 1) add(c, hh_monster_box(0, 1), -1, false, HH_ALPHA);
+        else
+            for (int k = 0; k < h.monsters; k++) {
+                const bool on = h.locked == k + 1;
+                if (on && settled) g_hh_cached[k] = true;
+                if (on || g_hh_cached[k]) add(c, hh_monster_box(k, h.monsters), k, on && settled, on ? HH_ALPHA : 110);
+            }
     }
     return n;
 }
