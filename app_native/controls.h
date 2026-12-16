@@ -171,6 +171,10 @@ bool controls_fast_menu_cursor();
 // [Controls] PreInput (the PC): off, short 0.4 s, normal 0.6 s (the default), long 0.9 s, longest 1.2 s - how long, in ms, a press of A, B, X or Y made
 // during a hunter's move is kept, to be made again as the hunter comes back to idle (0 off)
 int controls_pre_input_ms(const std::string& value);
+// [Controls] RunUTurn (the PC): off (the default), quick 0.2 s, normal 0.3 s, wide 0.45 s - in a hunt, the weapon
+// sheathed and running, the stick turned the other way sweeps round through a side in this time (half a turn) instead
+// of the game's stop and turn round (0 off)
+int controls_run_uturn_ms(const std::string& value);
 // (the menu mouse: a left click on a top-screen menu's entry, touch.cpp) The D-pad presses that take the menu's cursor
 // there, queued as the wheel's notches are (one at a time, each held about 100 ms): `down` down (< 0 up), `right` right
 // (< 0 left), then A if `then_a`. False when nothing was queued (no menu engaged, nothing to press, the queue full)

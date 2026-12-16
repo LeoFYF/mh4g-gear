@@ -164,6 +164,7 @@ const char* const TOWN_KEYS[] = {"select", "l3", "r3", "off"};  // [Controls] To
 // (the PC) [Controls] ButtonIcons: the controller's buttons in the menu's guides, by its own look (auto: the one in use's)
 const char* const ICON_KEYS[] = {"auto", "xbox", "playstation", "bayx", "game"};
 const char* const PRE_INPUT_KEYS[] = {"off", "short", "normal", "long", "longest"};  // [Controls] PreInput (controls.h)
+const char* const RUN_UTURN_KEYS[] = {"off", "quick", "normal", "wide"};  // [Controls] RunUTurn (controls.h)
 #endif
 
 // The touch controls' buttons that can be hidden (touch.cpp's TB_KEY, show_<key>), and whether each shows at first
@@ -274,6 +275,7 @@ struct Draft {
     bool fast_menu_cursor = true;                   // (the PC) [Mouse] FastMenuCursor (controls.h controls_fast_menu_cursor)
     bool mouse_aim = true;                          // (the PC) [Mouse] MouseAim (hooks.h SetMouseAim)
     int pre_input = 2;                              // (the PC) [Controls] PreInput, PRE_INPUT_KEYS' index (controls_pre_input_ms)
+    int run_uturn = 0;                              // (the PC) [Controls] RunUTurn, RUN_UTURN_KEYS' index (controls_run_uturn_ms)
 #endif
     int combo_pad[kCombos] = {};  // and a controller's button for each: [Controls] Combo<n>Pad (controls.h)
     // mh4u-app.ini's [Network] (net_rooms.h): no room comes with the app; the lobby: empty the default (lobby_url); the
@@ -1016,6 +1018,7 @@ Draft load() {
     d.fast_menu_cursor = app_setting_bool("Mouse", "FastMenuCursor", true);
     d.mouse_aim = app_setting_bool("Mouse", "MouseAim", true);
     d.pre_input = std::max(0, index_of(PRE_INPUT_KEYS, app_setting("Controls", "PreInput", "normal")));
+    d.run_uturn = std::max(0, index_of(RUN_UTURN_KEYS, app_setting("Controls", "RunUTurn", "off")));
     d.cursor_style = SDL_strcasecmp(app_setting("Mouse", "CursorStyle", "hunter").c_str(), "system") == 0 ? 1 : 0;
 #endif
     d.language = std::max(0, index_of(LANGUAGE_KEYS, app_setting("Interface", "Language", LANGUAGE_DEFAULT)));
@@ -1277,6 +1280,7 @@ bool save() {
         app_setting_set("Mouse", "FastMenuCursor", d.fast_menu_cursor ? "on" : "off");
     if (d.mouse_aim != o.mouse_aim) app_setting_set("Mouse", "MouseAim", d.mouse_aim ? "on" : "off");
     if (d.pre_input != o.pre_input) app_setting_set("Controls", "PreInput", PRE_INPUT_KEYS[d.pre_input]);
+    if (d.run_uturn != o.run_uturn) app_setting_set("Controls", "RunUTurn", RUN_UTURN_KEYS[d.run_uturn]);
     if (d.cursor_style != o.cursor_style) app_setting_set("Mouse", "CursorStyle", d.cursor_style ? "system" : "hunter");
 #endif
     app_setting_set("Interface", "Language", LANGUAGE_KEYS[d.language]);

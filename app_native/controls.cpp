@@ -74,6 +74,7 @@ struct Settings {
     bool menu_mouse = true;                         // (the PC) [Mouse] MenuMouse (controls_menu_mouse)
     bool fast_menu_cursor = true;                   // (the PC) [Mouse] FastMenuCursor (controls_fast_menu_cursor)
     int pre_input_ms = 600;                         // (the PC) [Controls] PreInput: off 0, short 400, normal 600, long 900, longest 1200
+    int run_uturn_ms = 0;                           // (the PC) [Controls] RunUTurn: off 0, quick 200, normal 300, wide 450
 #endif
 };
 Settings g_set;
@@ -139,6 +140,7 @@ void read_settings() {
     s.menu_mouse = app_setting_bool("Mouse", "MenuMouse", true);
     s.fast_menu_cursor = app_setting_bool("Mouse", "FastMenuCursor", true);
     s.pre_input_ms = controls_pre_input_ms(app_setting("Controls", "PreInput", "normal"));
+    s.run_uturn_ms = controls_run_uturn_ms(app_setting("Controls", "RunUTurn", "off"));
     Port::Hooks::SetMouseAim(app_setting_bool("Mouse", "MouseAim", true));
 #endif
     static bool read_once = false;  // (the first read: no change to say)
@@ -917,12 +919,121 @@ std::int16_t units(float v) {
     return static_cast<std::int16_t>(std::lround(std::clamp(v, -1.0f, 1.0f) * kCircle));
 }
 
+#ifndef __ANDROID__
+// (the PC, [Controls] RunUTurn on) Two opposite movement keys held at once (W still down as S goes down): the one pressed
+// last wins, not a still stick - the hunter would stop dead before turning round
+unsigned g_bind_seq = 0;
+unsigned g_bind_down[BINDS] = {};
+bool g_bind_was[BINDS] = {};
+int held_last(int a, int b) {  // 1 a, -1 b, 0 neither (a and b: opposite directions)
+    const bool ha = bind_held(a), hb = bind_held(b);
+    if (ha && !g_bind_was[a]) g_bind_down[a] = ++g_bind_seq;
+    if (hb && !g_bind_was[b]) g_bind_down[b] = ++g_bind_seq;
+    g_bind_was[a] = ha, g_bind_was[b] = hb;
+    if (ha && hb && g_set.run_uturn_ms > 0) return g_bind_down[a] > g_bind_down[b] ? 1 : -1;
+    return ha - hb;
+}
+#endif
 Vec keys_stick(int up, int down, int left, int right, bool walk) {  // (BIND_*: a stick's four directions)
+#ifndef __ANDROID__
+    Vec v{static_cast<float>(held_last(right, left)), static_cast<float>(held_last(up, down))};
+#else
     Vec v{static_cast<float>(bind_held(right) - bind_held(left)), static_cast<float>(bind_held(up) - bind_held(down))};
+#endif
     float k = walk ? kWalk : 1.0f;
     if (v.x != 0 && v.y != 0) k *= .7071f;  // (diagonals as long as the rest)
     return {v.x * k, v.y * k};
 }
+
+#ifndef __ANDROID__
+// ---- (the PC) the run's U-turn ([Controls] RunUTurn): in a hunt, the weapon sheathed and the hunter running (0x42,
+// 0x04), the Circle Pad turned the other way (more than kReverse from where it went) is not handed to the game at once
+// - the game stops the hunter dead, then turns him round. It sweeps round instead, through the left or the right, in
+// the setting's time for half a turn, so the hunter runs a tight curve and comes back without stopping. The side: the
+// one the new direction leans to, else the one the stick last leaned to while running (a curve goes on as it went),
+// else the left. The stick let go for less than kGapMs while running (one key let go before the other went down) keeps
+// the last direction, so a key's change is a turn too, not a stop. Anything else (the weapon out, a menu, a stand, a
+// walk, a roll) is the stick as it is
+namespace uturn {
+constexpr float kPi = 3.14159265f;
+constexpr float kReverse = 135.0f * kPi / 180.0f;
+constexpr float kMoving = 0.2f;
+constexpr Uint64 kGapMs = 70, kSideMs = 1500;
+bool g_have = false;       // the last direction handed on (a run's)
+float g_angle = 0, g_mag = 0;
+bool g_turning = false;
+float g_target = 0;        // the direction the sweep goes to
+int g_side = 1;            // the sweep's sense: 1 to the left (anticlockwise), -1 to the right
+int g_lean = 0;            // the side the stick last leaned to while running, 0 none
+Uint64 g_lean_at = 0, g_gap_since = 0;
+float wrap(float a) {
+    while (a > kPi) a -= 2 * kPi;
+    while (a < -kPi) a += 2 * kPi;
+    return a;
+}
+void reset() { g_have = g_turning = false, g_gap_since = 0, g_lean = 0; }
+Vec at(float a, float m) { return {std::cos(a) * m, std::sin(a) * m}; }
+// one step of the sweep toward g_target; the direction handed on
+Vec sweep(float dt) {
+    const float d = wrap(g_target - g_angle);
+    // (still the other way: round by the side chosen; less than kReverse off now - the stick moved again - the short way)
+    const int sense = std::fabs(d) > kReverse ? g_side : (d >= 0 ? 1 : -1);
+    const float step = kPi * dt * 1000.0f / static_cast<float>(std::max(1, g_set.run_uturn_ms));
+    if (step >= std::fabs(d) && std::fabs(d) <= kReverse) {
+        g_angle = g_target, g_turning = false;
+        std::fprintf(stderr, "[input] run U-turn: done\n");
+    } else {
+        g_angle = wrap(g_angle + sense * step);
+    }
+    return at(g_angle, g_mag);
+}
+Vec apply(Vec in, Uint64 now, float dt) {
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    const bool context = g_set.run_uturn_ms > 0 && !g_keys_menu && g.place == Port::Hooks::GameState::PLACE_QUEST &&
+                         g.menu == 0 && g.weapon_drawn == 0;
+    if (!context) {
+        if (g_turning) std::fprintf(stderr, "[input] run U-turn: let go (the weapon, a menu)\n");
+        reset();
+        return in;
+    }
+    const bool running = g.action == 0x42 || g.action == 0x04;
+    const float m = std::hypot(in.x, in.y);
+    const float a = std::atan2(in.y, in.x);
+    if (m < kMoving) {
+        // (let go: a moment's gap kept, the sweep going on; then let go for good)
+        if (!g_have || (!running && !g_turning)) return reset(), in;
+        if (!g_gap_since) g_gap_since = now;
+        if (now - g_gap_since > kGapMs) {
+            if (g_turning) std::fprintf(stderr, "[input] run U-turn: let go (the stick let go)\n");
+            return reset(), in;
+        }
+        return g_turning ? sweep(dt) : at(g_angle, g_mag);
+    }
+    g_gap_since = 0;
+    if (g_turning) {
+        g_target = a, g_mag = std::max(m, g_mag);
+        return sweep(dt);
+    }
+    if (g_have && running) {
+        const float d = wrap(a - g_angle);
+        if (std::fabs(d) > kReverse) {
+            g_turning = true, g_target = a, g_mag = std::max(m, g_mag);
+            const char* why;
+            if (std::fabs(d) < kPi - .1f) g_side = d > 0 ? 1 : -1, why = "the new direction's lean";
+            else if (g_lean && now - g_lean_at < kSideMs) g_side = g_lean, why = "the curve run";
+            else g_side = 1, why = "none: the left";
+            std::fprintf(stderr, "[input] run U-turn: %.0f degrees, round to the %s (%s, %d ms for half a turn)\n",
+                         std::fabs(d) * 180 / kPi, g_side > 0 ? "left" : "right", why, g_set.run_uturn_ms);
+            return sweep(dt);
+        }
+        if (std::fabs(d) > .05f && std::fabs(d) < kPi / 2) g_lean = d > 0 ? 1 : -1, g_lean_at = now;
+    }
+    if (!running) g_lean = 0;
+    g_have = running, g_angle = a, g_mag = m;
+    return in;
+}
+}  // namespace uturn
+#endif
 
 // ---- the test script (MH4U_TEST_INPUT)
 struct Step {
@@ -1959,6 +2070,9 @@ ControlsInput controls_input(std::uint32_t game_frame) {
         left = add(left, stick(pad, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY));
         right = add(right, stick(pad, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY));
     }
+#ifndef __ANDROID__
+    left = uturn::apply(left, now, dt);  // (the run's U-turn: round through a side, not a stop)
+#endif
     out.circle_x = units(left.x), out.circle_y = units(left.y);
 #ifndef __ANDROID__
     pre::g_moving = std::hypot(left.x, left.y) > 0.2f;
@@ -2265,6 +2379,11 @@ void controls_mouse_free_for_touch(bool free) {
 void controls_shortcut_used() { mods_spend(); }
 void controls_press(std::uint32_t bits) { pressed(bits); }
 bool controls_menu_mouse() { return g_set.menu_mouse; }
+int controls_run_uturn_ms(const std::string& v) {
+    const char* s = v.c_str();
+    return !SDL_strcasecmp(s, "quick") ? 200 : !SDL_strcasecmp(s, "normal") || !SDL_strcasecmp(s, "on") ? 300
+         : !SDL_strcasecmp(s, "wide") ? 450 : 0;
+}
 int controls_pre_input_ms(const std::string& v) {
     const char* s = v.c_str();
     return !SDL_strcasecmp(s, "off") ? 0 : !SDL_strcasecmp(s, "short") ? 400 : !SDL_strcasecmp(s, "long") ? 900

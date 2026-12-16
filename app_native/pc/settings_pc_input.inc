@@ -97,6 +97,27 @@ void pc_mouse_rows(std::vector<Row>& r) {
         row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.pre_input = v; }); };
         r.push_back(std::move(row));
     }
+    {
+        const std::vector<std::string> names = {en_es("Off", "Desactivado"), en_es("Quick (0.2 s)", "Rápido (0,2 s)"),
+                                                en_es("Normal (0.3 s)", "Normal (0,3 s)"), en_es("Wide (0.45 s)", "Amplio (0,45 s)")};
+        Row row;
+        row.id = "pad.runuturn", row.title = en_es("Running U-turn", "Media vuelta corriendo"), row.key = "RunUTurn";
+        const int sel = std::clamp(s.draft.run_uturn, 0, 3);
+        row.value = names[sel];
+        row.adjust = [sel](int d) { s.draft.run_uturn = (sel + d + 4) % 4; };
+        row.help = en_es("In a hunt, running with the weapon sheathed, pushing the opposite direction makes the hunter "
+                         "run round in a tight curve (to the left or the right) instead of stopping dead and turning. "
+                         "The time is for half a turn: a shorter one turns tighter. With two opposite keys held, the "
+                         "last one pressed wins.",
+                         "En una cacería, corriendo con el arma enfundada, empujar en la dirección contraria hace que el "
+                         "cazador gire en una curva cerrada (a la izquierda o a la derecha) en lugar de frenar en seco y "
+                         "darse la vuelta. El tiempo es el de media vuelta: uno más corto gira más cerrado. Con dos "
+                         "teclas opuestas pulsadas, gana la última.");
+        Row copy = row;
+        row.menu = true;
+        row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.run_uturn = v; }); };
+        r.push_back(std::move(row));
+    }
     action(r, "pc.controls", en_es("List of the controls", "Lista de los controles"), []() {
         close_menu(g_open);
         pc_help_show();
@@ -118,6 +139,7 @@ void reset_pc_mouse() {
     s.draft.fast_menu_cursor = f.fast_menu_cursor;
     s.draft.mouse_aim = f.mouse_aim;
     s.draft.pre_input = f.pre_input;
+    s.draft.run_uturn = f.run_uturn;
     s.draft.cursor_style = f.cursor_style;
 }
 [[maybe_unused]] const bool pc_menu_mouse = menu_entry("controls/keys", 20, pc_mouse_rows, reset_pc_mouse, controls_keyboard_mouse);
