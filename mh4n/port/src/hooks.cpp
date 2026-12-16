@@ -3904,6 +3904,71 @@ void ClearWait() {
     end_cut = false;
 }
 
+// (2026-12-16) The screen filters and the particle effects in MH4G, without hook points: MH4G's library hooks only the
+// two motion-blur filters' render (FilterRender), and the frame hook of this version never runs EffectsApply, whose
+// vtables are USA's. Off, slot 12 (+0x30, render(this, cDraw*)) of each class's vtable points at uFilter::render
+// (`bx lr`, 0x0061120c here), as EffectsApply does: the game reads the slot at every call, so the change shows at once,
+// and On writes the original back. Found in MH4G JPN v1.2 zh's code.bin: each class's getDTI (slot 5) returns the DTI
+// that its static constructor names (uBloomFilter's render 0x002b7498 is the community's "bloom off" cheat's
+// address). A slot that holds neither value (another build of the game) leaves that option alone, logged once.
+struct VtableSlot {
+    u32 vtable, render;
+    u32 filter;        // the FILTER_* bit, 0: an effect class (the Effects option)
+    const char* name;  // in the log
+};
+constexpr u32 MH4G_EMPTY_RENDER = 0x0061120c;
+constexpr VtableSlot MH4G_SLOTS[] = {
+    {0x00e3eba0, 0x002b7498, FILTER_BLOOM, "uBloomFilter"},
+    {0x00e3c244, 0x001af8b4, FILTER_DEPTH_OF_FIELD, "uDOFFilter"},
+    {0x00e3ebf0, 0x002b879c, FILTER_DEPTH_OF_FIELD, "uBokehFilter"},
+    {0x00e4249c, 0x003a63a8, FILTER_RADIAL_BLUR, "uRadialBlurFilter"},
+    {0x00e42fcc, 0x003a63a8, FILTER_RADIAL_BLUR, "uMhRadialBlurFilter"},
+    {0x00e3db1c, 0x002534a4, FILTER_HAZE, "uHazeFilter"},
+    {0x00e40170, 0x002534a4, FILTER_HAZE, "uMhHazeFilter"},
+    {0x00e4b43c, 0x00ae8ad0, 0, "uEffect"},
+    {0x00e4cb28, 0x00ae8ad0, 0, "uMhEffect"},
+    {0x00e3de8c, 0x00ae8ad0, 0, "uMhStageEft"},
+    {0x00e3f994, 0x00ae8acc, 0, "uCameraEffect"},
+    {0x00e40364, 0x00333aac, 0, "uSimpleEffect"},
+    {0x00e41938, 0x00333aac, 0, "uMhSimpleEffect"},
+};
+u32 slots_off = 0;           // bits: MH4G_SLOTS index, left out now
+u32 slots_unknown = 0;       // bits: a slot that held something else (left alone)
+bool slots_checked = false;
+
+void VtableOptions(RCtx* ctx) {
+    if (!slots_checked) {
+        slots_checked = true;
+        for (u32 i = 0; i < std::size(MH4G_SLOTS); ++i) {
+            const VtableSlot& v = MH4G_SLOTS[i];
+            const u32 slot = rd32(ctx, v.vtable + 0x30);
+            if (slot != v.render && slot != MH4G_EMPTY_RENDER) {
+                slots_unknown |= 1u << i;
+                LogInfo("picture options: {}'s vtable {:08x} holds {:08x} where {:08x} was expected (another build of "
+                        "the game): its option does nothing", v.name, v.vtable, slot, v.render);
+            }
+        }
+    }
+    u32 want = 0;
+    for (u32 i = 0; i < std::size(MH4G_SLOTS); ++i) {
+        const VtableSlot& v = MH4G_SLOTS[i];
+        if (v.filter ? (options.filters_off & v.filter) != 0 : !options.effects) want |= 1u << i;
+    }
+    want &= ~slots_unknown;
+    if (want == slots_off) return;
+    std::string off, on;
+    for (u32 i = 0; i < std::size(MH4G_SLOTS); ++i) {
+        if (((want ^ slots_off) >> i & 1) == 0) continue;
+        const VtableSlot& v = MH4G_SLOTS[i];
+        const bool out = want >> i & 1;
+        wr32(ctx, v.vtable + 0x30, out ? MH4G_EMPTY_RENDER : v.render);
+        std::string& names = out ? off : on;
+        names += (names.empty() ? "" : ", ") + std::string(v.name);
+    }
+    slots_off = want;
+    LogInfo("picture options: left out {}; drawn again {}", off.empty() ? "none" : off, on.empty() ? "none" : on);
+}
+
 // (jpn_before_aids) Before the game's frame: the render flags (dither, 3D, anti-aliasing), the gather's snapshot.
 void Before(RCtx* ctx) {
     const u32 clear = options.render_clear | (options.dither ? 0 : RENDER_DITHER) |
@@ -3914,6 +3979,7 @@ void Before(RCtx* ctx) {
             wr32(ctx, r + SLTRENDER_RENDER_FLAGS, (flags & ~clear) | options.render_set);
         }
     }
+    VtableOptions(ctx);
     if (HuntTableKnown()) Gather::Before(ctx);
 }
 
@@ -3961,6 +4027,17 @@ void After(RCtx* ctx) {
 void Projection(RCtx* ctx, RFunc original) {
     const u32 matrix = ctx->r[0], camera = ctx->r[1];
     original(ctx);
+    // (2026-12-16) the field of view, as GetProjMatrix's (MH4U): a perspective matrix on the top screen, m00 and m11 alike
+    if (options.fov != 1.0f && !OnBottomScreen(ctx, camera) && ReadF32(ctx, matrix + 60) == 0.0f) {
+        const float m11 = ReadF32(ctx, matrix + 20);
+        if (m11 > 0.0f) {
+            const float fovy = 2.0f * std::atan(1.0f / m11);
+            const float wanted = std::clamp(fovy * options.fov, 0.05f, 3.0f);
+            const float k = std::tan(fovy * 0.5f) / std::tan(wanted * 0.5f);
+            WriteF32(ctx, matrix, ReadF32(ctx, matrix) * k);
+            WriteF32(ctx, matrix + 20, m11 * k);
+        }
+    }
     HuntAids::Projection(ctx, camera, matrix);
 }
 
