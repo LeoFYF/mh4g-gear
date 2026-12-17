@@ -24,6 +24,20 @@ std::string pc_bind_label(int bind);
 // top screen's bottom left) shown: its keybind (BIND_RESET_ORDER) and a controller's R tap it then. Asked at most every
 // 100 ms. `top` (may be null): its box on the top screen, 400 x 240 (x0, y0, x1, y1; x0 < 0: not on the top screen)
 bool pc_reset_order_shown(float* top = nullptr);
+// (MH4G) The guild quest info's held quests (ui532 on either screen): its touch buttons Select all and Show author on
+// fixed keys (Z, C: not in the keybinds). pc_guild_quest_key: the button of a key while the list shows (-1 none: the key
+// is then its other binds'); pc_guild_quest_pressed taps it. Asked at most every 100 ms.
+struct PcGuildQuestKey {
+    int code;
+    const char* label;
+    int touch_x, touch_y;  // (the button's middle, the touch screen's 320 x 240)
+    const char* what;
+};
+constexpr int kGuildQuestKeyCount = 2;
+extern const PcGuildQuestKey kGuildQuestKeys[kGuildQuestKeyCount];
+bool pc_guild_quests_shown();
+int pc_guild_quest_key(int code);
+void pc_guild_quest_pressed(int i);
 // ui.cpp's ui_event, first: the list's own events while it shows (true: taken)
 bool pc_input_event(const SDL_Event& e);
 // ui.cpp's ui_frame, in ImGui's frame, over the touch controls and under the settings: the list, the first starts' line

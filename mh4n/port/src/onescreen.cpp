@@ -242,7 +242,13 @@ constexpr u32 RESET_ORDER = 0xB386A59Eu, KEY_ASSIGN = 0xA45BBB3Fu;
 // screen's 0,38 - 320,203 to 4,44 - 234,163)
 constexpr u32 HELD_QUESTS[] = {0xB2EA78EDu /* ui532_hozonquest */, 0x0A208193u /* ui532_hozon_p */,
                                0xABB44C97u /* ui532_box */, 0x5665B927u /* ui532_sel */, 0x1A78EA84u /* ui532_kyotsu */};
-constexpr int HELD_QUESTS_BLOCK = -3;
+constexpr int HELD_QUESTS_BLOCK = -3;  // (kept on the touch screen: a place of their own, F_KEEP)
+// (MH4G, 2026-12-17) The game writes the held quests' screen (ui532) again each frame (the guild quest menu's own code,
+// 0x005e9ac8 and others: sMhLayout + 0x24a), so they can't be drawn on the top screen by their screen bits; the app
+// draws a picture of them there (touch.cpp: the guild list, 0.72 of the touch screen's 0,38 - 320,205 at the top
+// screen's 4,60) and the info sheet (ui510_levelquest_info) goes beside it at the same size
+constexpr u32 GUILD_SHEET = 0xFD8508E7u;
+constexpr float GUILD_SCALE = 0.72f, GUILD_SHEET_LEFT = 238.0f;
 // (MH4G) The canteen's cost sheet (ui418_kami_p): with it shown the yes / no box's Yes keeps the order's place, left of
 // No (the prompt's places it over No, under the sheet)
 constexpr u32 CANTEEN_COST = 0xEDB00E3Eu;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
@@ -847,8 +853,18 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
                 reset_box_ok = true;
             }
         }
-        if (block == HELD_QUESTS_BLOCK && held_quests)
-            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 40, 0.72f, {-80.8f, -80.8f}, -17.0f};
+        // (the held quests themselves stay on the touch screen: the game sets their screen again every frame, so the
+        // app draws their picture on the top screen's left instead - touch.cpp's guild list. The info sheet beside it,
+        // the top screen's own, drawn at the list's size at its right: its left edge at GUILD_SHEET_LEFT)
+        if (jpn && held_quests && hash == GUILD_SHEET && (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) &&
+            note.game_view == VIEW_TOP) {
+            const Extent b = GroupExtent(ctx, group, 200.0f);
+            const bool fits = b.ok && b.x1 - b.x0 > 100 && b.x1 - b.x0 <= 400 && b.y1 - b.y0 > 100;
+            const float x0 = fits ? b.x0 : 179.0f, ym = fits ? (b.y0 + b.y1) * 0.5f : 122.0f;
+            const float s = GUILD_SCALE;
+            const float tx = GUILD_SHEET_LEFT - 200.0f - s * (x0 - 200.0f), ty = -s * (ym - 120.0f);
+            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 0, s, {tx, tx}, ty};
+        }
         if (jpn && canteen_cost && hash == 0x5547DCD4u && (place.flags & F_TOP))
             place.tx[0] = place.tx[1] = 35.0f, place.ty = 52.3f;
         const bool ok_back =

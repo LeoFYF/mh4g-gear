@@ -416,7 +416,9 @@ bool compass_r3_ours(SDL_GamepadButton b);
 // (MH4G) the controller's R while the combining screen's Reset order button shows: that button's (pc_reset_order_shown)
 bool reset_order_pad(SDL_Gamepad* p, SDL_GamepadButton b);
 bool reset_order_code(int code);  // (a key: below, with the keybinds)
+inline bool guild_quest_code(int code) { return pc_guild_quest_key(code) >= 0; }  // (pc_input.cpp: Z, C)
 #else
+inline bool guild_quest_code(int) { return false; }
 inline bool reset_order_code(int) { return false; }
 inline bool compass_trigger_ours(bool) { return false; }
 inline bool compass_r3_ours(SDL_GamepadButton) { return false; }
@@ -594,6 +596,7 @@ bool bind_held(int b) {
                 continue;
             }
             if (b != BIND_RESET_ORDER && reset_order_code(code)) continue;  // (the Reset order button's alone)
+            if (guild_quest_code(code)) continue;  // (the guild quest list's Select all / Show author alone)
             if (code_held(code) && tab_of(code) == t) return true;
         }
     }
@@ -623,7 +626,7 @@ u32 rstick_bits() { return g_set.r3 == R3_L ? mh4n::kPadL : g_set.r3 == R3_ZL ? 
 // what a key or a mouse button presses (several keybinds may share it)
 u32 code_bits(int code) {
     u32 b = 0;
-    if (reset_order_code(code)) return 0;
+    if (reset_order_code(code) || guild_quest_code(code)) return 0;
     for (int i = 0; i < BINDS; i++) {
         if (!bind_has(i, code)) continue;
 #ifndef __ANDROID__
@@ -1106,8 +1109,22 @@ void fire(const char* why) {
     }
     shut(g_sel >= 0 ? "an empty direction" : "nothing picked");
 }
+bool g_guild_ours[2] = {};  // (ZL / ZR went down on the guild quest list: their let go is ours too)
 // A trigger past its point or back (now): true when it is ours, and the game gets nothing of it
 bool trigger(bool left, bool now) {
+    // (MH4G, the player's ask of 2026-12-17) the guild quest list (ui532): ZL its Select all, ZR its Show author, as the
+    // keyboard's Z and C (pc_input.cpp)
+    if (now && !ui_settings_open() && pc_guild_quests_shown()) {
+        g_guild_ours[left ? 0 : 1] = true;
+        std::fprintf(stderr, "[input] controller %s: the guild quest list's %s\n", left ? "ZL" : "ZR",
+                     kGuildQuestKeys[left ? 0 : 1].what);
+        pc_guild_quest_pressed(left ? 0 : 1);
+        return true;
+    }
+    if (!now && g_guild_ours[left ? 0 : 1]) {
+        g_guild_ours[left ? 0 : 1] = false;
+        return true;
+    }
     if (left) {
         if (now) {
             const int where = place();
@@ -1267,6 +1284,7 @@ void poll() {
 }
 }  // namespace padtest
 bool compass_trigger_ours(bool left) {
+    if (compass::g_guild_ours[left ? 0 : 1]) return true;  // (the guild quest list's: held, no ZL / ZR for the game)
     return left ? compass::g_open != COMPASS_NONE : compass::g_zr_ours;
 }
 bool compass_r3_ours(SDL_GamepadButton b) { return b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && compass::place() == COMPASS_HUNT; }
@@ -1463,6 +1481,10 @@ void code_down(int code) {
 #ifndef __ANDROID__
     if (reset_order_code(code)) {  // (the combining screen's Reset order: that alone)
         pc_bind_pressed(BIND_RESET_ORDER);
+        return;
+    }
+    if (const int g = pc_guild_quest_key(code); g >= 0) {  // (the guild quest list's Select all / Show author: Z, C)
+        pc_guild_quest_pressed(g);
         return;
     }
     for (int i = BIND_HELP; i < BINDS; i++)  // (the PC's own: the controls' list, the touch screen's shortcuts)

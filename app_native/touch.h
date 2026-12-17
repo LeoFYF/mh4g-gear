@@ -85,6 +85,9 @@ bool touch_watch_on();
 // (MH4G) The town's World Map and Menu buttons on the top screen: their parts of the touch screen's picture (fractions)
 // and where they go in the window; false while they don't show (pc_main.cpp draws them, the touch screen's picture kept)
 bool touch_town_buttons_parts(SDL_FRect crops[2], SDL_FRect rects[2]);
+// (MH4G) The guild quest info's held quests (ui532, which the game keeps on the touch screen): their part of the touch
+// screen's picture and where it goes on the top screen's left (window pixels); false while the list doesn't show
+bool touch_guild_list_part(SDL_FRect* crop, SDL_FRect* rect);
 // Button i's outline in the window (closed; at most 32 points; 0: not shown): the picture is cut to it
 int touch_town_button_outline(int i, SDL_FPoint out[32]);
 // (MH4G) The hunt's HUD from the touch screen's small panels (touch.cpp: where each goes): while it shows, each part of

@@ -1962,6 +1962,11 @@ int main(int argc, char* argv[]) {
         if (g_items_picture.load(std::memory_order_relaxed)) quick_items_draw(bottom_view, win_w, win_h, display.opacity);
         if (g_items_picture.load(std::memory_order_relaxed)) DrawTownButtons(renderer, bottom_view, win_w, win_h);
         if (g_items_picture.load(std::memory_order_relaxed)) DrawHuntHud(renderer, bottom_view, win_w, win_h);
+        {  // (MH4G) the guild quest list's picture on the top screen's left (touch.cpp: touch_guild_list_part)
+            SDL_FRect crop, rect;
+            if (bottom_view.texture != nullptr && touch_guild_list_part(&crop, &rect))
+                shared_screens_draw_part(bottom_view, crop, rect, win_w, win_h);
+        }
         static bool first_picture_told = false;
         if (top_view.texture != nullptr && !first_picture_told) {
             first_picture_told = true;

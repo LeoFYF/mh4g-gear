@@ -352,6 +352,41 @@ bool pc_reset_order_shown(float* top) {
     return shown;
 }
 
+// (MH4G, the player's ask of 2026-12-17) The guild quest info's held quests (ui532, onescreen.cpp's HELD_QUESTS): its
+// touch buttons Select all and Show author on keys of their own, fixed (not in the keybinds, as the player asked): Z and
+// C. A tap at the button's middle on the touch screen (ui532_all_check, ui532_mk_00: 56 x 34 at 262 - 318 wide, rows 99 -
+// 133 and 134 - 168, from MH4G 1.2's layout), wherever the one screen draws it.
+constexpr std::uint32_t kGuildQuestButtons = 0x1A78EA84u;  // ui532_kyotsu (its buttons, arrows and page title)
+const PcGuildQuestKey kGuildQuestKeys[kGuildQuestKeyCount] = {
+    {SDL_SCANCODE_Z, "Z", 290, 116, "select all"},
+    {SDL_SCANCODE_C, "C", 290, 151, "show author"},
+};
+bool pc_guild_quests_shown() {
+    static Uint64 at = 0;
+    static bool shown = false;
+    const Uint64 now = SDL_GetTicks();
+    if (!at || now - at >= 100) {
+        at = now;
+        std::vector<std::uint32_t> groups;
+        Port::Hooks::Mh4gSceneGroups(&groups);
+        shown = std::binary_search(groups.begin(), groups.end(), kGuildQuestButtons) ||
+                std::binary_search(groups.begin(), groups.end(), kGuildQuestButtons ^ 0x80000000u);
+    }
+    return shown;
+}
+int pc_guild_quest_key(int code) {
+    for (int i = 0; i < kGuildQuestKeyCount; i++)
+        if (kGuildQuestKeys[i].code == code) return pc_guild_quests_shown() ? i : -1;
+    return -1;
+}
+void pc_guild_quest_pressed(int i) {
+    if (i < 0 || i >= kGuildQuestKeyCount) return;
+    const PcGuildQuestKey& k = kGuildQuestKeys[i];
+    g_tap_x = k.touch_x, g_tap_y = k.touch_y;
+    g_tap_until = SDL_GetTicks() + kTapMs;
+    std::fprintf(stderr, "[input] guild quests: %s (%s), a tap at %d, %d\n", k.what, k.label, g_tap_x, g_tap_y);
+}
+
 void pc_bind_pressed(int bind) {
     if (bind == BIND_RESET_ORDER) {
         if (!pc_reset_order_shown()) {
