@@ -369,7 +369,8 @@ bool pc_guild_quests_shown() {
         at = now;
         std::vector<std::uint32_t> groups;
         Port::Hooks::Mh4gSceneGroups(&groups);
-        shown = std::binary_search(groups.begin(), groups.end(), kGuildQuestButtons) ||
+        shown = Port::OneScreen::GuildListShown() ||  // (the touch screen hidden: not drawn, its groups' flags read)
+                std::binary_search(groups.begin(), groups.end(), kGuildQuestButtons) ||
                 std::binary_search(groups.begin(), groups.end(), kGuildQuestButtons ^ 0x80000000u);
     }
     return shown;

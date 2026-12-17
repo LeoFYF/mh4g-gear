@@ -28,6 +28,10 @@ bool Placed(std::uint32_t object);
 // y1), just over the keys' help at its bottom left; false when it is not placed so (any thread)
 bool ResetOrderBox(float box[4]);
 
+// (MH4G) The guild quest info's held quests (ui532) shown, by the last Frame (their groups' flags: on the touch screen
+// whether it is drawn or not; any thread)
+bool GuildListShown();
+
 /// (1.0.2, the HUD's size: hooks.cpp) After ObjectConstants, a top-screen object that is not placed drawn with a copy of
 /// the pass's constants as a placed group is: the top screen's pixels p go to scale * (p - centre) + centre + (tx, ty)
 /// (the picture's centre; tx right, ty down). False when nothing was done (placed, nothing to do, or no room left).

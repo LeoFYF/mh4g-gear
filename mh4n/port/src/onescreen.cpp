@@ -21,6 +21,7 @@
 #include "game_addr.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -248,6 +249,7 @@ constexpr int HELD_QUESTS_BLOCK = -3;  // (kept on the touch screen: a place of 
 // draws a picture of them there (touch.cpp: the guild list, 0.72 of the touch screen's 0,38 - 320,205 at the top
 // screen's 4,60) and the info sheet (ui510_levelquest_info) goes beside it at the same size
 constexpr u32 GUILD_SHEET = 0xFD8508E7u;
+std::atomic<bool> guild_list_shown{false};  // (the last Frame's: one of HELD_QUESTS shown, drawn or not - GuildListShown)
 constexpr float GUILD_SCALE = 0.72f, GUILD_SHEET_LEFT = 238.0f;
 // (MH4G) The canteen's cost sheet (ui418_kami_p): with it shown the yes / no box's Yes keeps the order's place, left of
 // No (the prompt's places it over No, under the sheet)
@@ -600,6 +602,7 @@ std::string LeftColumnClear(RCtx* ctx, u32 list, u32 count, u32 key_help, u32 re
 }  // namespace
 
 std::string Frame(RCtx* ctx, bool on, bool wide) {
+    guild_list_shown.store(false, std::memory_order_relaxed);  // (set again below, once the groups are read)
     copies.clear();
     roster_kept = false;  // (a new frame's: ScaleObject makes them with the mode off too)
     places.swap(places_seen), places_seen.clear();
@@ -930,6 +933,7 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (want == VIEW_TOP) HidePanes(ctx, group);
     }
     touch_content_up = content_now;
+    guild_list_shown.store(jpn && held_quests, std::memory_order_relaxed);
     if (key_help_moved)
         line += LeftColumnClear(ctx, list, count, key_help, reset_order, column_top, key_help_right, line.empty());
     else if (!key_help_said.empty()) key_help_said.clear();
@@ -1061,6 +1065,10 @@ bool FromTouchScreen(u32 object) {
            it->second.written_view == VIEW_TOP;
 }
 #endif
+
+bool GuildListShown() {
+    return guild_list_shown.load(std::memory_order_relaxed);
+}
 
 bool ResetOrderBox(float box[4]) {
     std::lock_guard lock(reset_box_mutex);
