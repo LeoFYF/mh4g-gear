@@ -31,8 +31,6 @@ bool ResetOrderBox(float box[4]);
 // (MH4G) The guild quest info's held quests (ui532) shown, by the last Frame (their groups' flags: on the touch screen
 // whether it is drawn or not; any thread)
 bool GuildListShown();
-// (MH4G) The yes / no box (ui006's buttons bound as Yes and No) up, by the last Frame (any thread)
-bool PromptOpen();
 
 /// (1.0.2, the HUD's size: hooks.cpp) After ObjectConstants, a top-screen object that is not placed drawn with a copy of
 /// the pass's constants as a placed group is: the top screen's pixels p go to scale * (p - centre) + centre + (tx, ty)

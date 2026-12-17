@@ -1714,10 +1714,9 @@ int main(int argc, char* argv[]) {
                 shared_screens_show_pixels(top_view, top.pixels, static_cast<int>(top.w), static_cast<int>(top.h));
                 new_picture = new_top = true;
             }
-            SDL_FRect town_crops[2], town_rects[2], guild_crop, guild_rect;
+            SDL_FRect town_crops[2], town_rects[2];
             const bool want_bottom = bottom_shown || bottom_view.texture == nullptr || quick_items_needs_touch_screen() ||
-                                     touch_town_buttons_parts(town_crops, town_rects) || touch_hunt_hud_shown() ||
-                                     touch_guild_list_part(&guild_crop, &guild_rect);
+                                     touch_town_buttons_parts(town_crops, town_rects) || touch_hunt_hud_shown();
             if (want_bottom && bottom.shared != nullptr) {
                 if (bottom.shared != bottom_view.picture && shared_screens_show(bottom_view, bottom.shared, bottom.region))
                     bottom_dirty = true;
@@ -1773,11 +1772,7 @@ int main(int argc, char* argv[]) {
             if (touch_hunt_hud_hot())  // (a monster's icon about to change: the touch screen's picture every frame a moment)
                 g_items_hot_until.store(std::max(g_items_hot_until.load(std::memory_order_relaxed), SDL_GetTicks() + 100),
                                         std::memory_order_relaxed);
-            // (the guild quest list's picture on the top screen: a list the mouse works, the touch screen's picture every
-            // frame while it shows, the touch screen itself hidden or not)
-            SDL_FRect guild_crop, guild_rect;
-            const bool guild = touch_guild_list_part(&guild_crop, &guild_rect);
-            const int mode = bottom_shown || guild ? 0 : piece ? (every_frame ? 0 : 2) : 1;
+            const int mode = bottom_shown ? 0 : piece ? (every_frame ? 0 : 2) : 1;
             if (mode == 2 && g_touch_mode.load(std::memory_order_relaxed) != 2) {
                 g_items_hot_until.store(SDL_GetTicks() + 600, std::memory_order_relaxed);
                 if (g_touch_mode.load(std::memory_order_relaxed) == 1) g_items_picture.store(false, std::memory_order_relaxed);
@@ -1967,11 +1962,6 @@ int main(int argc, char* argv[]) {
         if (g_items_picture.load(std::memory_order_relaxed)) quick_items_draw(bottom_view, win_w, win_h, display.opacity);
         if (g_items_picture.load(std::memory_order_relaxed)) DrawTownButtons(renderer, bottom_view, win_w, win_h);
         if (g_items_picture.load(std::memory_order_relaxed)) DrawHuntHud(renderer, bottom_view, win_w, win_h);
-        {  // (MH4G) the guild quest list's picture on the top screen's left (touch.cpp: touch_guild_list_part)
-            SDL_FRect crop, rect;
-            if (bottom_view.texture != nullptr && touch_guild_list_part(&crop, &rect))
-                shared_screens_draw_part(bottom_view, crop, rect, win_w, win_h);
-        }
         static bool first_picture_told = false;
         if (top_view.texture != nullptr && !first_picture_told) {
             first_picture_told = true;

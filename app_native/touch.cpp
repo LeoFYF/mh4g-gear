@@ -96,7 +96,6 @@
 #include <ctime>
 #ifndef __ANDROID__
 #include "pc_input.h"  // (pc_bind_pressed: the World Map button's action)
-#include "onescreen.h"  // (PromptOpen: the guild quest list's picture not over the yes / no box)
 #include "ui_zh.h"
 #include <mutex>
 #include <thread>
@@ -5140,57 +5139,6 @@ void draw_world_map_button(ImDrawList *dl, ImFont *font) {
     }
 }
 
-// (MH4G, the PC; the player's ask of 2026-12-17) The guild quest info's held quests (ui532: the tabs, the list, its arrows
-// and buttons) on the top screen's left, beside the info sheet (onescreen.cpp draws that at the same size at its right).
-// The game sets the list's screen again every frame, so it can't be sent there as the other menus are: its part of the
-// touch screen's picture (GUILD_CROP) is drawn there (pc_main.cpp), 0.72 of its size; a click on it is the stylus at the
-// same place of the touch screen (menu_mouse_top_click), and the keys of its Select all and Show author buttons (Z, C; a
-// controller's ZL, ZR: pc_input.cpp, controls.cpp) are drawn just left of them
-constexpr float GUILD_CROP[4] = {0, 38, 320, 205};                // (the touch screen's pixels)
-constexpr float GUILD_S = .72f, GUILD_TX = -80.8f, GUILD_TY = -1.1f;  // top = s * (touch - (160, 120)) + (200, 120) + t
-constexpr std::uint32_t GUILD_LIST = 0xB2EA78EDu;                 // ui532_hozonquest (the stylus's group, for the log)
-// (not while the yes / no box is up, as the Delete's: the game draws it on the top screen, under the list's picture -
-// the player's report of 2026-12-17)
-bool guild_list_on() {
-    return g_one_screen && !g_s.edit && g_top.w > 0 && g_top.h > 0 && Port::Hooks::Mh4gMenus() && pc_guild_quests_shown() &&
-           !Port::OneScreen::PromptOpen();
-}
-float guild_top_x(float touch_x) { return GUILD_S * (touch_x - 160) + 200 + GUILD_TX; }
-float guild_top_y(float touch_y) { return GUILD_S * (touch_y - 120) + 120 + GUILD_TY; }
-// its box on the top screen (400 x 240), and in the window
-Rect guild_list_box_top() {
-    return {guild_top_x(GUILD_CROP[0]), guild_top_y(GUILD_CROP[1]), guild_top_x(GUILD_CROP[2]), guild_top_y(GUILD_CROP[3]), true};
-}
-Rect guild_list_box() {
-    if (!guild_list_on()) return {0, 0, 0, 0, false};
-    const Rect t = guild_list_box_top();
-    const float sx = g_top.w / 400.0f, sy = g_top.h / 240.0f;
-    return {g_top.x + t.x0 * sx, g_top.y + t.y0 * sy, g_top.x + t.x1 * sx, g_top.y + t.y1 * sy, true};
-}
-// (a point of the top screen, 400 x 240, on the list's picture: the stylus there, through the same projection)
-bool guild_list_touch(float tx, float ty, Port::Hooks::ProjectedTouch* p) {
-    if (!guild_list_on()) return false;
-    const Rect t = guild_list_box_top();
-    if (tx < t.x0 || tx >= t.x1 || ty < t.y0 || ty >= t.y1) return false;
-    p->group = GUILD_LIST, p->scale = GUILD_S, p->tx = GUILD_TX, p->ty = GUILD_TY;
-    Port::Hooks::Mh4gProjectedToTouch(*p, tx, ty, &p->touch_x, &p->touch_y);
-    return true;
-}
-void draw_guild_list_keys(ImDrawList *dl, ImFont *font) {
-    const Rect r = guild_list_box();
-    if (!r.ok) return;
-    ImFont *f = g_ui_key_font ? g_ui_key_font : font;
-    const bool pad = controls_last_device() == 2;
-    const float sx = g_top.w / 400.0f, sy = g_top.h / 240.0f, fs = .03f * g_top.h;
-    for (int i = 0; i < kGuildQuestKeyCount; i++) {
-        const PcGuildQuestKey &k = kGuildQuestKeys[i];
-        const std::string key = pad ? (i == 0 ? "ZL" : "ZR") : k.label;
-        // (the button: 56 wide about its middle; the key just left of it, over the gap beside the list)
-        const float x0 = g_top.x + guild_top_x(k.touch_x - 28.0f) * sx, cy = g_top.y + guild_top_y(static_cast<float>(k.touch_y)) * sy;
-        game_key_cap(dl, f, x0 - .004f * g_top.h, cy, fs, key);
-    }
-}
-
 // (MH4G, the PC; the player's ask of 2026-12-17) The combining screen's Reset order button (the touch screen's, at the
 // top screen's bottom left: onescreen.cpp) with its key just right of it, as the town's buttons have theirs: the
 // controller's R when a controller was used last (R taps it then: controls.cpp), else the keyboard's key of its keybind
@@ -5618,7 +5566,6 @@ void draw(State &s, float w, float h) {
 #ifndef __ANDROID__
     draw_world_map_button(dl, font);
     draw_reset_order_key(dl, font);
-    draw_guild_list_keys(dl, font);
     draw_hunt_hud(dl, font);
     draw_aim_crosshair(dl);
     draw_pad_compass(dl, font);
@@ -5772,7 +5719,7 @@ void menu_mouse_top_click(float x, float y) {
     float tx = 0, ty = 0;
     if (!Port::Hooks::Mh4gMenus() || !top_point(x, y, &tx, &ty)) return;
     Port::Hooks::ProjectedTouch p;
-    if (guild_list_touch(tx, ty, &p) || Port::Hooks::Mh4gProjectedTouchAt(tx, ty, &p)) {
+    if (Port::Hooks::Mh4gProjectedTouchAt(tx, ty, &p)) {
         g_stylus = {true, false, p, p.touch_x, p.touch_y, SDL_GetTicksNS()};
         g_mouse_tap_picture = false;  // (no A: the click is the stylus's)
         fprintf(stderr, "[touch] menu mouse: the stylus on group %08X at %d,%d (the top screen's %.0f,%.0f)\n", p.group,
@@ -6128,14 +6075,6 @@ bool touch_town_buttons_parts(SDL_FRect crops[2], SDL_FRect rects[2]) {  // (tru
         rects[i] = SDL_FRect{r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0};
     }
     return any;
-}
-bool touch_guild_list_part(SDL_FRect* crop, SDL_FRect* rect) {
-    const Rect r = guild_list_box();
-    if (!r.ok) return false;
-    *crop = SDL_FRect{GUILD_CROP[0] / 320.0f, GUILD_CROP[1] / 240.0f, (GUILD_CROP[2] - GUILD_CROP[0]) / 320.0f,
-                      (GUILD_CROP[3] - GUILD_CROP[1]) / 240.0f};
-    *rect = SDL_FRect{r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0};
-    return true;
 }
 int touch_town_button_outline(int i, SDL_FPoint out[32]) {
     ImVec2 pts[32];

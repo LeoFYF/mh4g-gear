@@ -243,15 +243,11 @@ constexpr u32 RESET_ORDER = 0xB386A59Eu, KEY_ASSIGN = 0xA45BBB3Fu;
 // screen's 0,38 - 320,203 to 4,44 - 234,163)
 constexpr u32 HELD_QUESTS[] = {0xB2EA78EDu /* ui532_hozonquest */, 0x0A208193u /* ui532_hozon_p */,
                                0xABB44C97u /* ui532_box */, 0x5665B927u /* ui532_sel */, 0x1A78EA84u /* ui532_kyotsu */};
-constexpr int HELD_QUESTS_BLOCK = -3;  // (kept on the touch screen: a place of their own, F_KEEP)
-// (MH4G, 2026-12-17) The game writes the held quests' screen (ui532) again each frame (the guild quest menu's own code,
-// 0x005e9ac8 and others: sMhLayout + 0x24a), so they can't be drawn on the top screen by their screen bits; the app
-// draws a picture of them there (touch.cpp: the guild list, 0.72 of the touch screen's 0,38 - 320,205 at the top
-// screen's 4,60) and the info sheet (ui510_levelquest_info) goes beside it at the same size
-constexpr u32 GUILD_SHEET = 0xFD8508E7u;
+constexpr int HELD_QUESTS_BLOCK = -3;  // (left on the touch screen: F_KEEP)
+// (2026-12-17) Sending them to the top screen by their screen bits doesn't hold: the guild quest menu's own code writes
+// their screen again (0x005e9ac8 and others, from sMhLayout + 0x24a), so they stay on the touch screen - see
+// docs/research/guild_quest_list_handoff.md. Whether they show is still read here, for the PC's keys (GuildListShown)
 std::atomic<bool> guild_list_shown{false};
-std::atomic<bool> prompt_open{false};  // (the last Frame's: the yes / no box is up - PromptOpen)  // (the last Frame's: one of HELD_QUESTS shown, drawn or not - GuildListShown)
-constexpr float GUILD_SCALE = 0.72f, GUILD_SHEET_LEFT = 238.0f;
 // (MH4G) The canteen's cost sheet (ui418_kami_p): with it shown the yes / no box's Yes keeps the order's place, left of
 // No (the prompt's places it over No, under the sheet)
 constexpr u32 CANTEEN_COST = 0xEDB00E3Eu;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
@@ -682,61 +678,9 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) shown[n] = true;
         if (Table::kNames[n].block != 0xFFFF) placed.emplace_back(group, Table::kNames[n].block);
     }
-    {
-        const bool yes_no = rd8(ctx, PROMPT_OWNER + PROMPT_BOUND) != 0 && rd8(ctx, PROMPT_OWNER + PROMPT_KIND0) == 3 &&
-                            rd8(ctx, PROMPT_OWNER + PROMPT_KIND1) == 6;
-        if (const int n = NameIndex(PSEUDO_PROMPT); n >= 0) shown[n] = yes_no;
-        // (2026-12-17, the player's picture: the Delete's message - a black box with its words mid-screen, the game's
-        // top-screen window, not the yes / no box - came under the list's picture) While the guild quest list shows,
-        // any other top-screen group drawing over the picture's place (4,60 - 234,180) counts as a box up too
-        bool covered = false;
-        if (jpn && held_quests) {
-            static const u32 kNotBox[] = {
-                0x6025639Fu, 0x6AE3E885u, 0x41947633u, 0x4FE7D074u, 0x537D5602u, 0xFD8508E7u, 0xD0E3AF63u,  // ui510
-                0xEEBBF9F7u, 0x5547DCD4u, 0x2240EC42u, 0x3A59C5D9u, 0xAA4CB539u, 0xDD4B85AFu, 0x5969BF97u,
-                0x58F49C97u, 0x8C55CD13u, 0xA45BBB3Fu, 0xBB49BDF8u,                                        // ui006
-                QUEST_PAGE_ARROWS, 0x0FB36EDEu /* ui411_ticket_0 */, 0x44C3F6EBu /* ui014 */};
-            static u32 said_hash = 0;
-            u32 cover_hash = 0;
-            Extent cover_box;
-            for (u32 i = 0; i < count && !covered; ++i) {
-                const u32 group = rd32(ctx, list + 4 * i);
-                if (group == 0) continue;
-                const u32 flags = rd32(ctx, group + GROUP_FLAGS);
-                if (!(flags & GROUP_SHOWN) || ((flags & VIEW_MASK) >> VIEW_SHIFT) != VIEW_TOP) continue;
-                const u32 hash = rd32(ctx, group);
-                if (std::find(std::begin(kNotBox), std::end(kNotBox), hash) != std::end(kNotBox)) continue;
-                if (std::find(std::begin(HELD_QUESTS), std::end(HELD_QUESTS), hash) != std::end(HELD_QUESTS)) continue;
-                if (const auto it = notes.find(group); it != notes.end() && it->second.view &&
-                                                       it->second.game_view != VIEW_TOP)
-                    continue;  // (a touch-screen group this file sent up)
-                const Extent e = GroupExtent(ctx, group, 200.0f);
-                if (!e.ok || (e.x1 - e.x0 >= 360 && e.y1 - e.y0 >= 200)) continue;  // (none, or a whole-screen backdrop)
-                const float w = std::min(e.x1, 234.0f) - std::max(e.x0, 4.0f), h = std::min(e.y1, 180.0f) - std::max(e.y0, 60.0f);
-                if (w >= 40 && h >= 30) covered = true, cover_hash = hash, cover_box = e;
-            }
-            if (cover_hash != said_hash) {
-                said_hash = cover_hash;
-                static int logged = 0;
-                if (logged++ < 50)
-                    line += cover_hash ? fmt::format("{}one screen: over the guild quest list's picture: group {:08X} at "
-                                                     "{:.0f},{:.0f}-{:.0f},{:.0f} (the picture hidden)",
-                                                     line.empty() ? "" : "; ", cover_hash, cover_box.x0, cover_box.y0,
-                                                     cover_box.x1, cover_box.y1)
-                                       : fmt::format("{}one screen: nothing over the guild quest list's picture",
-                                                     line.empty() ? "" : "; ");
-            }
-        }
-        prompt_open.store(yes_no || covered, std::memory_order_relaxed);
-        // (the log: the yes / no box's coming and going while the guild quest list shows, the first 50 times)
-        static bool said = false;
-        static int logged = 0;
-        if (held_quests && yes_no != said && logged < 50) {
-            ++logged;
-            line += fmt::format("{}one screen: the guild quest list's yes / no box {}", line.empty() ? "" : "; ",
-                                yes_no ? "up" : "gone");
-        }
-        if (held_quests) said = yes_no;
+    if (const int n = NameIndex(PSEUDO_PROMPT); n >= 0) {
+        shown[n] = rd8(ctx, PROMPT_OWNER + PROMPT_BOUND) != 0 && rd8(ctx, PROMPT_OWNER + PROMPT_KIND0) == 3 &&
+                   rd8(ctx, PROMPT_OWNER + PROMPT_KIND1) == 6;
     }
     // (MH4N_ONESCREEN_TRACE=1: the log says when ui006's button kinds or their binding change, for the PC runner)
     static const bool trace = std::getenv("MH4N_ONESCREEN_TRACE") != nullptr;
@@ -908,18 +852,6 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
                 reset_box[2] = KEY_HELP_LEFT + s * (b.x1 - b.x0), reset_box[3] = foot;
                 reset_box_ok = true;
             }
-        }
-        // (the held quests themselves stay on the touch screen: the game sets their screen again every frame, so the
-        // app draws their picture on the top screen's left instead - touch.cpp's guild list. The info sheet beside it,
-        // the top screen's own, drawn at the list's size at its right: its left edge at GUILD_SHEET_LEFT)
-        if (jpn && held_quests && hash == GUILD_SHEET && (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) &&
-            note.game_view == VIEW_TOP) {
-            const Extent b = GroupExtent(ctx, group, 200.0f);
-            const bool fits = b.ok && b.x1 - b.x0 > 100 && b.x1 - b.x0 <= 400 && b.y1 - b.y0 > 100;
-            const float x0 = fits ? b.x0 : 179.0f, ym = fits ? (b.y0 + b.y1) * 0.5f : 122.0f;
-            const float s = GUILD_SCALE;
-            const float tx = GUILD_SHEET_LEFT - 200.0f - s * (x0 - 200.0f), ty = -s * (ym - 120.0f);
-            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 0, s, {tx, tx}, ty};
         }
         if (jpn && canteen_cost && hash == 0x5547DCD4u && (place.flags & F_TOP))
             place.tx[0] = place.tx[1] = 35.0f, place.ty = 52.3f;
@@ -1118,10 +1050,6 @@ bool FromTouchScreen(u32 object) {
            it->second.written_view == VIEW_TOP;
 }
 #endif
-
-bool PromptOpen() {
-    return prompt_open.load(std::memory_order_relaxed);
-}
 
 bool GuildListShown() {
     return guild_list_shown.load(std::memory_order_relaxed);
