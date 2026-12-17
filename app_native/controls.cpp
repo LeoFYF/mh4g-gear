@@ -75,6 +75,7 @@ struct Settings {
     bool fast_menu_cursor = true;                   // (the PC) [Mouse] FastMenuCursor (controls_fast_menu_cursor)
     int pre_input_ms = 600;                         // (the PC) [Controls] PreInput: off 0, short 400, normal 600, long 900, longest 1200
     int run_uturn_ms = 0;                           // (the PC) [Controls] RunUTurn: off 0, quick 200, normal 300, wide 450
+    int compass = COMPASS_ZL;                       // (the PC) [Controls] PadCompass (controls.h): off, zl, stick, both
 #endif
 };
 Settings g_set;
@@ -141,6 +142,7 @@ void read_settings() {
     s.fast_menu_cursor = app_setting_bool("Mouse", "FastMenuCursor", true);
     s.pre_input_ms = controls_pre_input_ms(app_setting("Controls", "PreInput", "normal"));
     s.run_uturn_ms = controls_run_uturn_ms(app_setting("Controls", "RunUTurn", "off"));
+    s.compass = controls_compass_mode(app_setting("Controls", "PadCompass", "zl"));
     Port::Hooks::SetMouseAim(app_setting_bool("Mouse", "MouseAim", true));
 #endif
     static bool read_once = false;  // (the first read: no change to say)
@@ -406,6 +408,16 @@ void scan() {
     SDL_free(ids);
 }
 
+// ---- (the PC) the controller's way to the touch screen's actions ([Controls] PadCompass, controls.h): in a hunt R3 the
+// target camera, ZR the Special Attack, ZL held the compass; in a town ZR the World Map, ZL held the compass. Below
+#ifndef __ANDROID__
+bool compass_trigger_ours(bool left);
+bool compass_r3_ours(SDL_GamepadButton b);
+#else
+inline bool compass_trigger_ours(bool) { return false; }
+inline bool compass_r3_ours(SDL_GamepadButton) { return false; }
+#endif
+
 // ---- buttons
 // Face buttons: SDL names them by their place. Position: as on the 3DS (A on the right). Label: the letter printed on
 // the button, an Xbox pad's letter at a place with none (PlayStation's shapes); a mapped controller by position (it was
@@ -452,7 +464,7 @@ u32 pad_held(SDL_Gamepad* p) {
         SDL_GAMEPAD_BUTTON_RIGHT_STICK};
     u32 b = 0;
     for (SDL_GamepadButton sb : buttons)
-        if (SDL_GetGamepadButton(p, sb) && !combo_bits(sb)) b |= button_bit(p, sb);  // (a combined button's: below)
+        if (SDL_GetGamepadButton(p, sb) && !combo_bits(sb) && !compass_r3_ours(sb)) b |= button_bit(p, sb);  // (a combined button's: below)
     SDL_Joystick* joy = SDL_GetGamepadJoystick(p);
     for (int k = 0; k < kCombos; k++) {
         const int v = g_set.combo_pad[k];
@@ -464,8 +476,8 @@ u32 pad_held(SDL_Gamepad* p) {
         if (v >= kComboPadRaw && v < kComboPadRaw + kComboPadRaws && joy && SDL_GetJoystickButton(joy, v - kComboPadRaw))
             b |= touch_combo_buttons(k);
     }
-    if (!trigger_taken(true) && SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > kTrigger) b |= ZL_BIT;
-    if (!trigger_taken(false) && SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > kTrigger) b |= ZR_BIT;
+    if (!trigger_taken(true) && !compass_trigger_ours(true) && SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > kTrigger) b |= ZL_BIT;
+    if (!trigger_taken(false) && !compass_trigger_ours(false) && SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > kTrigger) b |= ZR_BIT;
     return b;
 }
 
@@ -1033,6 +1045,119 @@ Vec apply(Vec in, Uint64 now, float dt) {
     return in;
 }
 }  // namespace uturn
+
+// ---- (the PC) the controller's compass ([Controls] PadCompass, controls.h; the owner's plan, 2026-12-17): the touch
+// screen's actions the PC gives keys to (pc_input.cpp's pc_bind_pressed), for a controller. In a hunt (no menu): R3 the
+// target camera's next (the keyboard's Y: one monster on / off, two the first, the second, off - the lock-on is not
+// R3's there any more), ZR the Special Attack (the kick sheathed), ZL held the compass: eight actions round the top
+// screen's middle (touch.cpp draws it), picked by the right stick (the camera does not turn meanwhile; the left stick
+// still walks). In a town: ZR the World Map, ZL held the town's compass. The pick is done as the setting says: ZL let
+// go (zl), the right stick let go back to the middle (stick), or both let go, whichever is last (both). Out of these
+// places ZL and ZR are the game's as before; a combined button on a trigger keeps it
+namespace compass {
+constexpr float kPi = 3.14159265f;
+constexpr float kOut = .55f, kIn = .35f;  // (the right stick past kOut picks a direction; back under kIn it is in the middle)
+// (0 up, then clockwise; -1 nothing there)
+constexpr int kHunt[8] = {BIND_SCREEN_ITEM1, BIND_SCREEN_ITEM1 + 1, BIND_SCREEN_ITEM1 + 2, BIND_SCREEN_ITEM1 + 3,
+                          BIND_COMBINE,      BIND_WEAPON_PANEL,     BIND_MARK,             BIND_GESTURE};
+constexpr int kTown[8] = {BIND_WORLD_MAP, BIND_TOWN_HIRE, BIND_TOWN_CARDS, -1, BIND_TOWN_FRIENDS, -1, BIND_TOWN_GESTURES, -1};
+int g_open = COMPASS_NONE;  // (the place it was opened in; NONE: shut)
+int g_sel = -1;             // (the direction picked, 0..7)
+bool g_zl = false;          // (ZL held, while open)
+bool g_out = false;         // (the right stick out of the middle)
+bool g_zr_ours = false;     // (ZR went down as ours: its let go is ours too)
+int place() {
+    if (g_set.compass == COMPASS_OFF || ui_settings_open() || !Port::Hooks::Mh4gMenus()) return COMPASS_NONE;
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    if (g.menu != 0 || g.front_end == 1) return COMPASS_NONE;
+    if (g.place == Port::Hooks::GameState::PLACE_QUEST) return COMPASS_HUNT;
+    if (g.place == Port::Hooks::GameState::PLACE_TOWN) return COMPASS_TOWN;
+    return COMPASS_NONE;
+}
+const int* table(int where) { return where == COMPASS_HUNT ? kHunt : where == COMPASS_TOWN ? kTown : nullptr; }
+void shut(const char* why) {
+    if (g_open != COMPASS_NONE) std::fprintf(stderr, "[input] compass: shut (%s)\n", why);
+    g_open = COMPASS_NONE, g_sel = -1, g_zl = false, g_out = false;
+}
+void fire(const char* why) {
+    const int* t = table(g_open);
+    const int bind = t && g_sel >= 0 ? t[g_sel] : -1;
+    if (bind >= 0) {
+        std::fprintf(stderr, "[input] compass: direction %d, %s (%s)\n", g_sel, kBindNames[bind], why);
+        shut("done");
+        pc_bind_pressed(bind);
+        return;
+    }
+    shut(g_sel >= 0 ? "an empty direction" : "nothing picked");
+}
+// A trigger past its point or back (now): true when it is ours, and the game gets nothing of it
+bool trigger(bool left, bool now) {
+    if (left) {
+        if (now) {
+            const int where = place();
+            if (where == COMPASS_NONE) return false;
+            g_open = where, g_sel = -1, g_zl = true, g_out = false;
+            std::fprintf(stderr, "[input] compass: open (%s)\n", where == COMPASS_HUNT ? "a hunt" : "a town");
+            return true;
+        }
+        if (g_open == COMPASS_NONE) return false;
+        g_zl = false;
+        if (g_set.compass == COMPASS_ZL) fire("ZL let go");
+        else if (g_set.compass == COMPASS_STICK) shut("ZL let go");
+        else if (!g_out) fire("ZL let go, the stick in the middle");  // (both: else when the stick comes back)
+        return true;
+    }
+    if (!now) {
+        const bool ours = g_zr_ours;
+        g_zr_ours = false;
+        return ours;
+    }
+    const int where = place();
+    if (where == COMPASS_NONE) return false;
+    g_zr_ours = true;
+    std::fprintf(stderr, "[input] ZR: %s\n", where == COMPASS_HUNT ? "the Special Attack" : "the World Map");
+    pc_bind_pressed(where == COMPASS_HUNT ? BIND_SPECIAL_ATTACK : BIND_WORLD_MAP);
+    return true;
+}
+// Each turn of the loop, the controller's right stick: true while the compass is open (the stick is its, not the
+// camera's)
+bool update(Vec r) {
+    if (g_open == COMPASS_NONE) return false;
+    if (ui_settings_open() || place() != g_open) {
+        shut("the place changed");
+        return false;
+    }
+    const float m = std::hypot(r.x, r.y);
+    if (m > kOut) {
+        const float a = std::atan2(r.x, r.y);  // (0 up, clockwise)
+        int d = static_cast<int>(std::lround(a / (kPi / 4)));
+        g_sel = (d % 8 + 8) % 8, g_out = true;
+    } else if (m < kIn && g_out) {
+        g_out = false;
+        if (g_set.compass == COMPASS_ZL) g_sel = -1;  // (back in the middle: nothing picked)
+        else if (g_set.compass == COMPASS_STICK) {
+            const bool zl = g_zl;
+            fire("the stick let go");
+            if (zl && (g_open = place()) != COMPASS_NONE) g_zl = true;  // (ZL still held: open for another)
+            return true;
+        } else if (!g_zl) {
+            fire("the stick let go, ZL let go");
+            return true;
+        }
+    }
+    return true;
+}
+// A controller's button down: R3 in a hunt is the target camera's
+bool r3_down(SDL_GamepadButton b) {
+    if (b != SDL_GAMEPAD_BUTTON_RIGHT_STICK || place() != COMPASS_HUNT) return false;
+    pc_bind_pressed(BIND_TARGET_CYCLE);
+    return true;
+}
+}  // namespace compass
+bool compass_trigger_ours(bool left) {
+    return left ? compass::g_open != COMPASS_NONE : compass::g_zr_ours;
+}
+bool compass_r3_ours(SDL_GamepadButton b) { return b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && compass::place() == COMPASS_HUNT; }
 #endif
 
 // ---- the test script (MH4U_TEST_INPUT)
@@ -1705,6 +1830,9 @@ bool controls_event(const SDL_Event& e) {
             return true;
         }
         if (chord(p->pad, b)) return true;
+#ifndef __ANDROID__
+        if (compass::r3_down(b)) return true;  // (a hunt: R3 the target camera's next, as the keyboard's Y)
+#endif
         // (1.0.2) in the Smithy, with a weapon shown, the right stick's click opens the weapon tree and closes it (no
         // lock-on in a town; weapon_tree_ui.h)
         if (b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && !ui_settings_open() && (weapon_tree_is_open() || weapon_tree_available())) {
@@ -1741,6 +1869,12 @@ bool controls_event(const SDL_Event& e) {
             bool& was = left ? p->zl : p->zr;
             const bool taken = !ui_settings_open() && trigger_taken(left);  // (a combined button's: past half, its buttons)
             const bool now = e.gaxis.value > (taken ? kTriggerHalf : kTrigger);
+#ifndef __ANDROID__
+            if (!taken && now != was && compass::trigger(left, now)) {  // (the compass's, or the hunt's / town's ZR)
+                was = now;
+                return false;
+            }
+#endif
             if (now && !was) pressed(taken ? trigger_combo_bits(left) : left ? ZL_BIT : ZR_BIT);
             was = now;
         }
@@ -2072,6 +2206,7 @@ ControlsInput controls_input(std::uint32_t game_frame) {
     }
 #ifndef __ANDROID__
     left = uturn::apply(left, now, dt);  // (the run's U-turn: round through a side, not a stop)
+    if (compass::update(pad ? stick(pad, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY) : Vec{})) right = Vec{};  // (open: the right stick picks)
 #endif
     out.circle_x = units(left.x), out.circle_y = units(left.y);
 #ifndef __ANDROID__
@@ -2379,6 +2514,20 @@ void controls_mouse_free_for_touch(bool free) {
 void controls_shortcut_used() { mods_spend(); }
 void controls_press(std::uint32_t bits) { pressed(bits); }
 bool controls_menu_mouse() { return g_set.menu_mouse; }
+#ifndef __ANDROID__
+int controls_compass_mode(const std::string& v) {
+    const char* s = v.c_str();
+    return !SDL_strcasecmp(s, "off") ? COMPASS_OFF : !SDL_strcasecmp(s, "stick") ? COMPASS_STICK
+         : !SDL_strcasecmp(s, "both") ? COMPASS_BOTH : COMPASS_ZL;
+}
+int controls_compass(int* sel, int binds[8]) {
+    const int* t = compass::table(compass::g_open);
+    if (!t) return COMPASS_NONE;
+    if (sel) *sel = compass::g_sel;
+    if (binds) std::copy(t, t + 8, binds);
+    return compass::g_open;
+}
+#endif
 int controls_run_uturn_ms(const std::string& v) {
     const char* s = v.c_str();
     return !SDL_strcasecmp(s, "quick") ? 200 : !SDL_strcasecmp(s, "normal") || !SDL_strcasecmp(s, "on") ? 300

@@ -175,6 +175,19 @@ int controls_pre_input_ms(const std::string& value);
 // sheathed and running, the stick turned the other way sweeps round through a side in this time (half a turn) instead
 // of the game's stop and turn round (0 off)
 int controls_run_uturn_ms(const std::string& value);
+#ifndef __ANDROID__
+// [Controls] PadCompass (the PC; the owner's plan, 2026-12-17): the controller's way to the touch screen's actions. In a
+// hunt R3 is the target camera's next, ZR the Special Attack, ZL held the compass (eight actions picked by the right
+// stick); in a town ZR the World Map, ZL held the town's compass. off: none of it (ZL, ZR, R3 the game's as before);
+// zl (the default): the pick done as ZL is let go; stick: as the right stick comes back to the middle; both: as both
+// are let go, whichever is last
+enum { COMPASS_OFF, COMPASS_ZL, COMPASS_STICK, COMPASS_BOTH };
+enum { COMPASS_NONE, COMPASS_HUNT, COMPASS_TOWN };
+int controls_compass_mode(const std::string& value);
+// The compass while it is open (touch.cpp draws it): COMPASS_HUNT or COMPASS_TOWN, the direction picked (0 up, then
+// clockwise; -1 none) and the keybind (controls.h Bind) of each direction (-1 none); COMPASS_NONE while shut
+int controls_compass(int* sel, int binds[8]);
+#endif
 // (the menu mouse: a left click on a top-screen menu's entry, touch.cpp) The D-pad presses that take the menu's cursor
 // there, queued as the wheel's notches are (one at a time, each held about 100 ms): `down` down (< 0 up), `right` right
 // (< 0 left), then A if `then_a`. False when nothing was queued (no menu engaged, nothing to press, the queue full)

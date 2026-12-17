@@ -5442,6 +5442,71 @@ void draw_aim_crosshair(ImDrawList *dl) {
     dl->AddImage(t->GetTexRef(), ImVec2(cx - side * .5f, cy - side * .5f), ImVec2(cx + side * .5f, cy + side * .5f),
                  ImVec2(u0, v0), ImVec2(u0 + du, v0 + dv), IM_COL32(255, 0, 0, 255));
 }
+// ---- (the PC) the controller's compass (controls.h controls_compass: ZL held in a hunt or a town; the owner's plan,
+// 2026-12-17): eight round plates round the top screen's middle, up first then clockwise, the one the right stick
+// points at lit. A hunt's item shortcuts show the item's own icon (the game's sheet, as the hunt HUD's); the others their
+// name. A direction with nothing behind it now (no such panel, no item) is dim; an empty one in a town is not drawn
+const char *compass_name(int bind) {
+    const bool es = settings_spanish();
+    switch (bind) {
+    case BIND_COMBINE: return ui_pick(es, "Combinar", "Combine");
+    case BIND_WEAPON_PANEL: return ui_pick(es, "Arma", "Weapon panel");
+    case BIND_MARK: return ui_pick(es, "Marca", "Mark");
+    case BIND_GESTURE:
+    case BIND_TOWN_GESTURES: return ui_pick(es, "Gestos", "Gestures");
+    case BIND_WORLD_MAP: return ui_pick(es, "Mapa del mundo", "World map");
+    case BIND_TOWN_HIRE: return ui_pick(es, "Cazadores a sueldo", "Hunters for Hire");
+    case BIND_TOWN_CARDS: return ui_pick(es, "Tarjetas de gremio", "Guild Cards");
+    case BIND_TOWN_FRIENDS: return ui_pick(es, "Amigos", "Friends");
+    default: return "";
+    }
+}
+void draw_pad_compass(ImDrawList *dl, ImFont *font) {
+    int sel = -1, binds[8];
+    const int where = controls_compass(&sel, binds);
+    if (where == COMPASS_NONE || g_top.w <= 0 || g_top.h <= 0) return;
+    const Port::Hooks::GameState g = Port::Hooks::CurrentGameState();
+    HuntSlots h;
+    const bool slots = where == COMPASS_HUNT && hunt_slots(h);
+    const float H = g_top.h, R = .25f * H, cr = .075f * H;
+    const ImVec2 c(g_top.x + g_top.w * .5f, g_top.y + g_top.h * .5f);
+    dl->AddCircleFilled(c, R + cr * 1.35f, IM_COL32(0, 0, 0, 96), 64);
+    for (int d = 0; d < 8; d++) {
+        const int bind = binds[d];
+        if (bind < 0) continue;
+        bool live = true;
+        if (where == COMPASS_HUNT) {
+            if (bind >= BIND_SCREEN_ITEM1 && bind <= BIND_SCREEN_ITEM4) live = g.shortcut_items[bind - BIND_SCREEN_ITEM1] != 0;
+            else if (slots && bind == BIND_WEAPON_PANEL) live = h.weapon >= 0 || g.ranged == 1;
+            else if (slots && bind == BIND_MARK) live = h.mark >= 0;
+            else if (slots && bind == BIND_GESTURE) live = h.gesture >= 0;
+        }
+        const float a = d * 3.14159265f / 4;
+        const ImVec2 p(c.x + R * std::sin(a), c.y - R * std::cos(a));
+        const bool lit = d == sel;
+        const float r = lit ? cr * 1.15f : cr;
+        const float alpha = live ? 1.0f : .4f;
+        dl->AddCircleFilled(p, r, lit ? IM_COL32(150, 110, 40, (int)(235 * alpha)) : IM_COL32(28, 26, 22, (int)(215 * alpha)), 40);
+        dl->AddCircle(p, r, lit ? IM_COL32(255, 220, 120, 255) : IM_COL32(200, 180, 140, (int)(170 * alpha)), 40, lit ? .006f * H : .003f * H);
+        if (bind >= BIND_SCREEN_ITEM1 && bind <= BIND_SCREEN_ITEM4) {
+            const int i = bind - BIND_SCREEN_ITEM1;
+            const float s = r * 1.1f;
+            if (!live || !hunt_item_icon(dl, g.shortcut_icon[i], g.shortcut_color[i], ImVec2(p.x - s * .5f, p.y - s * .5f),
+                                         ImVec2(p.x + s * .5f, p.y + s * .5f), alpha)) {
+                const std::string n = std::to_string(i + 1);
+                const float fs = .045f * H;
+                const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, n.c_str());
+                dl->AddText(font, fs, ImVec2(p.x - ts.x * .5f, p.y - ts.y * .5f), IM_COL32(255, 255, 255, (int)(255 * alpha)), n.c_str());
+            }
+            continue;
+        }
+        const char *name = compass_name(bind);
+        const float fs = .028f * H;
+        const ImVec2 ts = font->CalcTextSizeA(fs, r * 1.8f, r * 1.8f, name);
+        dl->AddText(font, fs, ImVec2(p.x - ts.x * .5f, p.y - ts.y * .5f), IM_COL32(255, 255, 255, (int)(255 * alpha)), name, nullptr,
+                    r * 1.8f);
+    }
+}
 SDL_FRect hh_special_crop() {
     return SDL_FRect{HH_SPECIAL[0] / 320.0f, HH_SPECIAL[1] / 240.0f, (HH_SPECIAL[2] - HH_SPECIAL[0]) / 320.0f,
                      (HH_SPECIAL[3] - HH_SPECIAL[1]) / 240.0f};
@@ -5485,6 +5550,7 @@ void draw(State &s, float w, float h) {
     draw_world_map_button(dl, font);
     draw_hunt_hud(dl, font);
     draw_aim_crosshair(dl);
+    draw_pad_compass(dl, font);
 #endif
     if (s.edit) {
         draw_editor(dl, font, title, s, w, h);

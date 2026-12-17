@@ -118,6 +118,31 @@ void pc_mouse_rows(std::vector<Row>& r) {
         row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.run_uturn = v; }); };
         r.push_back(std::move(row));
     }
+    {
+        const std::vector<std::string> names = {en_es("Off", "Desactivado"), en_es("Do it as ZL is let go", "Al soltar ZL"),
+                                                en_es("Do it as the right stick is let go", "Al soltar el stick derecho"),
+                                                en_es("Do it as both are let go", "Al soltar los dos")};
+        Row row;
+        row.id = "pad.compass", row.title = en_es("Controller compass (ZL)", "Brújula del mando (ZL)"), row.key = "PadCompass";
+        const int sel = std::clamp(s.draft.compass, 0, 3);
+        row.value = names[sel];
+        row.adjust = [sel](int d) { s.draft.compass = (sel + d + 4) % 4; };
+        row.help = en_es("The touch screen's actions on a controller. In a hunt: R3 the target camera (the next monster), "
+                         "ZR the Special Attack, ZL held opens a compass of eight: the item shortcuts 1 to 4, the "
+                         "combine list, the weapon panel, the mark and the gestures, picked with the right stick. In a "
+                         "town: ZR the World Map, ZL held the World Map, Hunters for Hire, Guild Cards, Friends and "
+                         "Gestures. This says when the pick is done. Off: ZL, ZR and R3 as before.",
+                         "Las acciones de la pantalla táctil en el mando. En una cacería: R3 la cámara de objetivo (el "
+                         "siguiente monstruo), ZR el ataque especial, ZL mantenido abre una brújula de ocho: los atajos "
+                         "de objetos 1 a 4, la lista de combinación, el panel del arma, la marca y los gestos, elegidos "
+                         "con el stick derecho. En un pueblo: ZR el mapa del mundo, ZL mantenido el mapa del mundo, los "
+                         "cazadores a sueldo, las tarjetas de gremio, los amigos y los gestos. Esto dice cuándo se hace "
+                         "lo elegido. Desactivado: ZL, ZR y R3 como antes.");
+        Row copy = row;
+        row.menu = true;
+        row.activate = [copy, names, sel]() { choices(copy, names, sel, [](int v) { s.draft.compass = v; }); };
+        r.push_back(std::move(row));
+    }
     action(r, "pc.controls", en_es("List of the controls", "Lista de los controles"), []() {
         close_menu(g_open);
         pc_help_show();
@@ -140,6 +165,7 @@ void reset_pc_mouse() {
     s.draft.mouse_aim = f.mouse_aim;
     s.draft.pre_input = f.pre_input;
     s.draft.run_uturn = f.run_uturn;
+    s.draft.compass = f.compass;
     s.draft.cursor_style = f.cursor_style;
 }
 [[maybe_unused]] const bool pc_menu_mouse = menu_entry("controls/keys", 20, pc_mouse_rows, reset_pc_mouse, controls_keyboard_mouse);

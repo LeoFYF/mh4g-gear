@@ -266,3 +266,11 @@ Quick (0.2 s)	快（0.2 秒）
 Normal (0.3 s)	普通（0.3 秒）
 Wide (0.45 s)	大弯（0.45 秒）
 In a hunt, running with the weapon sheathed, pushing the opposite direction makes the hunter run round in a tight curve (to the left or the right) instead of stopping dead and turning. The time is for half a turn: a shorter one turns tighter. With two opposite keys held, the last one pressed wins.	狩猎中收刀奔跑时按反方向，猎人会向左或向右绕一个小弯跑回来，而不是先急停再转身。时间是转半圈所用的时间，越短弯越小。同时按住两个相反方向键时，以后按下的为准。
+Controller compass (ZL)	手柄罗盘（ZL）
+Do it as ZL is let go	松开 ZL 时执行
+Do it as the right stick is let go	右摇杆回中时执行
+Do it as both are let go	两者都松开后执行
+The touch screen's actions on a controller. In a hunt: R3 the target camera (the next monster), ZR the Special Attack, ZL held opens a compass of eight: the item shortcuts 1 to 4, the combine list, the weapon panel, the mark and the gestures, picked with the right stick. In a town: ZR the World Map, ZL held the World Map, Hunters for Hire, Guild Cards, Friends and Gestures. This says when the pick is done. Off: ZL, ZR and R3 as before.	用手柄做触摸屏上的操作。狩猎中：R3 = 目标镜头（切换下一只怪），ZR = 特殊攻击，按住 ZL 打开 8 格罗盘：道具快捷 1-4、调合列表、武器面板、标记、动作，用右摇杆选择。村子里：ZR = 世界地图，按住 ZL 打开罗盘：世界地图、雇佣猎人、公会卡、好友、动作。这里设置什么时候执行选中的格。关闭：ZL、ZR、R3 和以前一样。
+Combine	调合
+Weapon panel	武器面板
+Mark	标记
