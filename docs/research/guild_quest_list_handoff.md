@@ -11,7 +11,7 @@
 ## 2. 现状（回滚后）
 
 - 列表仍在下屏（和最初一样）。下屏复制到上屏的做法已取消。
-- 保留了按键（已在游戏里确认能用）：
+- 保留了按键（用户没有单独反馈按键是否好用）：
   - 全选 = 键盘 **Z** / 手柄 **ZL**；作者显示 = 键盘 **C** / 手柄 **ZR**。
   - 只在列表显示时生效；生效时这些键不传给游戏、也不触发其它绑定。实现方式是点下屏按钮中心：全选 (290,116)、作者显示 (290,151)（触摸屏 320×240 坐标，按钮 56×34，取自 1.2 布局 `ui532_all_check` / `ui532_mk_00`）。
   - 代码：`app_native/pc/pc_input.cpp`（`kGuildQuestKeys`、`pc_guild_quests_shown`、`pc_guild_quest_key`、`pc_guild_quest_pressed`），`app_native/controls.cpp`（`guild_quest_code`、`compass::trigger` 开头 ZL/ZR、`compass_trigger_ours`）。
