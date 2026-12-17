@@ -244,6 +244,8 @@ void pc_bind_help(int i, Row& row) {
         row.help = tr("Hunt: the Mark panel's tap (that panel must be in your touch panel layout).");
     if (i == BIND_GESTURE)
         row.help = tr("Hunt: the Gestures panel's tap (that panel must be in your touch panel layout).");
+    if (i == BIND_RESET_ORDER)
+        row.help = tr("Combining screen: its touch button Reset order (shown at the top screen's bottom left), as a tap on it. While that button shows, these keys do only this (the game's Y keeps its other keys). A controller's R does it there too.");
     if (i >= BIND_TOWN_CARDS && i <= BIND_TOWN_HIRE)
         row.help = en_es("In a town, opens it as the town's touch screen does (also in SELECT's list of the town's actions).",
                          "En un pueblo, lo abre como la pantalla táctil del pueblo (también está en la lista de acciones del "

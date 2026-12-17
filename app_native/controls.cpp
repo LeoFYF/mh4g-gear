@@ -413,9 +413,14 @@ void scan() {
 #ifndef __ANDROID__
 bool compass_trigger_ours(bool left);
 bool compass_r3_ours(SDL_GamepadButton b);
+// (MH4G) the controller's R while the combining screen's Reset order button shows: that button's (pc_reset_order_shown)
+bool reset_order_pad(SDL_Gamepad* p, SDL_GamepadButton b);
+bool reset_order_code(int code);  // (a key: below, with the keybinds)
 #else
+inline bool reset_order_code(int) { return false; }
 inline bool compass_trigger_ours(bool) { return false; }
 inline bool compass_r3_ours(SDL_GamepadButton) { return false; }
+inline bool reset_order_pad(SDL_Gamepad*, SDL_GamepadButton) { return false; }
 #endif
 
 // ---- buttons
@@ -464,7 +469,8 @@ u32 pad_held(SDL_Gamepad* p) {
         SDL_GAMEPAD_BUTTON_RIGHT_STICK};
     u32 b = 0;
     for (SDL_GamepadButton sb : buttons)
-        if (SDL_GetGamepadButton(p, sb) && !combo_bits(sb) && !compass_r3_ours(sb)) b |= button_bit(p, sb);  // (a combined button's: below)
+        if (SDL_GetGamepadButton(p, sb) && !combo_bits(sb) && !compass_r3_ours(sb) && !reset_order_pad(p, sb))
+            b |= button_bit(p, sb);  // (a combined button's: below)
     SDL_Joystick* joy = SDL_GetGamepadJoystick(p);
     for (int k = 0; k < kCombos; k++) {
         const int v = g_set.combo_pad[k];
@@ -587,6 +593,7 @@ bool bind_held(int b) {
                 if (SDL_GetTicks() < g_mod_until[code - SDL_SCANCODE_LCTRL] && tab_of(code) == t) return true;
                 continue;
             }
+            if (b != BIND_RESET_ORDER && reset_order_code(code)) continue;  // (the Reset order button's alone)
             if (code_held(code) && tab_of(code) == t) return true;
         }
     }
@@ -603,11 +610,20 @@ bool bind_has(int b, int code) {
         if (keys[k] == code) return true;
     return false;
 }
+#ifndef __ANDROID__
+// (MH4G, 2026-12-17) While the combining screen's Reset order button shows (pc_reset_order_shown), a key of its keybind
+// (Y by default) is that alone: no game button, no other keybind of the PC's (the game's Y keeps its other keys)
+bool reset_order_code(int code) {
+    if (!bind_has(BIND_RESET_ORDER, code)) return false;
+    return pc_reset_order_shown();
+}
+#endif
 // the right stick's click's buttons, as a controller's ([Controls] R3: the lock-on is no button, code_down)
 u32 rstick_bits() { return g_set.r3 == R3_L ? mh4n::kPadL : g_set.r3 == R3_ZL ? ZL_BIT : g_set.r3 == R3_ZR ? ZR_BIT : 0; }
 // what a key or a mouse button presses (several keybinds may share it)
 u32 code_bits(int code) {
     u32 b = 0;
+    if (reset_order_code(code)) return 0;
     for (int i = 0; i < BINDS; i++) {
         if (!bind_has(i, code)) continue;
 #ifndef __ANDROID__
@@ -1254,6 +1270,9 @@ bool compass_trigger_ours(bool left) {
     return left ? compass::g_open != COMPASS_NONE : compass::g_zr_ours;
 }
 bool compass_r3_ours(SDL_GamepadButton b) { return b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && compass::place() == COMPASS_HUNT; }
+bool reset_order_pad(SDL_Gamepad* p, SDL_GamepadButton b) {
+    return !ui_settings_open() && !combo_bits(b) && button_bit(p, b) == mh4n::kPadR && pc_reset_order_shown();
+}
 #endif
 
 // ---- the test script (MH4U_TEST_INPUT)
@@ -1442,6 +1461,10 @@ void code_down(int code) {
     if (bind_has(BIND_ITEM_LEFT, code)) touch_item_key(-1);
     if (bind_has(BIND_ITEM_RIGHT, code)) touch_item_key(1);
 #ifndef __ANDROID__
+    if (reset_order_code(code)) {  // (the combining screen's Reset order: that alone)
+        pc_bind_pressed(BIND_RESET_ORDER);
+        return;
+    }
     for (int i = BIND_HELP; i < BINDS; i++)  // (the PC's own: the controls' list, the touch screen's shortcuts)
         if (bind_has(i, code)) pc_bind_pressed(i);
 #endif
@@ -1928,6 +1951,11 @@ bool controls_event(const SDL_Event& e) {
         if (chord(p->pad, b)) return true;
 #ifndef __ANDROID__
         if (compass::r3_down(b)) return true;  // (a hunt: R3 the target camera's next, as the keyboard's Y)
+        if (reset_order_pad(p->pad, b)) {  // (the combining screen: R its Reset order button)
+            std::fprintf(stderr, "[input] controller R: reset order\n");
+            pc_bind_pressed(BIND_RESET_ORDER);
+            return true;
+        }
 #endif
         // (1.0.2) in the Smithy, with a weapon shown, the right stick's click opens the weapon tree and closes it (no
         // lock-on in a town; weapon_tree_ui.h)
@@ -2449,6 +2477,7 @@ Keybinds controls_default_binds() {
     set(BIND_TOWN_GESTURES, {SDL_SCANCODE_G});
     set(BIND_FREE_MOUSE, {SDL_SCANCODE_F3}), set(BIND_SWAP_SCREENS, {SDL_SCANCODE_F4});
     set(BIND_WHEEL_MODE, {SDL_SCANCODE_F6}), set(BIND_DUMP_MENU, {SDL_SCANCODE_F8}), set(BIND_WATCH, {SDL_SCANCODE_F9}), set(BIND_WORLD_MAP, {SDL_SCANCODE_M});  // (a diagnostic: the open game menu's layouts to menu_dump_<n>.txt)
+    set(BIND_RESET_ORDER, {SDL_SCANCODE_Y});  // (the combining screen's Reset order, in both sets)
     // (two sets, Town's in keys and Hunt's in hunt: Town has the left click A, the right click B, Space and F A; Hunt the
     // left click X, the right click A, Space B (the roll), the side buttons R)
     std::memcpy(b.hunt, b.keys, sizeof b.hunt);

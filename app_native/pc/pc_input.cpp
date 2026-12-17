@@ -160,6 +160,7 @@ std::vector<Line> keyboard_lines() {
     row(L("Special attack (hunt)", "Ataque especial (cacería)"), keys_of(b, BIND_SPECIAL_ATTACK));
     row(L("Mark (hunt)", "Marca (cacería)"), keys_of(b, BIND_MARK));
     row(L("Gestures (hunt)", "Gestos (cacería)"), keys_of(b, BIND_GESTURE));
+    row(L("Combine: reset order", "Combinar: orden inicial"), keys_of(b, BIND_RESET_ORDER));
     if (!keys_of(b, BIND_L).empty())
         row(L("L held + wheel: X / B (hunt)", "L mantenido + rueda: X / B (cacería)"), keys_of(b, BIND_L, " / ") + " + " + L("Wheel", "Rueda"));
     row(L("World map", "Mapa del mundo"), keys_of(b, BIND_WORLD_MAP));
@@ -320,7 +321,54 @@ std::string pc_bind_label(int bind) {
     return "";
 }
 
+// (onescreen.cpp's COMBINE_LISTS and RESET_ORDER; its place there: 0.32 of its size at 8,194 - 64,210 of the top screen)
+constexpr std::uint32_t kCombineLists[3] = {0xDE1AC958u, 0x31276CB8u, 0x43E1A880u}, kResetOrder = 0xB386A59Eu;
+constexpr float kResetOrderTop[4] = {8, 194, 64, 210};
+bool pc_reset_order_shown(float* top) {
+    static Uint64 at = 0;
+    static bool shown = false, on_top = false;
+    const Uint64 now = SDL_GetTicks();
+    if (!at || now - at >= 100) {
+        at = now;
+        shown = on_top = false;
+        if (Port::Hooks::Mh4gMenus()) {
+            std::vector<std::uint32_t> groups;
+            Port::Hooks::Mh4gSceneGroups(&groups);
+            // (either screen: the high bit is the touch screen's)
+            auto has = [&groups](std::uint32_t h) {
+                return std::binary_search(groups.begin(), groups.end(), h) ||
+                       std::binary_search(groups.begin(), groups.end(), h ^ 0x80000000u);
+            };
+            shown = has(kResetOrder) && has(kCombineLists[0]) && has(kCombineLists[1]) && has(kCombineLists[2]);
+            on_top = shown && std::binary_search(groups.begin(), groups.end(), kResetOrder);
+        }
+    }
+    if (top) {
+        std::copy(std::begin(kResetOrderTop), std::end(kResetOrderTop), top);
+        if (!on_top) top[0] = top[2] = -1;  // (on the touch screen: not on the top one)
+    }
+    return shown;
+}
+
 void pc_bind_pressed(int bind) {
+    if (bind == BIND_RESET_ORDER) {
+        if (!pc_reset_order_shown()) {
+            std::fprintf(stderr, "[input] reset order: not now (no combining screen with its button)\n");
+            return;
+        }
+        // (a tap at its middle on the touch screen: through the projection the game's group is drawn with, as the menu
+        // mouse reads it; else where that projection puts it, 93, 57)
+        int x = 93, y = 57;
+        Port::Hooks::ProjectedTouch hit;
+        const float cx = (kResetOrderTop[0] + kResetOrderTop[2]) * .5f, cy = (kResetOrderTop[1] + kResetOrderTop[3]) * .5f;
+        const bool read = Port::Hooks::Mh4gProjectedTouchAt(cx, cy, &hit) && hit.group == kResetOrder;
+        if (read) x = hit.touch_x, y = hit.touch_y;
+        g_tap_x = std::clamp(x, 0, 319), g_tap_y = std::clamp(y, 0, 239);
+        g_tap_until = SDL_GetTicks() + kTapMs;
+        std::fprintf(stderr, "[input] reset order: a tap at %d, %d (%s)\n", g_tap_x, g_tap_y,
+                     read ? "its projection" : "its place");
+        return;
+    }
     if (bind == BIND_HELP) {
         help_set(!g_help, "its key");
         return;

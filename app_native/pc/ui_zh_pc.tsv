@@ -274,3 +274,6 @@ The touch screen's actions on a controller. In a hunt: R3 the target camera (the
 Combine	调合
 Weapon panel	武器面板
 Mark	标记
+Combining: reset order	调合：返回默认顺序
+Combine: reset order	调合：返回默认顺序
+Combining screen: its touch button Reset order (shown at the top screen's bottom left), as a tap on it. While that button shows, these keys do only this (the game's Y keeps its other keys). A controller's R does it there too.	调合画面：点一下触屏上的「返回默认顺序」按钮（显示在上屏左下）。这个按钮显示时，这些键只做这件事（游戏的 Y 还在其他键上）。手柄在这里按 R 也是这个。

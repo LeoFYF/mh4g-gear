@@ -247,6 +247,95 @@ constexpr int HELD_QUESTS_BLOCK = -3;
 constexpr u32 CANTEEN_COST = 0xEDB00E3Eu;  // (the last frame's: some touch-screen content on the top screen)  // (a group of no block, moved only while a touch page is shown)
 constexpr u32 MODE_TOWN = 2;
 std::string unmoved_line;
+// (MH4G, the player's ask of 2026-12-17) The keys' help the touch screen shows under its D-pad (ui006_key_assign: "(Y)
+// Skill list, (X) Sort, START Camera"): while a menu's description panel shows (ui006_help00 / 01) and the table leaves
+// it on the touch screen (the item box's lists, the pouch, the combining from the pouch, the box's own menu) or puts it
+// over the box's top middle ("box with panels": the equipment box), it goes to the top screen's bottom left at 3/4, as
+// the game's My Set screen has it; the top screen's left column (its groups left of the middle, narrower than half the
+// screen) is drawn smaller about its top left so its foot clears the help (the player's picture of the equipment box)
+constexpr u32 HELP_PANELS[] = {0xAA4CB539u /* ui006_help00 */, 0xDD4B85AFu /* ui006_help01 */};
+constexpr u32 BOX_PANELS_WHEN = 0x1218BDA0u;  // ui034_b_waku00: the table's "box with panels" rule's one name
+constexpr float KEY_HELP_SCALE = 0.75f, KEY_HELP_LEFT = 4.0f, KEY_HELP_FOOT = 238.0f, KEY_HELP_GAP = 2.0f;
+constexpr float LEFT_COLUMN_RIGHT = 215.0f, LEFT_COLUMN_MIN_SCALE = 0.6f;
+std::string key_help_said;
+/// Each group's own place (its constants' first two floats, layout units), as the last frame's draw had them
+/// (ObjectConstants): the root of its panes is the screen's middle less it
+struct GroupPlace {
+    float x = 0, y = 0;
+};
+std::unordered_map<u32, GroupPlace> places_seen, places;  // group address -> place (this frame's draws, the last's)
+
+/// A box in a screen's pixels (x0 == x1: none)
+struct Extent {
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    bool ok = false;
+    void add(float a0, float b0, float a1, float b1) {
+        if (!ok) x0 = a0, y0 = b0, x1 = a1, y1 = b1, ok = true;
+        else x0 = std::min(x0, a0), y0 = std::min(y0, b0), x1 = std::max(x1, a1), y1 = std::max(y1, b1);
+    }
+};
+float PlaceFloat(RCtx* ctx, u32 a) {
+    const float f = F(ctx, a);
+    return f == f && f > -8192.0f && f < 8192.0f ? f : 0.0f;
+}
+bool PanePointer(u32 p) {  // (as hooks.cpp's DataPointer)
+    return (p & 3) == 0 && ((p >= 0x00100000 && p < 0x01200000) || (p >= 0x08000000 && p < 0x10000000) ||
+                            (p >= 0x14000000 && p < 0x1c000000) || (p >= 0x30000000 && p < 0x38000000));
+}
+/// The shown sprites' box of the panes from `pane` on (its siblings and their children), in the screen's pixels
+/// (`centre` its middle's x), as hooks.cpp's WalkPanes reads them (MH4G 1.2's panes: a sprite's data + 0x10 place, + 0x20
+/// size, + 0x28 scale, + 0x40 colours, + 0x54 alpha, + 0x58 flags (bit 7 shown, bits 0-3 origin); a null's + 0x00
+/// place, + 0x10 scale, + 0x20 alpha; a text's + 0x18 place; places are layout units from the parent's, x to the left, y
+/// up, a null's scale its children's)
+void PanesExtent(RCtx* ctx, u32 pane, float x, float y, float sx, float sy, bool shown, int depth, float centre,
+                 Extent& box) {
+    for (int n = 0; PanePointer(pane) && n < 512; ++n, pane = rd32(ctx, pane + PANE_NEXT)) {
+        const u32 data = rd32(ctx, pane + PANE_DATA);
+        const u8 kind = static_cast<u8>(rd8(ctx, pane + PANE_KIND));
+        const bool sprite = kind == 0, null = kind == 1, text = kind == 2;
+        float px = 0, py = 0, scx = 1, scy = 1, w = 0, h = 0;
+        u32 origin = 0;
+        bool own = true;
+        if (PanePointer(data) && (sprite || null || text)) {
+            const u32 at = text ? 0x18 : sprite ? 0x10 : 0x00;
+            px = PlaceFloat(ctx, data + at), py = PlaceFloat(ctx, data + at + 4);
+            if (sprite) {
+                w = PlaceFloat(ctx, data + 0x20), h = PlaceFloat(ctx, data + 0x24);
+                scx = PlaceFloat(ctx, data + 0x28), scy = PlaceFloat(ctx, data + 0x2c);
+                const u32 flags = rd32(ctx, data + 0x58);
+                origin = flags & 0x0f;
+                bool clear = true;
+                for (u32 i = 0; i < 4 && clear; ++i) clear = rd8(ctx, data + 0x40 + 4 * i + 3) == 0;
+                own = (flags & 0x80) && !clear && !(F(ctx, data + 0x54) <= 0.0f);
+            } else if (null) {
+                scx = PlaceFloat(ctx, data + 0x10), scy = PlaceFloat(ctx, data + 0x14);
+                own = !(F(ctx, data + 0x20) <= 0.0f);
+            }
+        }
+        const bool on = shown && own;
+        const float cx = x + sx * px, cy = y + sy * py;
+        if (sprite && on && w > 0 && h > 0) {
+            const float ww = w * scx * sx, hh = h * scy * sy;
+            const float fx = origin > 8 ? 0.0f : static_cast<float>(origin / 3) / 2.0f;
+            const float fy = origin > 8 ? 0.0f : static_cast<float>(origin % 3) / 2.0f;
+            const float ax = centre - cx - fx * ww, ay = 120.0f - cy - fy * hh;
+            const float a0 = std::min(ax, ax + ww), a1 = std::max(ax, ax + ww), b0 = std::min(ay, ay + hh),
+                        b1 = std::max(ay, ay + hh);
+            if (a1 - a0 >= 1 && b1 - b0 >= 1) box.add(a0, b0, a1, b1);
+        }
+        const u32 child = rd32(ctx, pane + PANE_CHILD);
+        if (on && PanePointer(child) && depth < 12)
+            PanesExtent(ctx, child, cx, cy, null ? sx * scx : sx, null ? sy * scy : sy, on, depth + 1, centre, box);
+    }
+}
+/// A group's shown box in its own screen's pixels (`centre` that screen's middle)
+Extent GroupExtent(RCtx* ctx, u32 group, float centre) {
+    Extent box;
+    const auto it = places.find(group);
+    const GroupPlace p = it != places.end() ? it->second : GroupPlace{};
+    PanesExtent(ctx, rd32(ctx, group + GROUP_FIRST_PANE), p.x, p.y, 1.0f, 1.0f, true, 0, centre, box);
+    return box;
+}
 
 int NameIndex(u32 hash) {
     const auto* begin = std::begin(Table::kNames);
@@ -438,11 +527,69 @@ void Cut(RCtx* ctx, u32 draw, bool cut) {
     }
 }
 
+/// (the key help at the bottom left) The top screen's left column drawn smaller about its top left, so that its foot
+/// clears the help's top (`top`; the help reaches `right`): each group drawn on the top screen this frame (its screen
+/// as written, shown, not the help) whose box there is left of LEFT_COLUMN_RIGHT and narrower than it is in the column;
+/// their moves (this frame's, or none) get the column's scale on top. Says so in the log when it changes
+std::string LeftColumnClear(RCtx* ctx, u32 list, u32 count, u32 key_help, float top, float right, bool first) {
+    struct Member {
+        u32 group;
+        float centre;
+        Move move;
+    };
+    std::vector<Member> column;
+    Extent all;
+    bool under = false;  // (one of them reaches down past the help's top, over its width)
+    for (u32 i = 0; i < count; ++i) {
+        const u32 group = rd32(ctx, list + 4 * i);
+        if (group == 0 || group == key_help) continue;
+        const u32 flags = rd32(ctx, group + GROUP_FLAGS);
+        if (!(flags & GROUP_SHOWN) || ((flags & VIEW_MASK) >> VIEW_SHIFT) != VIEW_TOP) continue;
+        const auto n = notes.find(group);
+        const bool from_touch = n != notes.end() && n->second.hash == rd32(ctx, group) && n->second.view &&
+                                n->second.game_view == VIEW_TOUCH;
+        const float centre = from_touch ? 160.0f : 200.0f;
+        const Extent b = GroupExtent(ctx, group, centre);
+        if (!b.ok) continue;
+        const auto mv = moves.find(group);
+        const Move m = mv != moves.end() ? mv->second : Move{1.0f, 0.0f, 0.0f};
+        // (on the top screen: s * (b - centre) + 200 + tx, s * (b - 120) + 120 + ty)
+        const float x0 = m.scale * (b.x0 - centre) + 200 + m.tx, x1 = m.scale * (b.x1 - centre) + 200 + m.tx;
+        const float y0 = m.scale * (b.y0 - 120) + 120 + m.ty, y1 = m.scale * (b.y1 - 120) + 120 + m.ty;
+        if (x1 > LEFT_COLUMN_RIGHT || x1 - x0 > LEFT_COLUMN_RIGHT || y1 - y0 > 236.0f) continue;
+        if (x1 <= 0 || y1 <= 0 || x0 >= 400 || y0 >= 240) continue;  // (parked off the screen)
+        column.push_back(Member{group, centre, m});
+        all.add(x0, y0, x1, y1);
+        under |= y1 > top - KEY_HELP_GAP && x0 < right;
+    }
+    float k = 1.0f;
+    if (all.ok && under && all.y1 > all.y0) k = std::clamp((top - KEY_HELP_GAP - all.y0) / (all.y1 - all.y0),
+                                                          LEFT_COLUMN_MIN_SCALE, 1.0f);
+    if (k < 0.999f) {
+        // p' = left + k * (p - left): scale k * s, 200 + tx' = k * (200 + tx) + (1 - k) * left (y the same about the top)
+        for (const Member& c : column) {
+            const Move& m = c.move;
+            moves[c.group] = Move{k * m.scale, k * (200.0f + m.tx) + (1.0f - k) * all.x0 - 200.0f,
+                                  k * (120.0f + m.ty) + (1.0f - k) * all.y0 - 120.0f};
+        }
+    }
+    // (the log: when the help's size or the column's scale changes, the first 100 times)
+    static int logged = 0;
+    const std::string said = fmt::format("{:.0f} {:.0f} {:.2f}", top, right, k);
+    if (said == key_help_said || logged >= 100) return {};
+    key_help_said = said;
+    ++logged;
+    return fmt::format("{}one screen: the keys' help at the bottom left (its top {:.0f}, right {:.0f}); the left column "
+                       "{} group(s) at {:.0f},{:.0f}-{:.0f},{:.0f}, drawn at {:.2f}",
+                       first ? "" : "; ", top, right, column.size(), all.x0, all.y0, all.x1, all.y1, k);
+}
+
 }  // namespace
 
 std::string Frame(RCtx* ctx, bool on, bool wide) {
     copies.clear();
     roster_kept = false;  // (a new frame's: ScaleObject makes them with the mode off too)
+    places.swap(places_seen), places_seen.clear();
     if (!on) {
         if (was_on) {
             GiveAllBack(ctx);
@@ -479,6 +626,8 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
     bool quest_list = false;     // (one of QUEST_LISTS shown)
     bool held_quests = false;    // (one of HELD_QUESTS shown)
     bool canteen_cost = false;   // (CANTEEN_COST shown)
+    u32 key_help = 0;            // (MH4G: ui006_key_assign, shown)
+    bool help_panel = false;     // (one of HELP_PANELS shown)
     int combine = 0;             // (how many of COMBINE_LISTS shown: 3 the combining screen (from the pouch: no sort, 2
                                  // lines of words in the box, left alone))
     for (u32 i = 0; i < count; ++i) {
@@ -492,6 +641,8 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
             combine += std::find(std::begin(COMBINE_LISTS), std::end(COMBINE_LISTS), hash) != std::end(COMBINE_LISTS);
             held_quests |= std::find(std::begin(HELD_QUESTS), std::end(HELD_QUESTS), hash) != std::end(HELD_QUESTS);
             canteen_cost |= hash == CANTEEN_COST;
+            if (hash == KEY_ASSIGN) key_help = group;
+            help_panel |= std::find(std::begin(HELP_PANELS), std::end(HELP_PANELS), hash) != std::end(HELP_PANELS);
         }
         if (jpn && std::find(std::begin(HELD_QUESTS), std::end(HELD_QUESTS), hash) != std::end(HELD_QUESTS)) {
             placed.emplace_back(group, HELD_QUESTS_BLOCK);
@@ -566,6 +717,15 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (touch_page || (it != notes.end() && (it->second.view || it->second.priority)))
             placed.emplace_back(group, TOUCH_PAGE_BLOCK);
     }
+    // (the key help's rule: the table's "box with panels" in force on the description panel's channel)
+    bool box_panels = false;
+    if (chosen[2] >= 0) {
+        const Table::Screen& sc = Table::kScreens[chosen[2]];
+        box_panels = sc.any_count == 1 && Table::kNames[Table::kTerms[sc.any_first]].hash == BOX_PANELS_WHEN;
+    }
+    const bool key_help_wanted = jpn && key_help != 0 && help_panel && combine != 3 && !touch_page;
+    bool key_help_moved = false;
+    float key_help_top = KEY_HELP_FOOT, key_help_right = KEY_HELP_LEFT;
     bool content_now = false;
     const u32 town_control = jpn ? rd32(ctx, GAME_CONTROL) : 0;
     // (out of quests: the town, and the save select before it - no game control there yet)
@@ -618,6 +778,22 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.32f, {-142.7f, -142.7f}, 102.2f};
         if (jpn && combine == 3 && hash == KEY_ASSIGN)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.5f, {-215.0f, -215.0f}, 89.0f};
+        if (key_help_wanted && group == key_help && (!(place.flags & F_TOP) || box_panels) &&
+            !(place.flags & F_HIDDEN)) {
+            const float centre = note.game_view == VIEW_TOUCH ? 160.0f : 200.0f;
+            const Extent b = GroupExtent(ctx, group, centre);
+            if (b.ok && b.x1 - b.x0 < 320 && b.y1 - b.y0 < 200) {
+                // (top: s * (p - centre) + 200 + tx, s * (p - 120) + 120 + ty; its left at KEY_HELP_LEFT, its foot at
+                // KEY_HELP_FOOT)
+                const float s = KEY_HELP_SCALE;
+                const float tx = KEY_HELP_LEFT - 200.0f - s * (b.x0 - centre);
+                const float ty = KEY_HELP_FOOT - 120.0f - s * (b.y1 - 120.0f);
+                place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, s, {tx, tx}, ty};
+                key_help_moved = true;
+                key_help_top = KEY_HELP_FOOT - s * (b.y1 - b.y0);
+                key_help_right = KEY_HELP_LEFT + s * (b.x1 - b.x0);
+            }
+        }
         if (block == HELD_QUESTS_BLOCK && held_quests)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 40, 0.72f, {-80.8f, -80.8f}, -17.0f};
         if (jpn && canteen_cost && hash == 0x5547DCD4u && (place.flags & F_TOP))
@@ -685,6 +861,8 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (want == VIEW_TOP) HidePanes(ctx, group);
     }
     touch_content_up = content_now;
+    if (key_help_moved) line += LeftColumnClear(ctx, list, count, key_help, key_help_top, key_help_right, line.empty());
+    else if (!key_help_said.empty()) key_help_said.clear();
     // the panes hidden before: shown again once their group is no longer on the top screen (forgotten if it is gone)
     for (auto it = hidden.begin(); it != hidden.end();) {
         Hidden& h = it->second;
@@ -783,7 +961,8 @@ bool Apply(RCtx* ctx, u32 object, u32 draw, const Move& m) {
 }  // namespace
 
 void ObjectConstants(RCtx* ctx, u32 object, u32 draw, u32 constants, u32 screen) {
-    (void)constants;
+    if (constants != 0 && places_seen.size() < 1024)
+        places_seen[object] = GroupPlace{PlaceFloat(ctx, constants), PlaceFloat(ctx, constants + 4)};
     const u32 block = rd32(ctx, draw + CDRAW_VIEWPORT);
     const auto it = screen == 0 ? moves.find(object) : moves.end();
     if (it == moves.end()) {

@@ -106,6 +106,10 @@ enum Bind {
     // (2026-12-14) the touch screen's Special Attack button (its top bar's right), the Mark panel's tap, the Gestures
     // panel's tap
     BIND_SPECIAL_ATTACK, BIND_MARK, BIND_GESTURE,
+    // (2026-12-17, MH4G) the combining screen's touch button "Reset order" (ui002_custum, shown on the top screen's
+    // bottom left): Y by default, on both sets - while that button shows, its keys are this alone (the game's Y keeps
+    // its other keys); a controller's R is it then too (pc_reset_order_shown)
+    BIND_RESET_ORDER,
 #endif
     BINDS
 };
@@ -118,7 +122,7 @@ inline constexpr const char* kBindNames[BINDS] = {
 #ifndef __ANDROID__
     "Run", "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
     "HuntersForHire", "FreeMouse", "SwapScreens", "DumpMenu", "WheelMode", "Watch", "WorldMap", "TouchCorner", "TargetCamera",
-    "CombineList", "WeaponPanel", "SpecialAttack", "MarkPanel", "GesturePanel",
+    "CombineList", "WeaponPanel", "SpecialAttack", "MarkPanel", "GesturePanel", "ResetOrder",
 #endif
 };
 constexpr int kBindKeys = 3;  // (three: O and F were both A before there were keybinds, and the right click joins them)

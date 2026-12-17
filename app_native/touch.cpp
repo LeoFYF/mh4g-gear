@@ -5139,6 +5139,23 @@ void draw_world_map_button(ImDrawList *dl, ImFont *font) {
     }
 }
 
+// (MH4G, the PC; the player's ask of 2026-12-17) The combining screen's Reset order button (the touch screen's, at the
+// top screen's bottom left: onescreen.cpp) with its key just right of it, as the town's buttons have theirs: the
+// controller's R when a controller was used last (R taps it then: controls.cpp), else the keyboard's key of its keybind
+// (Y by default: pc_input.cpp)
+void draw_reset_order_key(ImDrawList *dl, ImFont *font) {
+    float box[4];
+    if (g_s.edit || g_top.w <= 0 || g_top.h <= 0 || !pc_reset_order_shown(box) || box[0] < 0) return;
+    const std::string key = controls_last_device() == 2 ? std::string("R") : pc_bind_label(BIND_RESET_ORDER);
+    if (key.empty()) return;
+    ImFont *f = g_ui_key_font ? g_ui_key_font : font;
+    // (the menus' 400 x 240 stretched over the top screen's picture: hooks.cpp)
+    const float sx = g_top.w / 400.0f, sy = g_top.h / 240.0f;
+    const float fs = .03f * g_top.h;
+    const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, key.c_str());
+    game_key_cap(dl, f, g_top.x + box[2] * sx + .006f * g_top.h + ts.x, g_top.y + (box[1] + box[3]) * .5f * sy, fs, key);
+}
+
 // (MH4G, the PC) The hunt's HUD from the touch screen: while a hunt's small touch panels are up and the touch screen is
 // hidden, its panels' own pictures (pc_main.cpp draws them: touch_hunt_hud_pieces) at the top screen's edges, where the
 // player marked them: the target camera's monster icons at the top right (one per large monster, the one locked onto
@@ -5548,6 +5565,7 @@ void draw(State &s, float w, float h) {
     pics_sweep();  // (the players' pictures no longer shown given back)
 #ifndef __ANDROID__
     draw_world_map_button(dl, font);
+    draw_reset_order_key(dl, font);
     draw_hunt_hud(dl, font);
     draw_aim_crosshair(dl);
     draw_pad_compass(dl, font);
