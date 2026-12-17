@@ -686,7 +686,48 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         const bool yes_no = rd8(ctx, PROMPT_OWNER + PROMPT_BOUND) != 0 && rd8(ctx, PROMPT_OWNER + PROMPT_KIND0) == 3 &&
                             rd8(ctx, PROMPT_OWNER + PROMPT_KIND1) == 6;
         if (const int n = NameIndex(PSEUDO_PROMPT); n >= 0) shown[n] = yes_no;
-        prompt_open.store(yes_no, std::memory_order_relaxed);
+        // (2026-12-17, the player's picture: the Delete's message - a black box with its words mid-screen, the game's
+        // top-screen window, not the yes / no box - came under the list's picture) While the guild quest list shows,
+        // any other top-screen group drawing over the picture's place (4,60 - 234,180) counts as a box up too
+        bool covered = false;
+        if (jpn && held_quests) {
+            static const u32 kNotBox[] = {
+                0x6025639Fu, 0x6AE3E885u, 0x41947633u, 0x4FE7D074u, 0x537D5602u, 0xFD8508E7u, 0xD0E3AF63u,  // ui510
+                0xEEBBF9F7u, 0x5547DCD4u, 0x2240EC42u, 0x3A59C5D9u, 0xAA4CB539u, 0xDD4B85AFu, 0x5969BF97u,
+                0x58F49C97u, 0x8C55CD13u, 0xA45BBB3Fu, 0xBB49BDF8u,                                        // ui006
+                QUEST_PAGE_ARROWS, 0x0FB36EDEu /* ui411_ticket_0 */, 0x44C3F6EBu /* ui014 */};
+            static u32 said_hash = 0;
+            u32 cover_hash = 0;
+            Extent cover_box;
+            for (u32 i = 0; i < count && !covered; ++i) {
+                const u32 group = rd32(ctx, list + 4 * i);
+                if (group == 0) continue;
+                const u32 flags = rd32(ctx, group + GROUP_FLAGS);
+                if (!(flags & GROUP_SHOWN) || ((flags & VIEW_MASK) >> VIEW_SHIFT) != VIEW_TOP) continue;
+                const u32 hash = rd32(ctx, group);
+                if (std::find(std::begin(kNotBox), std::end(kNotBox), hash) != std::end(kNotBox)) continue;
+                if (std::find(std::begin(HELD_QUESTS), std::end(HELD_QUESTS), hash) != std::end(HELD_QUESTS)) continue;
+                if (const auto it = notes.find(group); it != notes.end() && it->second.view &&
+                                                       it->second.game_view != VIEW_TOP)
+                    continue;  // (a touch-screen group this file sent up)
+                const Extent e = GroupExtent(ctx, group, 200.0f);
+                if (!e.ok || (e.x1 - e.x0 >= 360 && e.y1 - e.y0 >= 200)) continue;  // (none, or a whole-screen backdrop)
+                const float w = std::min(e.x1, 234.0f) - std::max(e.x0, 4.0f), h = std::min(e.y1, 180.0f) - std::max(e.y0, 60.0f);
+                if (w >= 40 && h >= 30) covered = true, cover_hash = hash, cover_box = e;
+            }
+            if (cover_hash != said_hash) {
+                said_hash = cover_hash;
+                static int logged = 0;
+                if (logged++ < 50)
+                    line += cover_hash ? fmt::format("{}one screen: over the guild quest list's picture: group {:08X} at "
+                                                     "{:.0f},{:.0f}-{:.0f},{:.0f} (the picture hidden)",
+                                                     line.empty() ? "" : "; ", cover_hash, cover_box.x0, cover_box.y0,
+                                                     cover_box.x1, cover_box.y1)
+                                       : fmt::format("{}one screen: nothing over the guild quest list's picture",
+                                                     line.empty() ? "" : "; ");
+            }
+        }
+        prompt_open.store(yes_no || covered, std::memory_order_relaxed);
         // (the log: the yes / no box's coming and going while the guild quest list shows, the first 50 times)
         static bool said = false;
         static int logged = 0;
