@@ -1154,6 +1154,102 @@ bool r3_down(SDL_GamepadButton b) {
     return true;
 }
 }  // namespace compass
+// ---- (the PC, a test) A controller of SDL's own (a virtual gamepad) played from a file, for testing the controller's
+// paths with no controller at hand: MH4G_PAD_TEST=<a file's path>. The gamepad is attached at the first turn of the
+// loop; then every half second the file is looked for, and once there its steps are played and it is renamed to
+// <path>.done (another can then be dropped). A step a line: "<wait ms> button <name> <0|1>" or "<wait ms> axis <name>
+// <value>" (the wait after the step before; names as SDL's mappings: a, b, x, y, leftshoulder, rightstick, start, ...;
+// leftx, lefty, rightx, righty, lefttrigger, righttrigger), the value -1 .. 1 for a stick (y: -1 up), 0 .. 1 for a
+// trigger; "#" a comment. Its buttons are by place, as any controller's (SDL's south = the game's B). Log "[pad test]"
+namespace padtest {
+struct Step {
+    Uint64 wait;
+    bool axis;
+    int index;
+    float value;
+};
+const char* g_path = nullptr;
+SDL_Joystick* g_joy = nullptr;
+std::vector<Step> g_steps;
+size_t g_next = 0;
+Uint64 g_at = 0, g_looked = 0;
+void load(const char* path) {
+    std::ifstream in(path);
+    if (!in) return;
+    std::vector<Step> steps;
+    std::string line;
+    int n = 0;
+    while (std::getline(in, line)) {
+        n++;
+        if (const size_t h = line.find('#'); h != std::string::npos) line.resize(h);
+        std::istringstream ss(line);
+        long long wait;
+        std::string kind, name;
+        float value;
+        if (!(ss >> wait)) continue;
+        if (!(ss >> kind >> name >> value)) {
+            std::fprintf(stderr, "[pad test] line %d: not <wait> button|axis <name> <value>\n", n);
+            continue;
+        }
+        Step s{static_cast<Uint64>(std::max(0LL, wait)), kind == "axis", -1, value};
+        s.index = s.axis ? static_cast<int>(SDL_GetGamepadAxisFromString(name.c_str()))
+                         : static_cast<int>(SDL_GetGamepadButtonFromString(name.c_str()));
+        if (s.index < 0) {
+            std::fprintf(stderr, "[pad test] line %d: no %s named %s\n", n, s.axis ? "axis" : "button", name.c_str());
+            continue;
+        }
+        steps.push_back(s);
+    }
+    in.close();
+    const std::string done = std::string(path) + ".done";
+    std::remove(done.c_str());
+    std::rename(path, done.c_str());
+    g_steps = std::move(steps), g_next = 0, g_at = SDL_GetTicks();
+    std::fprintf(stderr, "[pad test] %zu steps from %s\n", g_steps.size(), path);
+}
+void poll() {
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        g_path = SDL_getenv("MH4G_PAD_TEST");
+        if (!g_path || !*g_path) return void(g_path = nullptr);
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        desc.name = "MH4G pad test";
+        const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+        g_joy = id ? SDL_OpenJoystick(id) : nullptr;
+        std::fprintf(stderr, "[pad test] virtual gamepad %s (%s); steps from %s\n", g_joy ? "attached" : "not attached",
+                     g_joy ? "ok" : SDL_GetError(), g_path);
+        if (!g_joy) g_path = nullptr;
+        return;
+    }
+    if (!g_path) return;
+    const Uint64 now = SDL_GetTicks();
+    if (g_next >= g_steps.size()) {
+        if (now - g_looked >= 500) g_looked = now, load(g_path);
+        return;
+    }
+    while (g_next < g_steps.size() && now - g_at >= g_steps[g_next].wait) {
+        const Step& s = g_steps[g_next++];
+        g_at += s.wait;
+        if (s.axis) {
+            const bool trigger = s.index == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || s.index == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+            const float v = std::clamp(s.value, trigger ? 0.0f : -1.0f, 1.0f);
+            const int raw = trigger ? static_cast<int>(-32768 + v * 65535) : static_cast<int>(v * 32767);
+            SDL_SetJoystickVirtualAxis(g_joy, s.index, static_cast<Sint16>(std::clamp(raw, -32768, 32767)));
+            std::fprintf(stderr, "[pad test] axis %s %.2f\n", SDL_GetGamepadStringForAxis((SDL_GamepadAxis)s.index), v);
+        } else {
+            SDL_SetJoystickVirtualButton(g_joy, s.index, s.value != 0);
+            std::fprintf(stderr, "[pad test] button %s %s\n", SDL_GetGamepadStringForButton((SDL_GamepadButton)s.index),
+                         s.value != 0 ? "down" : "up");
+        }
+        if (g_next == g_steps.size()) std::fprintf(stderr, "[pad test] done\n");
+    }
+}
+}  // namespace padtest
 bool compass_trigger_ours(bool left) {
     return left ? compass::g_open != COMPASS_NONE : compass::g_zr_ours;
 }
@@ -2021,6 +2117,9 @@ void pad_capture_poll() {
 }  // namespace
 
 ControlsInput controls_input(std::uint32_t game_frame) {
+#ifndef __ANDROID__
+    padtest::poll();  // (MH4G_PAD_TEST: a virtual controller played from a file)
+#endif
     pad_capture_poll();
     input_report();
     kbm_poll();
