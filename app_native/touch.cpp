@@ -96,6 +96,7 @@
 #include <ctime>
 #ifndef __ANDROID__
 #include "pc_input.h"  // (pc_bind_pressed: the World Map button's action)
+#include "onescreen.h"  // (PromptOpen: the guild quest list's picture not over the yes / no box)
 #include "ui_zh.h"
 #include <mutex>
 #include <thread>
@@ -5148,8 +5149,11 @@ void draw_world_map_button(ImDrawList *dl, ImFont *font) {
 constexpr float GUILD_CROP[4] = {0, 38, 320, 205};                // (the touch screen's pixels)
 constexpr float GUILD_S = .72f, GUILD_TX = -80.8f, GUILD_TY = -1.1f;  // top = s * (touch - (160, 120)) + (200, 120) + t
 constexpr std::uint32_t GUILD_LIST = 0xB2EA78EDu;                 // ui532_hozonquest (the stylus's group, for the log)
+// (not while the yes / no box is up, as the Delete's: the game draws it on the top screen, under the list's picture -
+// the player's report of 2026-12-17)
 bool guild_list_on() {
-    return g_one_screen && !g_s.edit && g_top.w > 0 && g_top.h > 0 && Port::Hooks::Mh4gMenus() && pc_guild_quests_shown();
+    return g_one_screen && !g_s.edit && g_top.w > 0 && g_top.h > 0 && Port::Hooks::Mh4gMenus() && pc_guild_quests_shown() &&
+           !Port::OneScreen::PromptOpen();
 }
 float guild_top_x(float touch_x) { return GUILD_S * (touch_x - 160) + 200 + GUILD_TX; }
 float guild_top_y(float touch_y) { return GUILD_S * (touch_y - 120) + 120 + GUILD_TY; }

@@ -249,7 +249,8 @@ constexpr int HELD_QUESTS_BLOCK = -3;  // (kept on the touch screen: a place of 
 // draws a picture of them there (touch.cpp: the guild list, 0.72 of the touch screen's 0,38 - 320,205 at the top
 // screen's 4,60) and the info sheet (ui510_levelquest_info) goes beside it at the same size
 constexpr u32 GUILD_SHEET = 0xFD8508E7u;
-std::atomic<bool> guild_list_shown{false};  // (the last Frame's: one of HELD_QUESTS shown, drawn or not - GuildListShown)
+std::atomic<bool> guild_list_shown{false};
+std::atomic<bool> prompt_open{false};  // (the last Frame's: the yes / no box is up - PromptOpen)  // (the last Frame's: one of HELD_QUESTS shown, drawn or not - GuildListShown)
 constexpr float GUILD_SCALE = 0.72f, GUILD_SHEET_LEFT = 238.0f;
 // (MH4G) The canteen's cost sheet (ui418_kami_p): with it shown the yes / no box's Yes keeps the order's place, left of
 // No (the prompt's places it over No, under the sheet)
@@ -681,9 +682,20 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (rd32(ctx, group + GROUP_FLAGS) & GROUP_SHOWN) shown[n] = true;
         if (Table::kNames[n].block != 0xFFFF) placed.emplace_back(group, Table::kNames[n].block);
     }
-    if (const int n = NameIndex(PSEUDO_PROMPT); n >= 0) {
-        shown[n] = rd8(ctx, PROMPT_OWNER + PROMPT_BOUND) != 0 && rd8(ctx, PROMPT_OWNER + PROMPT_KIND0) == 3 &&
-                   rd8(ctx, PROMPT_OWNER + PROMPT_KIND1) == 6;
+    {
+        const bool yes_no = rd8(ctx, PROMPT_OWNER + PROMPT_BOUND) != 0 && rd8(ctx, PROMPT_OWNER + PROMPT_KIND0) == 3 &&
+                            rd8(ctx, PROMPT_OWNER + PROMPT_KIND1) == 6;
+        if (const int n = NameIndex(PSEUDO_PROMPT); n >= 0) shown[n] = yes_no;
+        prompt_open.store(yes_no, std::memory_order_relaxed);
+        // (the log: the yes / no box's coming and going while the guild quest list shows, the first 50 times)
+        static bool said = false;
+        static int logged = 0;
+        if (held_quests && yes_no != said && logged < 50) {
+            ++logged;
+            line += fmt::format("{}one screen: the guild quest list's yes / no box {}", line.empty() ? "" : "; ",
+                                yes_no ? "up" : "gone");
+        }
+        if (held_quests) said = yes_no;
     }
     // (MH4N_ONESCREEN_TRACE=1: the log says when ui006's button kinds or their binding change, for the PC runner)
     static const bool trace = std::getenv("MH4N_ONESCREEN_TRACE") != nullptr;
@@ -1065,6 +1077,10 @@ bool FromTouchScreen(u32 object) {
            it->second.written_view == VIEW_TOP;
 }
 #endif
+
+bool PromptOpen() {
+    return prompt_open.load(std::memory_order_relaxed);
+}
 
 bool GuildListShown() {
     return guild_list_shown.load(std::memory_order_relaxed);
