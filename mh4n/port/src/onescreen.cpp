@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -258,6 +259,11 @@ constexpr u32 BOX_PANELS_WHEN = 0x1218BDA0u;  // ui034_b_waku00: the table's "bo
 constexpr float KEY_HELP_SCALE = 0.75f, KEY_HELP_LEFT = 4.0f, KEY_HELP_FOOT = 238.0f, KEY_HELP_GAP = 2.0f;
 constexpr float LEFT_COLUMN_RIGHT = 215.0f, LEFT_COLUMN_MIN_SCALE = 0.6f;
 std::string key_help_said;
+constexpr u32 TOWN_MINI_MAP = 0x5D9B7607u;  // ui422_map (the town's rest: the touch screen's map page)
+constexpr float RESET_ORDER_SCALE = 0.32f;
+std::mutex reset_box_mutex;  // (the Reset order button's place on the top screen, for the app: ResetOrderBox)
+float reset_box[4] = {};
+bool reset_box_ok = false;
 /// Each group's own place (its constants' first two floats, layout units), as the last frame's draw had them
 /// (ObjectConstants): the root of its panes is the screen's middle less it
 struct GroupPlace {
@@ -531,7 +537,8 @@ void Cut(RCtx* ctx, u32 draw, bool cut) {
 /// clears the help's top (`top`; the help reaches `right`): each group drawn on the top screen this frame (its screen
 /// as written, shown, not the help) whose box there is left of LEFT_COLUMN_RIGHT and narrower than it is in the column;
 /// their moves (this frame's, or none) get the column's scale on top. Says so in the log when it changes
-std::string LeftColumnClear(RCtx* ctx, u32 list, u32 count, u32 key_help, float top, float right, bool first) {
+std::string LeftColumnClear(RCtx* ctx, u32 list, u32 count, u32 key_help, u32 reset_order, float top, float right,
+                            bool first) {
     struct Member {
         u32 group;
         float centre;
@@ -542,7 +549,7 @@ std::string LeftColumnClear(RCtx* ctx, u32 list, u32 count, u32 key_help, float 
     bool under = false;  // (one of them reaches down past the help's top, over its width)
     for (u32 i = 0; i < count; ++i) {
         const u32 group = rd32(ctx, list + 4 * i);
-        if (group == 0 || group == key_help) continue;
+        if (group == 0 || group == key_help || group == reset_order) continue;
         const u32 flags = rd32(ctx, group + GROUP_FLAGS);
         if (!(flags & GROUP_SHOWN) || ((flags & VIEW_MASK) >> VIEW_SHIFT) != VIEW_TOP) continue;
         const auto n = notes.find(group);
@@ -723,9 +730,43 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         const Table::Screen& sc = Table::kScreens[chosen[2]];
         box_panels = sc.any_count == 1 && Table::kNames[Table::kTerms[sc.any_first]].hash == BOX_PANELS_WHEN;
     }
-    const bool key_help_wanted = jpn && key_help != 0 && help_panel && combine != 3 && !touch_page;
+    // (in a menu: its description panel shows, or the town's mini map does not - the pouch of the room's box has no
+    // description panel; at the town's rest the touch screen is the map's page)
+    const int map_name = NameIndex(TOWN_MINI_MAP);
+    const bool map_shown = map_name >= 0 && shown[map_name];
+    const bool key_help_wanted = jpn && key_help != 0 && (help_panel || !map_shown) && !touch_page;
+    // its place, from its box on the touch screen (its own: ui006's groups are the touch screen's)
+    Extent key_help_box;
+    if (key_help_wanted) key_help_box = GroupExtent(ctx, key_help, 160.0f);
+    const bool key_help_fits = key_help_wanted && key_help_box.ok && key_help_box.x1 - key_help_box.x0 < 320 &&
+                               key_help_box.y1 - key_help_box.y0 < 200;
+    const float key_help_top =
+        key_help_fits ? KEY_HELP_FOOT - KEY_HELP_SCALE * (key_help_box.y1 - key_help_box.y0) : KEY_HELP_FOOT;
+    const float key_help_right =
+        key_help_fits ? KEY_HELP_LEFT + KEY_HELP_SCALE * (key_help_box.x1 - key_help_box.x0) : KEY_HELP_LEFT;
     bool key_help_moved = false;
-    float key_help_top = KEY_HELP_FOOT, key_help_right = KEY_HELP_LEFT;
+    float column_top = key_help_top;  // (what the left column clears: the help's top, or the Reset order button's)
+    u32 reset_order = 0;              // (the combining screen's Reset order button, placed over the help)
+    {
+        std::lock_guard lock(reset_box_mutex);
+        reset_box_ok = false;
+    }
+    {
+        static std::string said;
+        const std::string now = key_help == 0 ? std::string()
+                                : fmt::format("{} {} {} {} {} {}", help_panel, map_shown, touch_page, combine,
+                                              key_help_box.ok, key_help_fits);
+        if (now != said) {
+            static int logged = 0;
+            if (!now.empty() && logged++ < 100)
+                line += fmt::format("{}one screen: keys' help shown (description panel {}, mini map {}, touch page {}, "
+                                    "combining lists {}, its box {:.0f},{:.0f}-{:.0f},{:.0f}{})",
+                                    line.empty() ? "" : "; ", help_panel, map_shown, touch_page, combine,
+                                    key_help_box.x0, key_help_box.y0, key_help_box.x1, key_help_box.y1,
+                                    key_help_fits ? "" : ", not moved");
+            said = now;
+        }
+    }
     bool content_now = false;
     const u32 town_control = jpn ? rd32(ctx, GAME_CONTROL) : 0;
     // (out of quests: the town, and the save select before it - no game control there yet)
@@ -774,24 +815,36 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (touch_page && note.game_view == VIEW_TOUCH)  // (a touch page: the touch screen's whole picture on the top one)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 60, 1.0f, {0.0f, 0.0f}, 0.0f};
         if (jpn && hash == QUEST_PAGE_ARROWS && quest_list) place = Place{F_HIDDEN, 0, 1.0f, {0.0f, 0.0f}, 0.0f};
-        if (jpn && combine == 3 && hash == RESET_ORDER)
+        if (jpn && combine == 3 && hash == RESET_ORDER && !key_help_fits)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.32f, {-142.7f, -142.7f}, 102.2f};
-        if (jpn && combine == 3 && hash == KEY_ASSIGN)
+        if (jpn && combine == 3 && hash == KEY_ASSIGN && !key_help_fits)
             place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, 0.5f, {-215.0f, -215.0f}, 89.0f};
-        if (key_help_wanted && group == key_help && (!(place.flags & F_TOP) || box_panels) &&
+        if (key_help_fits && group == key_help && (!(place.flags & F_TOP) || box_panels || combine == 3) &&
             !(place.flags & F_HIDDEN)) {
-            const float centre = note.game_view == VIEW_TOUCH ? 160.0f : 200.0f;
-            const Extent b = GroupExtent(ctx, group, centre);
+            // (top: s * (p - 160) + 200 + tx, s * (p - 120) + 120 + ty; its left at KEY_HELP_LEFT, its foot at
+            // KEY_HELP_FOOT)
+            const Extent& b = key_help_box;
+            const float s = KEY_HELP_SCALE;
+            const float tx = KEY_HELP_LEFT - 200.0f - s * (b.x0 - 160.0f);
+            const float ty = KEY_HELP_FOOT - 120.0f - s * (b.y1 - 120.0f);
+            place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, s, {tx, tx}, ty};
+            key_help_moved = true;
+        }
+        // (the combining screen: its Reset order button small just over the help, at its left)
+        if (key_help_fits && combine == 3 && hash == RESET_ORDER && (flags & GROUP_SHOWN)) {
+            const Extent b = GroupExtent(ctx, group, 160.0f);
             if (b.ok && b.x1 - b.x0 < 320 && b.y1 - b.y0 < 200) {
-                // (top: s * (p - centre) + 200 + tx, s * (p - 120) + 120 + ty; its left at KEY_HELP_LEFT, its foot at
-                // KEY_HELP_FOOT)
-                const float s = KEY_HELP_SCALE;
-                const float tx = KEY_HELP_LEFT - 200.0f - s * (b.x0 - centre);
-                const float ty = KEY_HELP_FOOT - 120.0f - s * (b.y1 - 120.0f);
+                const float s = RESET_ORDER_SCALE;
+                const float foot = key_help_top - KEY_HELP_GAP;
+                const float tx = KEY_HELP_LEFT - 200.0f - s * (b.x0 - 160.0f);
+                const float ty = foot - 120.0f - s * (b.y1 - 120.0f);
                 place = Place{static_cast<u8>(F_TOP | F_PRIORITY_ADD), 80, s, {tx, tx}, ty};
-                key_help_moved = true;
-                key_help_top = KEY_HELP_FOOT - s * (b.y1 - b.y0);
-                key_help_right = KEY_HELP_LEFT + s * (b.x1 - b.x0);
+                reset_order = group;
+                column_top = std::min(column_top, foot - s * (b.y1 - b.y0));
+                std::lock_guard lock(reset_box_mutex);
+                reset_box[0] = KEY_HELP_LEFT, reset_box[1] = foot - s * (b.y1 - b.y0);
+                reset_box[2] = KEY_HELP_LEFT + s * (b.x1 - b.x0), reset_box[3] = foot;
+                reset_box_ok = true;
             }
         }
         if (block == HELD_QUESTS_BLOCK && held_quests)
@@ -861,7 +914,8 @@ std::string Frame(RCtx* ctx, bool on, bool wide) {
         if (want == VIEW_TOP) HidePanes(ctx, group);
     }
     touch_content_up = content_now;
-    if (key_help_moved) line += LeftColumnClear(ctx, list, count, key_help, key_help_top, key_help_right, line.empty());
+    if (key_help_moved)
+        line += LeftColumnClear(ctx, list, count, key_help, reset_order, column_top, key_help_right, line.empty());
     else if (!key_help_said.empty()) key_help_said.clear();
     // the panes hidden before: shown again once their group is no longer on the top screen (forgotten if it is gone)
     for (auto it = hidden.begin(); it != hidden.end();) {
@@ -991,6 +1045,12 @@ bool FromTouchScreen(u32 object) {
            it->second.written_view == VIEW_TOP;
 }
 #endif
+
+bool ResetOrderBox(float box[4]) {
+    std::lock_guard lock(reset_box_mutex);
+    if (reset_box_ok) std::copy(reset_box, reset_box + 4, box);
+    return reset_box_ok;
+}
 
 bool Placed(u32 object) {
     return moves.count(object) != 0;

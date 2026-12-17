@@ -24,6 +24,10 @@ void ObjectConstants(RCtx* ctx, std::uint32_t object, std::uint32_t draw, std::u
 /// (1.0.2) Whether `object` is a group this frame's arrangement places on the top screen (its own scale and move).
 bool Placed(std::uint32_t object);
 
+// (MH4G) The combining screen's Reset order button where this frame put it on the top screen (400 x 240: x0, y0, x1,
+// y1), just over the keys' help at its bottom left; false when it is not placed so (any thread)
+bool ResetOrderBox(float box[4]);
+
 /// (1.0.2, the HUD's size: hooks.cpp) After ObjectConstants, a top-screen object that is not placed drawn with a copy of
 /// the pass's constants as a placed group is: the top screen's pixels p go to scale * (p - centre) + centre + (tx, ty)
 /// (the picture's centre; tx right, ty down). False when nothing was done (placed, nothing to do, or no room left).

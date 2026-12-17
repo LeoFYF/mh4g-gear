@@ -15,6 +15,7 @@
 #include "app_settings.h"
 #include "controls.h"
 #include "hooks.h"
+#include "onescreen.h"  // (ResetOrderBox: the combining screen's Reset order button's place)
 #include "mh4n/host.h"  // (mh4n::kPad*: the weapon panel key's L + X)
 #include "pc_display.h"
 #include "pc_net.h"
@@ -321,7 +322,8 @@ std::string pc_bind_label(int bind) {
     return "";
 }
 
-// (onescreen.cpp's COMBINE_LISTS and RESET_ORDER; its place there: 0.32 of its size at 8,194 - 64,210 of the top screen)
+// (onescreen.cpp's COMBINE_LISTS and RESET_ORDER; its place there: OneScreen::ResetOrderBox, just over the keys' help at the
+// top screen's bottom left, or 0.32 of its size at 8,194 - 64,210 of the top screen without the help)
 constexpr std::uint32_t kCombineLists[3] = {0xDE1AC958u, 0x31276CB8u, 0x43E1A880u}, kResetOrder = 0xB386A59Eu;
 constexpr float kResetOrderTop[4] = {8, 194, 64, 210};
 bool pc_reset_order_shown(float* top) {
@@ -344,7 +346,7 @@ bool pc_reset_order_shown(float* top) {
         }
     }
     if (top) {
-        std::copy(std::begin(kResetOrderTop), std::end(kResetOrderTop), top);
+        if (!Port::OneScreen::ResetOrderBox(top)) std::copy(std::begin(kResetOrderTop), std::end(kResetOrderTop), top);
         if (!on_top) top[0] = top[2] = -1;  // (on the touch screen: not on the top one)
     }
     return shown;
@@ -360,7 +362,9 @@ void pc_bind_pressed(int bind) {
         // mouse reads it; else where that projection puts it, 93, 57)
         int x = 93, y = 57;
         Port::Hooks::ProjectedTouch hit;
-        const float cx = (kResetOrderTop[0] + kResetOrderTop[2]) * .5f, cy = (kResetOrderTop[1] + kResetOrderTop[3]) * .5f;
+        float box[4];
+        pc_reset_order_shown(box);
+        const float cx = (box[0] + box[2]) * .5f, cy = (box[1] + box[3]) * .5f;
         const bool read = Port::Hooks::Mh4gProjectedTouchAt(cx, cy, &hit) && hit.group == kResetOrder;
         if (read) x = hit.touch_x, y = hit.touch_y;
         g_tap_x = std::clamp(x, 0, 319), g_tap_y = std::clamp(y, 0, 239);
