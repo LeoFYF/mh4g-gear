@@ -896,7 +896,7 @@ int main(int argc, char* argv[]) {
                     args.push_back(std::to_string(std::clamp(std::atoi(value.c_str()), 0, 100)));
                 }
                 if (section == "Graphics" && key == "RenderScale") {  // the 3D resolution: % of the phone's, 0 the 3DS's
-                    render_percent = std::clamp(std::atoi(value.c_str()), 0, 100);
+                    render_percent = parse_render_scale(std::atoi(value.c_str()));
                 }
                 if (section == "Graphics" && key == "RenderThread") {  // the renderer on a thread of its own (on|off)
                     render_thread = value == "off" ? "off" : "on";
@@ -909,8 +909,12 @@ int main(int argc, char* argv[]) {
         const int scale_times = render_scale_used(render_percent, app_adreno_fix());
         {
             const uint32_t api = first_run_gpu_api();
-            std::fprintf(stderr, "[Info] App: 3D resolution %d %% of %dx%d: %dx the 3DS's\n", render_percent, screen_w, screen_h,
-                         asked_times);
+            if (render_percent == kFixed4x) {
+                std::fprintf(stderr, "[Info] App: fixed 4x requested, drawing at %dx\n", scale_times);
+            } else {
+                std::fprintf(stderr, "[Info] App: 3D resolution %d %% of %dx%d: %dx the 3DS's\n", render_percent, screen_w, screen_h,
+                             asked_times);
+            }
             if (adreno_fix_applies()) {
                 std::fprintf(stderr, "[Info] App: Adreno fix %s: %s on a Vulkan %u.%u.%u driver%s\n",
                              app_adreno_fix() ? "auto" : "off", first_run_gpu_name().c_str(), (api >> 22) & 0x7Fu,

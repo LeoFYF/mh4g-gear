@@ -314,7 +314,8 @@ def _append_executable_segment(data: bytearray, payload: bytes, state=STATE) -> 
     headers[0][2:7] = [offset, SEGMENT, SEGMENT, table_size, table_size]
     if table_size > CODE-SEGMENT:
         raise ValueError("official callback headers overlap code")
-    length = (CODE-SEGMENT+len(payload)+PAGE-1) & -PAGE
+    # Leave the last KiB exclusively for gear_graphics.patch_graphics.
+    length = (CODE-SEGMENT+len(payload)+1024+PAGE-1) & -PAGE
     headers.append([1, 5, offset, SEGMENT, SEGMENT, length, length, PAGE])
     struct.pack_into("<Q", data, 32, offset)
     struct.pack_into("<H", data, 56, count+1)

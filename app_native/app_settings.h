@@ -57,6 +57,10 @@ unsigned app_settings_version();
 // 1080: 5x; 1440: 6x), below it the nearest one, and 0 is the 3DS's (1x). The window's size (landscape or not) is
 // android_main's, given once to app_set_window_size.
 inline constexpr int kRenderScaleDefault = 100;
+inline constexpr int kFixed4x = 101;  // RenderScale reserves 0..100 for the original percentages.
+inline constexpr int parse_render_scale(int value) {
+    return value < 0 ? 0 : value > kFixed4x ? kRenderScaleDefault : value;
+}
 void app_set_window_size(int w, int h);
 int render_scale_times(int percent);
 // What the renderer draws a 3D resolution at, the Adreno fix's floor taken in (first_run.h; `adreno_fix`: AdrenoFix is

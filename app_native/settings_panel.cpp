@@ -908,7 +908,7 @@ Draft load() {
     d.monster_health_bar = game_option_get("monster_health_bar", f.monster_health_bar);
     d.quick_items = game_option_get("quick_items", f.quick_items);
     d.bow_aim = game_option_get("bow_aim", f.bow_aim);
-    d.scale = std::clamp(app_setting_int("Graphics", "RenderScale", kRenderScaleDefault), 0, 100);
+    d.scale = parse_render_scale(app_setting_int("Graphics", "RenderScale", kRenderScaleDefault));
     d.adreno_fix = app_adreno_fix();
     d.dither = game_option_get("dither", render_scale_used(d.scale, d.adreno_fix) > 1 ? "off" : "on");  // (android_main.cpp)
     d.low_end = app_low_end_level(app_setting("Graphics", "LowEnd", "off"));
@@ -3575,14 +3575,16 @@ MENU_ENTRY("graphics", 20, rows_graphics_20, reset_graphics_20);
 void rows_graphics_30(std::vector<Row>& r) {
     // as MHGU's: a percent of the phone's own resolution, with the whole multiple of the 3DS's it comes to
     Draft& c = s.draft;
-    static const int kPercents[] = {100, 75, 50, 33, 0};
+    std::vector<int> kPercents{100, 75, 50, 33, 0};
+    auto pos = std::find_if(kPercents.begin(), kPercents.end(), [](int p) { return render_scale_times(p) <= 4; });
+    kPercents.insert(pos, kFixed4x);
     int pick = -1;
     for (int i = 0; i < (int)std::size(kPercents); i++)
         if (kPercents[i] == c.scale) pick = i;
     std::vector<std::string> names;
     for (int p : kPercents)
-        names.push_back(p == 0 ? tr("3DS (1x)") : std::to_string(p) + "% (" + std::to_string(render_scale_times(p)) + "x)");
-    add_choice(r, "scale", "3D resolution", pick, names, [](int v) { s.draft.scale = kPercents[v]; }, "RenderScale");
+        names.push_back(p == kFixed4x ? "4x (1600x960)" : p == 0 ? tr("3DS (1x)") : std::to_string(p) + "% (" + std::to_string(render_scale_times(p)) + "x)");
+    add_choice(r, "scale", "3D resolution", pick, names, [kPercents](int v) { s.draft.scale = kPercents[v]; }, "RenderScale");
     if (pick < 0) r.back().value = std::to_string(c.scale) + "% (" + std::to_string(render_scale_times(c.scale)) + "x)";
     r.back().cold = true;
     // the Adreno fix (first_run.h; its row in Advanced): while it raises the choice, the row says what is drawn

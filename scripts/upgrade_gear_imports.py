@@ -20,7 +20,7 @@ from pathlib import Path
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 63
+APK_VERSION_CODE = 64
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -506,7 +506,8 @@ def main():
         builder = patch_builder_zip(original.read(BUILDER_ASSET), upgrade=True)
         if builder_library_id(builder).strip() != original.read("assets/code_library_id.txt").strip():
             raise ValueError("the upgraded builder changed the code library ABI")
-        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_native(localized_host),
+        from gear_graphics import patch_graphics
+        replacements = {"AndroidManifest.xml": manifest, "classes.dex": dex, lib: patch_graphics(patch_native(localized_host), args.llvm_bin),
                         BUILDER_ASSET: builder}
         with zipfile.ZipFile(args.output, "x") as output:
             for entry in original.infolist():

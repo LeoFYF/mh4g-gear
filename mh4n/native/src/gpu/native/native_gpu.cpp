@@ -407,7 +407,7 @@ struct ScreenTarget {
 
 struct Target {
     std::shared_ptr<rhi::Image> image;  // width x height times `scale`
-    u32 scale = 1;                      // the internal scale, or 1 for a shadow map (GetTarget)
+    u32 scale = 1;                      // physical pixels per guest texel (GetTarget)
     bool depth = false;
     u32 paddr = 0;
     u32 format = 0;  // the PICA's colour or depth format
@@ -2173,10 +2173,22 @@ private:
         return nullptr;
     }
 
+    // Shadow2D samples via textureSize and writes via gl_FragCoord. Keep guest dimensions unchanged.
+    u32 ShadowScale() const {
+#ifdef __ANDROID__
+        static const bool native_only = [] {
+            const char* v = std::getenv("MH4N_SHADOW_1X");
+            return v && std::string_view(v) == "1";
+        }();
+        return native_only ? 1u : std::min(scale_, 2u);
+#else
+        return 1;
+#endif
+    }
     // `shadow`: the target must be a shadow source (N2-12). A shadow source also serves the ordinary draws into it (the game clears
     // its shadow map with one), so an ordinary target that the shadow-write pass then draws into becomes one: its image replaced by
-    // a shadow source at 1x, which takes the old image's picture by a nearest blit on the GPU (the sample a write-back takes: the
-    // middle of each scale x scale block), its stale rows still to load from memory and its drawn rows still to write back. It was
+    // a shadow source, copying the full image by nearest blit. Stale rows still load from memory and drawn rows
+    // still write back. It was
     // written back and loaded again from memory: a wait for the GPU, 18 ms of the Anbernic's renderer at 3x (6.6 at 1x) in the
     // Arena's load frame, where the game's new shadow map appears (MH4N_SHADOW_REMAKE=memory: as before).
     Target* GetTarget(bool depth, u32 paddr, u32 format, u32 width, u32 height, bool shadow = false) {
@@ -2186,8 +2198,7 @@ private:
         }
         rhi::ImageDesc desc;
         desc.format = depth ? DepthImageFormat(format) : rhi::Format::Rgba8Unorm;
-        // a shadow map stays 1x: its lookups and its write pass address the 3DS's own texels
-        const u32 scale = shadow ? 1 : scale_;
+        const u32 scale = shadow ? ShadowScale() : scale_;
         desc.width = width * scale;
         desc.height = height * scale;
         desc.shadow_source = shadow;
@@ -2196,6 +2207,10 @@ private:
         if (!image.ok()) {
             MH4N_LOG(Error, kLog, "render target {}x{}: {}", desc.width, desc.height, image.error());
             return nullptr;
+        }
+        if (shadow) {
+            MH4N_LOG(Info, kLog, "Shadow2D {:08x} guest {}x{} image {}x{} internal {}x", paddr, width, height,
+                     desc.width, desc.height, scale_);
         }
         if (found != nullptr) {
             static const bool through_memory = [] {
@@ -2212,7 +2227,7 @@ private:
                 TraceEventF("shadow source {:08x} {}x{} from its colour image", found->paddr, width, height);
                 rhi::ImageBlitRegion region;
                 region.src = rhi::Rect{0, 0, width * found->scale, height * found->scale};
-                region.dst = rhi::Rect{0, 0, width, height};
+                region.dst = rhi::Rect{0, 0, desc.width, desc.height};
                 rec_->Blit(*found->image, **image, std::span<const rhi::ImageBlitRegion>(&region, 1), /*linear=*/false);
             } else {
                 WriteBack(*found);  // (cause: other, the scope of the caller)
@@ -2223,8 +2238,7 @@ private:
             found->twin.reset();
             found->Changed(0, found->height);
             found->scale = scale;
-            found->area = {};  // (in the old image's pixels: at a scale the new one is smaller, and a pass over the old
-                               // box would be outside it)
+            found->area = {};  // The previous image may have used a different scale.
             found->cleared_once = false;
             found->clear_pending = false;
             found->pass_boxes.clear();
@@ -6335,8 +6349,7 @@ private:
         const bool flipped = pica::BitsOf(size_word, 24, 1) == 0;
         const u32 color_format = pica::BitsOf(regs[kRegColorFormat], 16, 3);
         const u32 depth_format = pica::BitsOf(regs[kRegDepthFormat], 0, 2);
-        // A shadow map stays 1x (GetTarget): its write pass, and the ordinary draws into it (the game clears it with one),
-        // keep the 3DS's own geometry.
+        // Shadow writes and ordinary clears must use the same physical grid as GetTarget.
         bool into_shadow_map = (pica::BitsOf(regs[fragment::freg::kFragmentOperation], 0, 2) ==
                                 static_cast<u32>(fragment::regenum::FragmentOperationMode::Shadow));
         bool into_known_shadow_map = false;  // (an ordinary draw over the whole of a shadow source: its clear)
@@ -6344,7 +6357,7 @@ private:
             into_shadow_map |= t->shadow && !t->depth && t->paddr == color_address;
             into_known_shadow_map |= t->shadow && !t->depth && t->paddr == color_address && t->width == width && t->height == height;
         }
-        const u32 draw_scale = into_shadow_map ? 1 : scale_;
+        const u32 draw_scale = into_shadow_map ? ShadowScale() : scale_;
         const DrawGeometry geometry = MakeGeometry(state, width, height, flipped, draw_scale);
 
         bool runner_saw = false;

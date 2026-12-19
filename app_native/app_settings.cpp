@@ -298,6 +298,7 @@ void app_set_window_size(int w, int h) {
 }
 
 int render_scale_times(int percent) {
+    if (percent == kFixed4x) return 4;
     if (percent <= 0) return 1;
     const int w = g_window_w.load(), h = g_window_h.load();
     if (w <= 0 || h <= 0) return 1;
