@@ -351,6 +351,43 @@ final class ImportCenter {
         button(activity, actions, "打开文件夹", this::openTextureFolder);
         button(activity, actions, "复制路径", () -> copyPath(path));
         button(activity, actions, "更改路径", this::chooseTextures);
+        page.addView(Look.text(activity, "装备幻化（实验） · 武器限同类，同模型全局生效，重启后加载。在 MOD 管理中关闭 GearSkin 即可恢复。", 14, Look.GOLD, true));
+        android.widget.Spinner part = new android.widget.Spinner(activity);
+        part.setAdapter(new android.widget.ArrayAdapter<String>(activity, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"男头","男胸","男腕","男腰","男腿","女头","女胸","女腕","女腰","女腿","大剑 two","太刀 swo","片手剑 one","双刀 sou","大锤 ham","狩猎笛 hue","长枪 lan","铳枪 gun","斩斧 axe","盾斧 gaxe","操虫棍 rod","弓 bow","轻弩 lbg","重弩 hbg"}));
+        page.addView(part);
+        EditText base = new EditText(activity), skin = new EditText(activity);
+        for (EditText field : new EditText[]{base,skin}) {
+            field.setHint(field==base ? "原装备模型编号（如 001）" : "外观模型编号（如 002）");
+            field.setInputType(InputType.TYPE_CLASS_NUMBER);
+            field.setTextColor(Look.CREAM);
+            field.setHintTextColor(Look.GOLD);
+            page.addView(field);
+        }
+        TextView info = Look.text(activity,"使用 ARC 文件名末尾三位数字，非装备道具 ID。",13,Look.CREAM,false);
+        page.addView(info);
+        button(activity,row(activity,page),"生成幻化 MOD",()->{
+            if (busy) return;
+            int pos=part.getSelectedItemPosition();
+            if (pos<0) return;
+            String slot=pos>=10 ? part.getSelectedItem().toString().split(" ")[1] : (pos<5?"m_":"f_")+new String[]{"helm","body","arm","wst","leg"}[pos%5];
+            String from=base.getText().toString(), to=skin.getText().toString();
+            busy=true;
+            info.setText("正在读取装备模型…");
+            new Thread(()->{
+                String message;
+                try {
+                    File src=new File(activity.getFilesDir(),"game/source.txt");
+                    if (!src.isFile()) throw new IOException("请先完成游戏导入并启动一次");
+                    String line=Files.readAllLines(src.toPath()).get(0);
+                    if (!line.startsWith("base=")) throw new IOException("找不到游戏本体");
+                    ArmorSkin.install(AppHome.home(activity),new File(line.substring(5)),slot,from,to);
+                    message="已生成 GearSkin_"+slot+from+" → "+to+"，重启后检查 MOD 开关";
+                } catch (Exception e) { message="生成失败 · "+e.getMessage(); }
+                String reply=message;
+                activity.runOnUiThread(()->{busy=false; info.setText(reply);});
+            },"armor-skin").start();
+        });
         storageSection(activity, page);
         page.addView(Look.text(activity, "将解压后的材质包放在此目录，启用后重启游戏即可加载。", 13, Look.CREAM, false));
         addStatus(page);
