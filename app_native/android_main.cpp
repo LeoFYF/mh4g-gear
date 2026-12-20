@@ -1692,3 +1692,7 @@ int main(int argc, char* argv[]) {
     SDL_Quit();
     return g_game_status.load();
 }
+
+extern "C" __attribute__((visibility("default"))) bool gear_box_room_idle(){
+    return mh4n::rooms::GetStatus().state==mh4n::rooms::State::Idle;
+}

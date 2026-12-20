@@ -20,7 +20,7 @@ from pathlib import Path
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 64
+APK_VERSION_CODE = 67
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -440,7 +440,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("ArmorSkin", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
+    keep = ("BoxUi", "BoxIndex", "ArmorSkin", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
             "GearUpdates", "GearVersion", "CheatVariables", "CodeVariants")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
@@ -451,6 +451,55 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([java, "-cp", d8, "com.android.tools.r8.D8", "--min-api", "28",
                     "--lib", android_jar, "--output", dex_dir, input_jar], check=True)
     return (dex_dir / "classes.dex").read_bytes()
+
+
+def wardrobe_builder(d):
+   import io
+   out=io.BytesIO()
+   with zipfile.ZipFile(io.BytesIO(d)) as old,zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED) as new:
+    for path in old.namelist():
+     data=old.read(path)
+     if path=='tools/android/phone_build.py':
+      text=data.decode()
+      key="            variant = os.path.join(args.work, \"variants\", key)"
+      assert text.count(key)==1
+      text=text.replace(key,key+"""
+            if not patches:
+                import boxmod
+                variant=os.path.join(args.work,"wardrobe-v4",key)""")
+      marker="    if not patches:\n        return install(lib, dest)"
+      assert text.count(marker)==1
+      text=text.replace(marker,"""    if not patches:
+        old=os.path.join(dest,LIBRARY)
+        if os.path.isfile(old):
+            backup=os.path.join(dest,'wardrobe-backup')
+            os.makedirs(backup,exist_ok=True)
+            for src in (old,build_game.id_path(old)):
+                dst=os.path.join(backup,os.path.basename(src))
+                if os.path.isfile(src) and not os.path.exists(dst):
+                    shutil.copyfile(src,dst+'.tmp')
+                    if mh4g_ips.sha256_file(src)!=mh4g_ips.sha256_file(dst+'.tmp'):raise OSError('Library backup mismatch')
+                    os.replace(dst+'.tmp',dst)
+        return install(lib, dest)""")
+      compile(text,path,'exec')
+      data=text.encode()
+     new.writestr(path,data)
+    new.write(ROOT/'box/boxmod.py','tools/boxmod.py')
+   return out.getvalue()
+
+
+def compile_wardrobe(work, llvm):
+    n = ROOT / "mh4n/native"
+    lib = work / "libwardrobe.so"
+    import os
+    compiler = Path(os.environ.get("GEAR_NDK_BIN", llvm)) / ("clang++.exe" if sys.platform == "win32" else "clang++")
+    subprocess.run([compiler, "--target=aarch64-linux-android28", "-shared", "-fPIC", "-std=c++20",
+                    "-O1", "-fvisibility=hidden", "-static-libstdc++", "-Wl,--strip-all",
+                    "-Wl,-z,max-page-size=16384,-soname,libwardrobe.so,--exclude-libs,ALL",
+                    "-I"+str(ROOT/"mh4n/port/src"), "-I"+str(n/"third_party/fmt/include"),
+                    "-ffile-prefix-map="+str(ROOT)+"=.", "-I"+str(n/"include"), ROOT/"box/bridge.cpp",
+                    n/"src/services/cfg/sha256.cpp", "-ldl", "-llog", "-o", lib], check=True)
+    return lib.read_bytes()
 
 
 def main():
@@ -504,6 +553,8 @@ def main():
             localized_host = patch_official_host(source.read(lib), args.llvm_bin, args.font, vertex_cache=True,
                                                 version=APK_VERSION_CODE)
         builder = patch_builder_zip(original.read(BUILDER_ASSET), upgrade=True)
+        builder = wardrobe_builder(builder)
+        wardrobe = compile_wardrobe(work, args.llvm_bin)
         if builder_library_id(builder).strip() != original.read("assets/code_library_id.txt").strip():
             raise ValueError("the upgraded builder changed the code library ABI")
         from gear_graphics import patch_graphics
@@ -514,6 +565,7 @@ def main():
                 if not entry.filename.startswith("META-INF/"):
                     data = replacements[entry.filename] if entry.filename in replacements else original.read(entry)
                     output.writestr(entry, data)
+            output.writestr("lib/arm64-v8a/libwardrobe.so", wardrobe, compress_type=zipfile.ZIP_DEFLATED)
             output.writestr("classes2.dex", extension, compress_type=zipfile.ZIP_DEFLATED)
             output.writestr("assets/" + RELEASE_NOTES.name, notes, compress_type=zipfile.ZIP_DEFLATED)
 

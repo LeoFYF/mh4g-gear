@@ -331,6 +331,7 @@ final class ImportCenter {
 
     private void showTextures() {
         LinearLayout page = page(activity, "自定义材质");
+        button(activity,row(activity,page),"装备幻化（内置） · 设置",()->BoxUi.settings(activity));
         SharedPreferences prefs = texturePrefs(activity);
         Switch enabled = new Switch(activity);
         enabled.setText("启用自定义材质");

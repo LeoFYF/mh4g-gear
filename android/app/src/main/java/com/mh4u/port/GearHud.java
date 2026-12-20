@@ -16,7 +16,7 @@ final class GearHud {
         return c.getSharedPreferences("mh4g_hud", Context.MODE_PRIVATE);
     }
 
-    static void configure(Context c) {
+    static void configure(Context c) { if(c instanceof Activity) BoxUi.attach((Activity)c);
         try {
             Os.setenv("MH4G_HIDE_SETTINGS", prefs(c).getBoolean(HIDE_SETTINGS, false) ? "1" : "0", true);
         } catch (ErrnoException e) {
