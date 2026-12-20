@@ -4,29 +4,10 @@ import struct
 import subprocess
 import tempfile
 
-hooks=[
-(0x5c184c,'''stp x8,x30,[sp,#-16]!
-bl layout
-mov x9,x0
-ldp x8,x30,[sp],#16
-b select_done''',0x5c1854),
-(0x58031c,'''stp x8,x30,[sp,#-16]!
-bl layout
-mov x21,x0
-ldp x9,x30,[sp],#16
-sub x10,x29,#0xb0
-mov w8,5
-find_pick: ldr w11,[x21,w8,uxtw #2]
-cmp w11,w9
-b.eq picked
-subs w8,w8,1
-b.ge find_pick
-picked: b pick_done''',0x580320),
-(0x580340,'cbz w24,stock\ncmp w24,101\nb.ne ordinary\nadr x0,label\nb use_label\nstock: b one\nordinary: b normal',0x580344),
-(0x612270,'cmp w0,101\nb.ne old\nmov w0,4\nret\nold: cmp w0,1\nb asked',0x612274),
-(0x612320,'cmp w0,101\nb.ne orig\nmov w8,4\nb limit\norig: cmp w0,1\nb used',0x612324)]
-names=['select_done','pick_done','normal','asked','used']
-defs=dict(zip(names,[x[2] for x in hooks]))
+# Keep the host's original five rows, index lookup and selection handler.
+# Only translate saved v64-v69 sentinel 101 at the two config readers.
+hooks=[]
+defs={}
 # GetTarget chooses the physical scale before both dimensions are multiplied.
 # Draw passes the identical scale to MakeGeometry. Keep the original flags.
 hooks.extend([
@@ -61,40 +42,46 @@ no_log: ldr x0,[x19,#0x2ee8]
 b log_done''',0x79a0c8)])
 defs.update(target_done=0x79a068,draw_done=0x78dd34,blit_done=0x79aacc,
             android_log=0xc4c8d0,log_done=0x79a0c8)
-defs.update(times=0x612270,one=0x5803ec,use_label=0x5803f8,limit=0x6123d0)
-asm='.text\n'+''.join(f'.balign 64\n.org {64*i}\n'+s+'\n' for i,(_,s,_) in enumerate(hooks))+'''
+defs.update(times=0x612270, startup_done=0x519554, settings_done=0x59ae30)
+# Preserve the v69 shadow and bridge entry offsets.
+asm='.text\n'+''.join(f'.balign 64\n.org {64*(5+i)}\n'+s+'\n' for i,(_,s,_) in enumerate(hooks))+'''
 .balign 64
-.org 576
-layout:
-stp x19,x30,[sp,#-16]!
-mov x19,0
-next:
-adr x9,stock_values
-ldr w0,[x9,x19,lsl #2]
-bl times
-cmp w0,4
-b.le found
-add x19,x19,1
-b next
-found:
-adr x0,choices
-mov x9,24
-madd x0,x19,x9,x0
-ldp x19,x30,[sp],#16
-ret
-label: .asciz "4x"
-.space 11
-.balign 4
+.org 648
 tag: .asciz "GearGpu"
 fmt: .asciz "Shadow2D %ux%u at %ux"
-.balign 4
+.org 688
+startup:
+cmp w0,101
+b.ne startup_return
+stp x29,x30,[sp,#-16]!
+bl migrate
+ldp x29,x30,[sp],#16
+startup_return:
+cmp w0,100
+b startup_done
+.org 720
+settings:
+cmp w0,101
+b.ne settings_return
+stp x29,x30,[sp,#-16]!
+bl migrate
+ldp x29,x30,[sp],#16
+settings_return:
+cmp w0,100
+b settings_done
+migrate:
+stp x19,x30,[sp,#-16]!
+adr x19,stock_values
+next:
+ldr w0,[x19],4
+bl times
+cmp w0,4
+b.gt next
+ldr w0,[x19,#-4]
+ldp x19,x30,[sp],#16
+ret
 stock_values: .word 100,75,50,33,0
-choices:
 '''
-for i in range(5):
- values=[100,75,50,33,0]
- values.insert(i,101)
- asm+='.word '+','.join(map(str,values))+'\n'
 
 # The upstream initializer inspects native ARM instructions in the system loader.
 # A translated process uses a different architecture there. Keep native ARM startup intact.
@@ -140,16 +127,13 @@ def patch_graphics(host, llvm):
         if struct.unpack_from('<I',data,at)[0]!=old:
             raise ValueError(f'ARM64 graphics instruction changed at {at:#x}')
         struct.pack_into('<I',data,at,new)
-    expected = [0xb0ffe009,0x1a890188,0x34000578,0x7100041f,0x7100041f,
-                0x1a9f0539,0x1a9f0504,0x293caba8,0xf9577660]
+    expected = [0x1a9f0539,0x1a9f0504,0x293caba8,0xf9577660]
     if len(hooks)!=len(expected):
         raise ValueError('Missing instruction guards')
     for n,(pc,_,_) in enumerate(hooks):
-        replace(pc,expected[n],0x14000000+((base+64*n-pc)//4))
-    replace(0x5c1850,0x910ba129,0xd503201f)
-    replace(0x580334,0xf100529f,0xf100629f)
-    for pc in (0x519550,0x59ae2c):
-        replace(pc,0x7101901f,0x7101981f)
+        replace(pc,expected[n],0x14000000+((base+64*(5+n)-pc)//4))
+    for pc,entry in ((0x519550,688),(0x59ae2c,720)):
+        replace(pc,0x7101901f,0x14000000+((base+entry-pc)//4))
     replace(0xbf5f50,0xd10283ff,0x14000000+((base+832-0xbf5f50)//4))
     data[off:off+len(code)] = code
     # Leave file-backed padding for bridges which read beyond the final mapped page.

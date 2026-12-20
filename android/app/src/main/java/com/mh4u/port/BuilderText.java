@@ -71,6 +71,7 @@ final class BuilderText {
 
     /** A failure in words the player can act on; the tools' own message follows it on the screen. */
     static String failure(String stage, String text, boolean es) {
+        if ("cache".equals(stage)) return "增量更新已暂停，未覆盖游戏库。请查看下方缓存诊断。";
         switch (stage) {
             case "space":
                 return es ? "No hay espacio suficiente en el teléfono. Libera espacio (hace falta alrededor de 1 GB mientras se crea) y vuelve a intentarlo: sigue desde donde quedó."

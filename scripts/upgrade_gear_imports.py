@@ -20,7 +20,7 @@ from pathlib import Path
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 69
+APK_VERSION_CODE = 70
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -149,6 +149,22 @@ def patch_smali(decoded):
     return-void
     :inputs_valid"""))
     write(name, text)
+
+    def cache_failure(method):
+        insert = """
+    const-string v0, "cache"
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
+    if-eqz v0, :gear_original_failure
+    const-string v0, "增量更新已暂停，未覆盖游戏库。请查看下方缓存诊断。"
+    return-object v0
+    :gear_original_failure
+"""
+        locals_line = re.search(r"(?m)^    \.locals ([1-9][0-9]*)$", method)
+        if not locals_line:
+            raise ValueError("unknown BuilderText failure method")
+        return add_after(method, locals_line[0], insert)
+    write("BuilderText", in_method(read("BuilderText"), "failure(", cache_failure))
 
     name = "BuilderActivity"
     text = in_method(read(name), "look()", lambda s: add_after(s, "    :cond_4",

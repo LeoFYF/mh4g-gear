@@ -3575,16 +3575,14 @@ MENU_ENTRY("graphics", 20, rows_graphics_20, reset_graphics_20);
 void rows_graphics_30(std::vector<Row>& r) {
     // as MHGU's: a percent of the phone's own resolution, with the whole multiple of the 3DS's it comes to
     Draft& c = s.draft;
-    std::vector<int> kPercents{100, 75, 50, 33, 0};
-    auto pos = std::find_if(kPercents.begin(), kPercents.end(), [](int p) { return render_scale_times(p) <= 4; });
-    kPercents.insert(pos, kFixed4x);
+    static constexpr int kPercents[] = {100, 75, 50, 33, 0};
     int pick = -1;
     for (int i = 0; i < (int)std::size(kPercents); i++)
         if (kPercents[i] == c.scale) pick = i;
     std::vector<std::string> names;
     for (int p : kPercents)
-        names.push_back(p == kFixed4x ? "4x (1600x960)" : p == 0 ? tr("3DS (1x)") : std::to_string(p) + "% (" + std::to_string(render_scale_times(p)) + "x)");
-    add_choice(r, "scale", "3D resolution", pick, names, [kPercents](int v) { s.draft.scale = kPercents[v]; }, "RenderScale");
+        names.push_back(p == 0 ? tr("3DS (1x)") : std::to_string(p) + "% (" + std::to_string(render_scale_times(p)) + "x)");
+    add_choice(r, "scale", "3D resolution", pick, names, [](int v) { s.draft.scale = kPercents[v]; }, "RenderScale");
     if (pick < 0) r.back().value = std::to_string(c.scale) + "% (" + std::to_string(render_scale_times(c.scale)) + "x)";
     r.back().cold = true;
     // the Adreno fix (first_run.h; its row in Advanced): while it raises the choice, the row says what is drawn

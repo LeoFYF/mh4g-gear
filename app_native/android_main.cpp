@@ -909,12 +909,8 @@ int main(int argc, char* argv[]) {
         const int scale_times = render_scale_used(render_percent, app_adreno_fix());
         {
             const uint32_t api = first_run_gpu_api();
-            if (render_percent == kFixed4x) {
-                std::fprintf(stderr, "[Info] App: fixed 4x requested, drawing at %dx\n", scale_times);
-            } else {
-                std::fprintf(stderr, "[Info] App: 3D resolution %d %% of %dx%d: %dx the 3DS's\n", render_percent, screen_w, screen_h,
-                             asked_times);
-            }
+            std::fprintf(stderr, "[Info] App: 3D resolution %d %% of %dx%d: %dx the 3DS's\n", render_percent, screen_w, screen_h,
+                         asked_times);
             if (adreno_fix_applies()) {
                 std::fprintf(stderr, "[Info] App: Adreno fix %s: %s on a Vulkan %u.%u.%u driver%s\n",
                              app_adreno_fix() ? "auto" : "off", first_run_gpu_name().c_str(), (api >> 22) & 0x7Fu,

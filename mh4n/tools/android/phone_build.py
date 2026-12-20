@@ -29,7 +29,7 @@ compiled again only when its C is newer (tools/recomp/build.py), so a run cut sh
 no battery) goes on from the objects already made; an object the cut left half written is found here and made again.
 The library reaches --dest only whole (written beside it, then renamed), with its .id.
 After successful installation, the phone retains the translation and object cache.
-It drops the duplicate Zig cache unless a full cleanup was requested.
+The Zig cache is retained unless explicitly cleared.
 The stages before the compile (the extraction, the code mods, the analysis and the translation to C with its function
 list, the geometry shaders: minutes of every core on a phone) are done again only when what they are made from changed:
 once they are through, the work folder's inputs.txt keeps a hash of their inputs (the update and the game, the code
@@ -704,9 +704,96 @@ def compatible(path):
     return False
 
 
+class CacheIssue(Exception):
+    """A cache miss is not a bad game directory."""
+
+
+def cache_record(work, lines, made):
+    """Inspect only the non-sensitive structure of a previous build in the log."""
+    code, output = read_stamp(work)
+    if not code:
+        return "stamp-missing" if not os.path.isfile(os.path.join(work, STAMP)) else "stamp-invalid"
+    try:
+        with open(os.path.join(work, STAMP), encoding="utf8") as src:
+            previous = src.read().splitlines()[1:]
+    except (UnicodeError, OSError):
+        return "stamp-unreadable"
+    if len(previous) != len(lines) or stamp_hash(previous) != code:
+        return "stamp-incomplete"
+    if output == "none" or made == "none":
+        return "source-missing"
+    if output != made:
+        return "output-changed"
+    if code == stamp_hash(lines):
+        return "exact"
+    if legacy_stamp(work, lines):
+        return "legacy"
+    changed = []
+    for i, name in enumerate(("tools", "python", "update", "game", "mods")):
+        if previous[i] != lines[i]:
+            if i in (2, 3) and previous[i].split()[-1] == lines[i].split()[-1]:
+                name += "-path-or-date"
+            changed.append(name)
+    return "changed-" + "+".join(changed)
+
+
+def cache_inventory(recomp, reason):
+    src = os.path.join(recomp, "src")
+    obj = os.path.join(recomp, "obj")
+    sources = [n for n in os.listdir(src) if n.endswith(".c")] if os.path.isdir(src) else []
+    objects = [n for n in os.listdir(obj) if n.endswith(".o") and whole_object(os.path.join(obj, n))] if os.path.isdir(obj) else []
+    saved = os.path.join(obj, "recomp.h.sha1")
+    status = "missing"
+    if os.path.isfile(saved):
+        with open(os.path.join(build_game.rbuild.RUNTIME, "recomp.h"), "rb") as h, open(saved, "rb") as old:
+            status = "match" if hashlib.sha1(h.read()).hexdigest().encode() == old.read().strip() else "different"
+    print(f"cache: reason={reason} sources={len(sources)} objects={len(objects)} header={status}", flush=True)
+    return len(sources), len(objects), status
+
+
+def reuse_checked_objects(before, after):
+    """Called after translation and box injection. Preserve the old tree and its stamp."""
+    from pathlib import Path
+    old, new = Path(before), Path(after)
+    if not (old/"src/funcs.h").is_file() or (old/"src/funcs.h").read_bytes() != (new/"src/funcs.h").read_bytes():
+        raise CacheIssue("翻译接口不同，无法安全复用原目标文件。")
+    objects = new/"obj"
+    objects.mkdir(exist_ok=True)
+    count = 0
+    for source in (new/"src").glob("*.c"):
+        prior = old/"src"/source.name
+        if not prior.is_file() or source.stat().st_size != prior.stat().st_size:
+            continue
+        if mh4g_ips.sha256_file(source) != mh4g_ips.sha256_file(prior):
+            continue
+        matched = False
+        for item in (old/"obj").glob(source.stem + "-*.o"):
+            if item.stat().st_mtime_ns < prior.stat().st_mtime_ns or not whole_object(item):
+                continue
+            # The driver also requires the exact compiler/flags variant suffix.
+            target = objects/item.name
+            if target.exists():
+                continue
+            try:
+                os.link(item, target)
+            except OSError:
+                shutil.copy2(item, target)
+            matched = True
+        if matched:
+            os.utime(source, ns=(prior.stat().st_atime_ns, prior.stat().st_mtime_ns))
+            count += 1
+    print(f"cache: byte-identical units={count}", flush=True)
+    if count < 100:
+        raise CacheIssue(f"核对后仅 {count} 个单元可复用，已停止。")
+    shutil.copy2(old/"obj/recomp.h.sha1", objects/"recomp.h.sha1")
+
+
+
+
 def legacy_stamp(work, lines):
     # Pinned tool trees from the signed releases. All translator/runtime files match.
-    for digest in ("2c8d030f8ba446af612116fff16e14295358f8fa3fd741c6e451ee6974a2dcfe",
+    for digest in ("b6caadbaa3556db3979576073a987ffbe7d9aa4003f51d05f283ccea4dcaafde",
+                   "2c8d030f8ba446af612116fff16e14295358f8fa3fd741c6e451ee6974a2dcfe",
                    "01b087d5e572caa19bd656a06ab46b7ed578c98caaf92905fd84cc5a880a0a02"):
         old = [lines[0].rsplit(" ", 1)[0] + " " + digest, *lines[1:]]
         if read_stamp(work)[0] == stamp_hash(old):
@@ -744,7 +831,7 @@ def main(argv=None) -> int:
             suffix = os.path.basename(obj).rsplit("-", 1)[-1]
             siblings = os.listdir(os.path.dirname(obj))
             if sum(n.endswith("-" + suffix) for n in siblings) < 100:
-                raise SystemExit("可复用目标文件不足，请返回游戏文件页选择完整构建。旧库保留。")
+                raise CacheIssue("编译选项对应的目标文件不足，无法安全增量更新。")
         temp = obj + ".part"
         result = original(cc, source, temp, flags)
         if not result[2]:
@@ -782,7 +869,9 @@ def main(argv=None) -> int:
                 variant = os.path.join(args.work, "wardrobe-incremental", signature)
             cached = None if args.clean else cached_variant(variant, lib_id)
             if not patches and not args.clean:
-                cached = cached or old
+                previous_key = stamp_hash([key, "9c57feb00b8f9549df8ff972ac19d3219cd0271093d1cc0f61c59d190c01ce2a",
+                                           any_digest(args.cc), any_digest(args.update), any_digest(args.game)])
+                cached = cached or cached_variant(os.path.join(args.work, "wardrobe-incremental", previous_key), lib_id) or old
                 if cached and not compatible(cached):
                     cached = None
                 active = os.path.join(args.dest, LIBRARY)
@@ -805,9 +894,9 @@ def main(argv=None) -> int:
         if free + have < WORK_SPACE:
             emit(f"@@error space {(WORK_SPACE - have - free) >> 20} MB more free space needed")
             return 1
-        dropped = drop_broken_objects(os.path.join(recomp, "obj"))
-        if dropped:
-            print(f"{dropped} objects cut short by an earlier run: made again")
+        # Check first. Do not discard any original objects while diagnosing a cache.
+        if args.allow_full:
+            drop_broken_objects(os.path.join(recomp, "obj"))
         if not os.access(args.dest, os.W_OK):
             emit(f"@@error dest can't write in {args.dest}")
             return 1
@@ -824,25 +913,53 @@ def main(argv=None) -> int:
         lines = [f"tools {lib_id} {tools_digest(translation_only=True)}", "python " + " ".join(sys.version.split()),
                  f"update {args.update} {any_digest(args.update)}", f"game {args.game} {any_digest(args.game)}", mods]
         inputs = stamp_hash(lines)
-        kept_inputs, kept_made = read_stamp(args.work)
-        known = kept_inputs == inputs or (profile and not patches and legacy_stamp(args.work, lines))
-        reuse = known and kept_made != "none" and kept_made == written(out)
-        if not reuse and not args.allow_full:
-            raise SystemExit("没有匹配的翻译缓存，请返回游戏文件页选择完整构建。仅导入旧库无法增量升级。")
-        if reuse and not args.allow_full:
-            header = os.path.join(build_game.rbuild.RUNTIME, "recomp.h")
-            saved = os.path.join(recomp, "obj", "recomp.h.sha1")
-            if not os.path.isfile(saved):
-                raise SystemExit("缺少目标文件缓存，请返回选择完整构建。")
-            with open(header, "rb") as h, open(saved) as old_header:
-                if hashlib.sha1(h.read()).hexdigest() != old_header.read().strip():
-                    raise SystemExit("运行库头文件已变更，请返回选择完整构建。")
+        record_dir = args.work
+        recovery = None
+        if not args.allow_full:
+            ref = os.path.join(args.work, "checked-" + inputs + ".txt")
+            try:
+                with open(ref, encoding="ascii") as f:
+                    name = f.read(128)
+                checked = os.path.join(args.work, name)
+                if re.fullmatch(r"checked-[a-z0-9_]+", name) and cache_record(
+                        checked, lines, written(os.path.join(checked, "game"))) == "exact":
+                    record_dir = checked
+                    out = os.path.join(record_dir, "game")
+                    recomp = os.path.join(out, "recomp")
+            except (OSError, UnicodeError):
+                pass
+        reason = cache_record(record_dir, lines, written(out))
+        sources, objects, header_status = cache_inventory(recomp, reason)
+        reuse = reason == "exact" or (profile and not patches and reason == "legacy")
+        if not args.allow_full:
+            if not objects:
+                raise CacheIssue("未找到完整目标文件。仅有 .so 或翻译记录不能增量更新。")
+            if not sources:
+                raise CacheIssue(f"找到 {objects} 个目标文件，但缺少翻译源文件，无法核对。")
+            if header_status != "match":
+                detail = "缺少运行库校验记录" if header_status == "missing" else "运行库接口已改变"
+                raise CacheIssue(f"{detail}，找到 {objects} 个目标文件，无法安全复用。")
+            if objects < 100:
+                raise CacheIssue(f"仅有 {objects} 个完整目标文件，无法完成增量更新。")
+            objdir = os.path.join(recomp, "obj")
+            damaged = any(n.endswith(".o") and not whole_object(os.path.join(objdir,n)) for n in os.listdir(objdir))
+            if not reuse or damaged:
+                if not profile or patches:
+                    raise CacheIssue("此代码模组组合没有匹配缓存。请先关闭额外 IPS 并重试。")
+                if free < WORK_SPACE:
+                    raise CacheIssue("复核旧缓存需额外临时空间。请释放至少 800 MB 后重试。")
+                # Re-translate separately, never replace or delete the previous cache.
+                recovery = recomp
+                record_dir = tempfile.mkdtemp(prefix="checked-", dir=args.work)
+                out = os.path.join(record_dir, "game")
+                recomp = os.path.join(out, "recomp")
+                reuse = False
+                print("cache: validating generated sources separately before incremental compile", flush=True)
+                print("旧记录无法直接复用，正在单独复核翻译结果，只编译变化的单元。", flush=True)
         if reuse:
             print(f"inputs as the last run's ({time.time() - t0:.1f} s to check): its translation is kept, on to the compile")
-        else:
-            drop_stamp(args.work)
-            if kept_inputs:
-                print("the last run's translation isn't for these inputs (or its C is gone): translating again")
+        elif args.allow_full:
+            drop_stamp(record_dir)
 
         cmd = ["--dump", args.update, "--native", "--android", "--cc", args.cc, "--out", out, "-j", str(args.jobs)]
         if args.game:
@@ -884,8 +1001,16 @@ def main(argv=None) -> int:
         def on_stage(stage):
             if stage != "compile" or progress.is_alive():
                 return
+            if recovery:
+                reuse_checked_objects(recovery, recomp)
             # boxmod has now written the changed units. Preserve a resumable state even on link failure.
-            write_stamp(args.work, inputs, written(out), lines)
+            write_stamp(record_dir, inputs, written(out), lines)
+            if recovery:
+                # Preserve the recovered tree as an alternative for a future link or interrupted run.
+                ref = os.path.join(args.work, "checked-" + inputs + ".txt")
+                with open(ref + ".part", "w", encoding="ascii") as f:
+                    f.write(os.path.basename(record_dir))
+                os.replace(ref + ".part", ref)
             print(f"compiling from {time.time() - t0:.1f} s after the start")
             progress.start()
         tap.on_stage = on_stage
@@ -898,13 +1023,13 @@ def main(argv=None) -> int:
             except SystemExit as e:
                 # Zig's cache with an object gone that its record still names: a compile of the same C again fails with
                 # "cannot open .../zig-cache/o/.../X.o" (a Galaxy S25 Ultra, after some seventy cuts of one build by the
-                # heat rule). The cache only saves compiling the same C twice: emptied, the compile goes on once more
+                # heat rule). Move the broken cache aside without deleting it.
                 zig_cache = os.path.join(args.work, "zig-cache")
                 if e.code in (0, None) or tap.stage != "compile" or "zig-cache" not in errors.text or \
                         not os.path.isdir(zig_cache):
                     raise
-                print("Zig's cache names a file it no longer has: emptied, the compile goes on")
-                shutil.rmtree(zig_cache, ignore_errors=True)
+                print("Zig cache incomplete; preserving it separately and retrying.")
+                os.rename(zig_cache, zig_cache + ".previous-" + str(time.time_ns()))
                 build_game.main(cmd if "--compile-only" in cmd else cmd + ["--compile-only"])
         finally:
             progress.stop.set()
@@ -919,7 +1044,7 @@ def main(argv=None) -> int:
                 raise SystemExit("构建输入已改变，已保留旧库")
             if not compatible(lib):
                 raise SystemExit("未找到幻化入口，已保留旧库")
-            write_stamp(args.work, inputs, written(out), lines)
+            write_stamp(record_dir, inputs, written(out), lines)
         if variant and not args.clean:
             placed = place_variant(keep_variant(lib, variant), args.dest, patches)
         else:
@@ -927,12 +1052,12 @@ def main(argv=None) -> int:
         if args.clean:
             shutil.rmtree(args.work, ignore_errors=True)
         else:
-            # The objects in recomp/obj are the cache used by build.py.
-            # Zig's second copy is safe to discard once the library is installed.
-            shutil.rmtree(os.path.join(args.work, "zig-cache"), ignore_errors=True)
             print("kept the translation and compiler objects for future builds")
         emit(f"@@done {placed}")
         return 0
+    except CacheIssue as e:
+        emit(f"@@error cache {e} 已保留旧库和缓存。需要时返回游戏文件页，选择「创建游戏库」→「允许完整构建」。")
+        return 1
     except SystemExit as e:
         if e.code in (0, None):
             return 0

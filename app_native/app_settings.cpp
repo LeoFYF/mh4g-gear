@@ -297,8 +297,16 @@ void app_set_window_size(int w, int h) {
     g_window_h = std::min(w, h);
 }
 
+int parse_render_scale(int value) {
+    // Legacy fixed 4x: prefer an equivalent native choice and never increase the requested scale.
+    if (value == 101) {
+        for (int percent : {100, 75, 50, 33, 0})
+            if (render_scale_times(percent) <= 4) return percent;
+    }
+    return value < 0 ? 0 : value > 100 ? kRenderScaleDefault : value;
+}
+
 int render_scale_times(int percent) {
-    if (percent == kFixed4x) return 4;
     if (percent <= 0) return 1;
     const int w = g_window_w.load(), h = g_window_h.load();
     if (w <= 0 || h <= 0) return 1;
