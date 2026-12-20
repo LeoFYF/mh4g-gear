@@ -1,6 +1,8 @@
 package com.mh4u.port;
 
 import android.app.Activity;
+import android.app.Dialog;
+import android.view.KeyEvent;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
@@ -71,11 +73,18 @@ final class GearVersion {
             return false;
         }
         String body = notes(activity).get(version);
-        Look.notice(activity, "MH4G Gear v" + version + " 更新内容", body == null ? "此版本暂无更新说明。" : body,
-                new Look.Choice("继续游戏", true, () -> {
+        Dialog notice = Look.notice(activity, "MH4G Gear v" + version + " 更新内容", body == null ? "此版本暂无更新说明。" : body,
+                new Look.Choice("我知道了", true, () -> {
                     prefs.edit().putLong(ACKNOWLEDGED, version).apply();
                     next.run();
                 }));
+        // Look.notice normally treats Back/B/Escape as its last choice.
+        // The update acknowledgement must come from the button itself.
+        notice.setCancelable(false);
+        notice.setCanceledOnTouchOutside(false);
+        notice.setOnKeyListener((dialog, key, event) ->
+                key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B ||
+                key == KeyEvent.KEYCODE_ESCAPE);
         return true;
     }
 

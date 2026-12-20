@@ -23,8 +23,8 @@ final class BoxUi implements Runnable {
     }
     static void settings(Activity a){
         boolean on=preference(a);
-        new android.app.AlertDialog.Builder(a).setTitle("装备幻化（内置）")
-            .setMessage((on?"关闭后恢复原外观，保留登记记录。":"开启后恢复已登记的外观。")+"蓝箱仍可更换装备。保存后请完全退出并重启游戏。")
+        new android.app.AlertDialog.Builder(a).setTitle("装备幻化 MOD")
+            .setMessage("请先在模组管理导入并启用 GearWardrobe.zip。此处可暂停已启用的模组。\n"+(on?"关闭后恢复原外观，保留登记记录。":"开启后恢复已登记的外观。")+"蓝箱仍可更换装备。保存后请完全退出并重启游戏。")
             .setNegativeButton("取消",null).setPositiveButton(on?"关闭并保存":"开启并保存",(d,w)->{
                 boolean ok=a.getSharedPreferences("mh4g_mods",0).edit().putBoolean("EquipmentTransmog",!on).commit();
                 Toast.makeText(a,ok?"已保存，重启游戏生效":"保存失败",Toast.LENGTH_LONG).show();
@@ -36,18 +36,24 @@ final class BoxUi implements Runnable {
         catch(LinkageError e){Log.w("GearBox","Module unavailable",e);return;}
         new Thread(()->{
             try{
-                boolean active=preference(a);
+                BoxMod mod=null;
+                try{mod=BoxMod.load(AppHome.home(a));}
+                catch(IOException|SecurityException bad){Log.w("GearBox","Invalid mod",bad);}
+                boolean active=mod!=null&&preference(a);
                 byte[] data=null;
-                if(active){
+                if(active)try{
                 File game=new File(a.getFilesDir(),"game");
                 String base=null;
                 for(String line:Files.readAllLines(new File(game,"source.txt").toPath()))
                     if(line.startsWith("base="))base=line.substring(5);
                 if(base==null)throw new IOException("Missing base");
                 data=BoxIndex.build(new File(base),new File(game,"code.bin"));
+                }catch(Exception bad){
+                    Log.w("GearBox","Local index unavailable",bad);active=false;mod=null;
                 }
                 if(!init(a.getFilesDir().getAbsolutePath(),data,active))throw new IOException("Index rejected");
-                BoxUi ui=new BoxUi(a,data);
+                if(mod==null)return;
+                BoxUi ui=new BoxUi(a,mod);
                 ui.h.post(ui);
             }catch(Exception|LinkageError e){Log.w("GearBox","Unavailable",e);}
         },"LocalEquipment").start();
@@ -56,7 +62,8 @@ final class BoxUi implements Runnable {
     final Activity a;
     LinearLayout bar;
     int last=-1;
-    BoxUi(Activity a,byte[] data){this.a=a;}
+    final BoxMod mod;
+    BoxUi(Activity a,BoxMod m){this.a=a;mod=m;}
     void add(String t,int id,int action){
         Button b=new Button(a);b.setText(t);b.setTextSize(14);b.setTextColor(Look.GOLD);
         b.setBackground(Look.plate(a,Look.WINE,6));
@@ -71,11 +78,10 @@ final class BoxUi implements Runnable {
             last=id;
             if(bar==null){bar=new LinearLayout(a);a.addContentView(bar,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));}
             bar.removeAllViews();
-            if(id==20)add("装备幻化",id,2);
-            if(id==20||id==21)add("幻化设置",id,-1);
-            if(id==10){add("试穿",id,2);add("返回",id,3);}
-            if(id==30){add("登记幻化套装",id,4);add("解除幻化套装",id,5);}
-            if(id==40||id==41){add(id==40?"确认":"选是",id,1);add(id==41?"取消":"选否",id,2);}
+            for(Map.Entry<String,String> item:mod.menu.entrySet()){
+                String[] op=item.getKey().split("/");
+                if(id==Integer.parseInt(op[0]))add(item.getValue(),id,Integer.parseInt(op[1]));
+            }
         }
         h.postDelayed(this,80);
     }

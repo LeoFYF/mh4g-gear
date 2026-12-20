@@ -20,8 +20,20 @@ extern void stock_free(void *);
 extern unsigned long mh4g_dynamic_bridge(void *, u32, u32, u32);
 extern Mh4gPatchState *mh4g_dynamic_state_addr(void);
 
+extern void *box_open(const char*,int);
+extern void *box_sym(void*,const char*);
+extern void box_interpret(void*,u32);
+typedef int (*Event)(void*,u32);
+typedef Event (*Bind)(CodeInfo*,Mh4gPatchState*,void(*)(void*,u32));
+// The pinned host reserves 64 bytes between dynamic_state and screen_state.
+static Event *box_slot(void) {return (Event*)(mh4g_dynamic_state_addr()+1);}
+int box_event(void *ctx,u32 target){
+    Event e=*box_slot();
+    return e && e(ctx,target);
+}
 int mh4g_dynamic_init(const Host *original, CodeInfo *info, CodeInit init) {
     Mh4gPatchState *s = mh4g_dynamic_state_addr();
+    *box_slot()=0;
     if (s->bitmap) stock_free(s->bitmap);
     *s = (Mh4gPatchState){0};
     Host host;
@@ -35,6 +47,11 @@ int mh4g_dynamic_init(const Host *original, CodeInfo *info, CodeInit init) {
         s->word_count = ((info->text_base + info->text_size - 1) >> MH4G_PATCH_WORD_SHIFT) - s->first_word + 1;
         s->bitmap = stock_calloc((s->word_count + 31) / 32, sizeof(u32));
         s->dirty_first = ~0u;
+        if(s->bitmap && info->text_crc32==0xabc3b6dbu){
+            void *h=box_open("libwardrobe.so",6); // RTLD_NOW | RTLD_NOLOAD
+            Bind bind=h?(Bind)box_sym(h,"gear_bind_box"):0;
+            if(bind)*box_slot()=bind(info,s,box_interpret);
+        }
     }
     return result;
 }

@@ -21,6 +21,16 @@ mh4g_dynamic_bridge:
     b.ne .Lunsupported
     cbz x0, mh4g_get_patch_state
 
+    stp x29,x30,[sp,#-32]!
+    stp x0,x1,[sp,#16]
+    bl box_event
+    mov w8,w0
+    ldp x0,x1,[sp,#16]
+    ldp x29,x30,[sp],#32
+    cbz w8,box_interpret
+    ret
+.global box_interpret
+box_interpret:
     // HostCall's context to thread conversion, then CodeHost::Call's frame.
     // Skip only its precompiled function lookup, preserving the stock interpreter and unwind frame.
     ldr x8, [x0, #0x108]

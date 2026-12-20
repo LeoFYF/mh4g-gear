@@ -193,6 +193,8 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     stock_cheat_draft = 0xc9dec8;
     stock_cheat_read = 0xa274e4;
     stock_cheat_write = 0xa27614;
+    box_open = 0xc48810;
+    box_sym = 0xc48820;
     stock_calloc = 0xc476a0;
     stock_memcpy = 0xc47600;
     stock_interpret_missing = 0xa1bfb0;

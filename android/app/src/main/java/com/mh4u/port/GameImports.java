@@ -122,7 +122,7 @@ final class GameImports {
                     String name = prefs(a).getString(KEYS[i] + "_name", "");
                     boolean valid = problems[i] == null;
                     ImportCenter.feedback(checks[i], valid, valid ? "已检测到" + ITEMS[i] + "：" +
-                            (i == 2 ? (hooks ? "含幻化入口" : "缺少幻化入口，请关闭额外 IPS 后点创建游戏库")
+                            (i == 2 ? (hooks ? "含直接入口，幻化需启用 MOD" : "无直接入口，兼容旧标准库可通过 MOD 运行")
                                     : (name.isEmpty() ? files[i].getName() : name)) : problems[i]);
                 }
                 boolean buildable = problems[0] == null && problems[1] == null;

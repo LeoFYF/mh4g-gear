@@ -91,7 +91,7 @@ static bool roomIdle(){
     }();
     return idle?idle():noRoomTransport();
 }
-extern "C" JNIEXPORT void wardrobe_v4(int i,RCtx* ctx,RFunc orig){
+static void dispatchBox(int i,RCtx* ctx,RFunc orig){
     if(!ready.load(std::memory_order_acquire)){orig(ctx);return;}
     using namespace looks;
     if(i==14){
@@ -172,6 +172,7 @@ extern "C" JNIEXPORT void wardrobe_v4(int i,RCtx* ctx,RFunc orig){
         default:orig(ctx);
     }
 }
+#include "legacy.hpp"
 #define JNI(name) extern "C" JNIEXPORT
 JNI(init) jboolean JNICALL Java_com_mh4u_port_BoxUi_init(JNIEnv*e,jclass,jstring dir,jbyteArray data,jboolean active ){
     if(ready)return true;

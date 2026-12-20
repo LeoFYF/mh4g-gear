@@ -55,7 +55,7 @@ final class CodeVariants {
         return out;
     }
 
-    private static List<File> activePatches(File root) throws IOException {
+    static List<File> enabledMods(File root) throws IOException {
         Map<String, File> folders = new TreeMap<>(CodeVariants::compareNames);
         File[] children = root.listFiles(File::isDirectory);
         if (children == null && root.isDirectory()) throw new IOException("无法读取模组目录");
@@ -78,6 +78,11 @@ final class CodeVariants {
             }
         }
         enabled.addAll(folders.values());
+        return enabled;
+    }
+
+    private static List<File> activePatches(File root) throws IOException {
+        List<File> enabled = enabledMods(root);
         List<File> patches = new ArrayList<>();
         for (File folder : enabled) {
             if (firstFile(folder, OTHER) != null) throw new IOException("当前模组包含其他代码文件");
