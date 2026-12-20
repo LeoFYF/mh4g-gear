@@ -417,6 +417,7 @@ public class GameActivity extends SDLActivity {
     public static void showCheatImport() { showImport(ImportActivity.CHEATS); }
     public static void showNewCheat() { ImportCenter.openFromGame(ImportCenter.NEW_CHEAT); }
     public static void showCheatVariables() { ImportCenter.openCheatVariables(); }
+    public static void checkGrayUpdates() { GearUpdates.grayFromGame(); }
     public static void checkGearUpdates() { GearUpdates.checkFromGame(); }
 
     public static void showGearVersion() { GearVersion.showFromGame(false); }

@@ -1,0 +1,46 @@
+name: Publish verified Android preview only
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Accepted version code
+        type: string
+        required: true
+      sha256:
+        description: SHA-256 of the signed APK tested on device
+        type: string
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.repository == 'LeoFYF/mh4g-gear' && github.ref == 'refs/heads/mh4g'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify signed draft and expose only a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          HASH: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[1-9][0-9]{0,8}$ && "$HASH" =~ ^[0-9a-f]{64}$ ]]
+          tag="v1.0.2-mh4g-gray.$VERSION"
+          file="MH4G-Gear-gray-arm64-v$VERSION.apk"
+          repo="repos/$GITHUB_REPOSITORY/releases"
+          latest=$(gh api "$repo/latest" --jq .id)
+          id=$(gh api --paginate "$repo" | jq -se --arg t "$tag" --arg c "$GITHUB_SHA" '
+            add | map(select(.draft and .prerelease and .tag_name==$t and .target_commitish==$c))
+            | if length==1 then .[0].id else error("no unique signed draft for this commit") end')
+          assets=$(gh api "$repo/$id/assets")
+          asset=$(jq -er --arg f "$file" --arg h "sha256:$HASH" '
+            select(length==2 and any(.[]; .name=="SHA256SUMS.txt")) | .[] |
+            select(.state=="uploaded" and .name==$f and .digest==$h) | .id' <<< "$assets")
+          gh api -H 'Accept: application/octet-stream' "$repo/assets/$asset" > "$file"
+          echo "$HASH  $file" | sha256sum --check
+          gh api -X PATCH "$repo/$id" -F draft=false -F prerelease=true -f make_latest=false |
+            jq -e --arg t "$tag" 'select(.prerelease and (.draft|not) and .tag_name==$t) | .html_url'
+          test "$(gh api "$repo/latest" --jq .id)" = "$latest"

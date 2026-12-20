@@ -43,10 +43,19 @@ final class GearUpdates {
     private static Release automaticRelease;
     private static Activity resumedGame;
 
-    private static final class Release {
+    static final class Release {
         final String tag, apk, source;
 
+        final long code;
+        final String notes;
+
         Release(String tag, String apk, String source) {
+            this(tag, apk, source, releaseCode(tag), "");
+        }
+
+        Release(String tag, String apk, String source, long code, String notes) {
+            this.code = code;
+            this.notes = notes;
             this.tag = tag;
             this.apk = apk;
             this.source = source;
@@ -155,7 +164,7 @@ final class GearUpdates {
                     Look.notice(activity, "检测更新失败", "请检查网络后重试。",
                             new Look.Choice("关闭", true, null));
                 } else if (!isNewer(release.tag, mine)) {
-                    Look.notice(activity, "已是最新版本", "当前版本为 v" + mine + "。",
+                    Look.notice(activity, "暂无正式更新", "当前 v" + mine + "，正式版 v" + releaseCode(release.tag) + "。如需从灰度返回，请等待更高的正式版覆盖安装，勿卸载。",
                             new Look.Choice("关闭", true, null));
                 } else {
                     markShown(activity, release);
@@ -165,6 +174,119 @@ final class GearUpdates {
                 }
             });
         }, "gear-manual-update").start();
+    }
+
+    private static final Pattern GRAY = Pattern.compile("v1\\.0\\.2-mh4g-(gray|restore-gray|restore-stable)\\.([1-9][0-9]{0,9})");
+
+    static Release bestGray(JSONArray page, Release best, String channel, long mine) {
+        for (int i = 0; i < page.length(); i++) {
+            JSONObject item = page.optJSONObject(i);
+            if (item == null || !Boolean.FALSE.equals(item.opt("draft"))
+                    || !Boolean.TRUE.equals(item.opt("prerelease"))) continue;
+            String tag = item.optString("tag_name");
+            Matcher match = GRAY.matcher(tag);
+            if (!match.matches() || !channel.equals(match.group(1))) continue;
+            long code = Long.parseLong(match.group(2));
+            if (code > 2100000000L || (best != null && code <= best.code)) continue;
+            String file = "MH4G-Gear-" + channel + "-arm64-v" + code + ".apk";
+            String url = RELEASES + "/download/" + tag + "/" + file;
+            JSONArray assets = item.optJSONArray("assets");
+            if (assets == null) continue;
+            for (int k = 0; k < assets.length(); k++) {
+                JSONObject asset = assets.optJSONObject(k);
+                if (asset == null || !file.equals(asset.optString("name"))
+                        || !"uploaded".equals(asset.optString("state"))
+                        || !url.equals(asset.optString("browser_download_url"))) continue;
+                String body = item.optString("body", "").split("## 下载", 2)[0].trim();
+                if (!channel.equals("gray")) {
+                    Matcher target = Pattern.compile("^恢复内容 v([1-9][0-9]{0,9})\\s").matcher(body);
+                    if (!target.find() || Long.parseLong(target.group(1)) >= mine || code <= mine) continue;
+                }
+                best = new Release(tag, url, API, code,
+                        body.isEmpty() ? "未提供灰度说明" : body.substring(0, Math.min(240, body.length())));
+                break;
+            }
+        }
+        return best;
+    }
+
+    static Release newerStable(JSONArray page, Release best, long mine) {
+        for (int i = 0; i < page.length(); i++) {
+            JSONObject item = page.optJSONObject(i);
+            if (item == null || !Boolean.FALSE.equals(item.opt("draft"))
+                    || !Boolean.FALSE.equals(item.opt("prerelease"))) continue;
+            try {
+                Release r = releaseFrom(item, API);
+                if (r.code > mine && r.code <= 2100000000L && (best == null || r.code > best.code))
+                    best = new Release(r.tag, r.apk, API, r.code, "升级至正式版 v" + r.code);
+            } catch (IOException ignored) {
+                // Ignore releases without a matching public Android asset.
+            }
+        }
+        return best;
+    }
+
+    private static void restore(Activity game, long mine, Release stable, Release previous) {
+        java.util.ArrayList<Look.Choice> options = new java.util.ArrayList<>();
+        for (Release r : new Release[]{stable, previous}) {
+            if (r == null) continue;
+            String label = (r == stable ? "正式版内容" : "旧灰度内容") + " · 安装 v" + r.code;
+            options.add(new Look.Choice(label, false, () ->
+                    Look.notice(game, label, r.notes + "\n可能不兼容新版配置或 MOD。先备份存档、配置、MOD 和外置库。仅确认同签名覆盖安装，失败请停止，勿卸载或清数据。",
+                            new Look.Choice("下载恢复包", true, () -> openDownload(game, r, null)),
+                            new Look.Choice("取消", false, null))));
+        }
+        String info = options.isEmpty() ? "暂无适用恢复包，请等待更高版本的正式版或恢复包。"
+                : "程序内容可回退，安装版本码继续增加。请核对内容版本。";
+        options.add(new Look.Choice("关闭", false, null));
+        Look.notice(game, "回退版本", "当前 v" + mine + "。" + info + "不能直接降级，勿卸载。", options.toArray(new Look.Choice[0]));
+    }
+
+    static void grayFromGame() {
+        Activity game = org.libsdl.app.SDLActivity.getContext();
+        if (game == null) return;
+        game.runOnUiThread(() -> {
+            if (manualCheck) return;
+            manualCheck = true;
+            Toast.makeText(game, "正在检测 GitHub 灰度更新…", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                Release best = null, stable = null, previous = null, official = null;
+                long installed = GearVersion.installed(game);
+                boolean complete = false;
+                try {
+                    for (int n = 1; n <= 20; n++) {
+                        JSONArray page = new JSONArray(fetch(API.replace("/latest", "?per_page=20&page=" + n)));
+                        official = newerStable(page, official, installed);
+                        best = bestGray(page, best, "gray", installed);
+                        stable = bestGray(page, stable, "restore-stable", installed);
+                        previous = bestGray(page, previous, "restore-gray", installed);
+                        if (page.length() < 20) { complete = true; break; }
+                    }
+                } catch (IOException | JSONException e) {
+                    Log.i("MH4G", "Gray check: " + e.getClass().getSimpleName());
+                }
+                Release result = best, back = official != null ? official : stable, prior = previous;
+                boolean ok = complete;
+                game.runOnUiThread(() -> {
+                    manualCheck = false;
+                    if (game.isFinishing() || game.isDestroyed()) return;
+                    long mine = GearVersion.installed(game);
+                    String tip = "\n测试版可能不稳定，请先备份存档和配置。回正式版请等更高版本并覆盖安装，勿卸载。";
+                    Look.Choice close = new Look.Choice("关闭", false, null);
+                    Look.Choice rollback = new Look.Choice("回退版本", false,
+                            () -> restore(game, mine, back, prior));
+                    if (!ok || mine == 0 || mine != installed)
+                        Look.notice(game, "检测灰度更新失败", "无法获取完整版本信息，请稍后重试。", close);
+                    else if (result == null)
+                        Look.notice(game, "暂无适用灰度版", "当前版本 v" + mine + tip, rollback, close);
+                    else if (result.code <= mine)
+                        Look.notice(game, "没有更新的灰度版", "当前 v" + mine + "，最新灰度 v" + result.code + "\n" + result.notes + tip, rollback, close);
+                    else
+                        Look.notice(game, "发现灰度版 v" + result.code, "当前 v" + mine + "\n" + result.notes + tip,
+                                new Look.Choice("下载灰度 APK", true, () -> openDownload(game, result, null)), rollback, close);
+                });
+            }, "gear-gray-update").start();
+        });
     }
 
     static void checkFromGame() {
@@ -221,6 +343,10 @@ final class GearUpdates {
     }
 
     private static Release latestRelease(String source) throws IOException, JSONException {
+        return releaseFrom(new JSONObject(fetch(source)), source);
+    }
+
+    private static String fetch(String source) throws IOException {
         HttpURLConnection http = (HttpURLConnection) https(source).toURL().openConnection();
         try {
             http.setInstanceFollowRedirects(false);
@@ -238,7 +364,7 @@ final class GearUpdates {
                     body.write(buffer, 0, read);
                 }
             }
-            return releaseFrom(new JSONObject(new String(body.toByteArray(), StandardCharsets.UTF_8)), source);
+            return new String(body.toByteArray(), StandardCharsets.UTF_8);
         } finally {
             http.disconnect();
         }

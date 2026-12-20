@@ -62,6 +62,8 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     args.output = args.output.resolve()
     profile = prepare(args)
+    sys.path.insert(0, str(ROOT / "box"))
+    import boxmod  # Install the same native equipment-box callbacks as phone builds.
     command = [
         "--dump", str(args.mh4g_update), "--romfs", str(args.mh4g_game),
         "--out", str(args.output), "--android", "--native", *profile, "-j", str(args.jobs),

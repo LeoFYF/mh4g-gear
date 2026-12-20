@@ -392,6 +392,7 @@ static void append_activity(void *rows, const char *key, const char *title, cons
 
 void mh4g_append_system_actions(void *rows) {
     append_activity(rows, "update.manual", menu_label("手动检查更新", "Check now", "Buscar ahora"), "checkGearUpdates", 1, 0);
+    append_activity(rows, "update.gray", menu_label("检测灰度更新", "Check preview builds", "Buscar preliminares"), "checkGrayUpdates", 1, 0);
     if (mh4g_version_ui) {
         append_activity(rows, "update.current", menu_label("查看当前版本", "View current version", "Versión actual"), "showGearVersion", 1, 0);
         append_activity(rows, "update.history", menu_label("版本更新记录", "Version history", "Historial de versiones"), "showGearHistory", 1, 0);

@@ -162,7 +162,10 @@ final class CodeVariants {
             if (base.isEmpty() || update.isEmpty() || libId.isEmpty()) return "";
             StringBuilder signature = new StringBuilder(libId).append('\n')
                     .append(identity(new File(base))).append(identity(new File(update)));
-            for (File file : activePatches(new File(user, "load/mods"))) signature.append(hash(file)).append('\n');
+            List<File> patches = activePatches(new File(user, "load/mods"));
+            // Standard builds own the base library. Never override it with a pre-upgrade cache.
+            if (patches.isEmpty()) return "";
+            for (File file : patches) signature.append(hash(file)).append('\n');
             for (String format : new String[]{"mh4g-ips-v2\n", "mh4g-ips-v1\n"}) {
                 String key = hex(digest().digest((format + signature).getBytes(StandardCharsets.UTF_8)));
                 File cache = new File(variants, key);

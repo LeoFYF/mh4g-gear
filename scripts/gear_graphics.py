@@ -82,7 +82,8 @@ mov x9,24
 madd x0,x19,x9,x0
 ldp x19,x30,[sp],#16
 ret
-label: .asciz "4x (1600x960)"
+label: .asciz "4x"
+.space 11
 .balign 4
 tag: .asciz "GearGpu"
 fmt: .asciz "Shadow2D %ux%u at %ux"

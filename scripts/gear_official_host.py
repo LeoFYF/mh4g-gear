@@ -310,18 +310,15 @@ def _append_executable_segment(data: bytearray, payload: bytes, state=STATE) -> 
     if ((state + STATE_BYTES + PAGE - 1) & -PAGE) > SEGMENT:
         raise ValueError("official callback writable state overlaps executable segment")
     offset = (len(data)+PAGE-1) & -PAGE
-    table_size = (count+1)*entsize
-    headers[0][2:7] = [offset, SEGMENT, SEGMENT, table_size, table_size]
-    if table_size > CODE-SEGMENT:
-        raise ValueError("official callback headers overlap code")
-    # Leave the last KiB exclusively for gear_graphics.patch_graphics.
+    # Some Android native bridges require the program table in the first page.
+    # Reuse the PT_NOTE slot, keeping the GNU note bytes in the first load segment.
+    if headers[-1][0] != 4 or headers[-1][2] != 0x238:
+        raise ValueError("unexpected official host note")
     length = (CODE-SEGMENT+len(payload)+1024+PAGE-1) & -PAGE
-    headers.append([1, 5, offset, SEGMENT, SEGMENT, length, length, PAGE])
-    struct.pack_into("<Q", data, 32, offset)
-    struct.pack_into("<H", data, 56, count+1)
+    headers[-1] = [1, 5, offset, SEGMENT, SEGMENT, length, length, PAGE]
     data.extend(bytes(offset-len(data) + length))
     for i, header in enumerate(headers):
-        struct.pack_into("<II6Q", data, offset+i*entsize, *header)
+        struct.pack_into("<II6Q", data, phoff+i*entsize, *header)
     start = offset+CODE-SEGMENT
     data[start:start+len(payload)] = payload
 

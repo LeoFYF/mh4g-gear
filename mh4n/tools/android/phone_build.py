@@ -123,10 +123,12 @@ def mods_digest(top: str | None) -> str:
     return folder_digest(top, lambda name, size: name.lower() in CODE_NAMES or size <= SMALL)
 
 
-def tools_digest() -> str:
+def tools_digest(translation_only=False) -> str:
     h = hashlib.sha256()
+    # The bridge is injected after translation. Its bytes still key the linked product.
+    skip = (".pyc", ".exe", ".dll", ".so") + (("boxmod.py",) if translation_only else ())
     for top in TOOL_TOPS:
-        d = folder_digest(os.path.join(build_game.ROOT, top), skip_dirs=TOOL_SKIP, skip_ext=(".pyc", ".exe", ".dll", ".so"))
+        d = folder_digest(os.path.join(build_game.ROOT, top), skip_dirs=TOOL_SKIP, skip_ext=skip)
         h.update(f"{top} {d}\n".encode())
     return h.hexdigest()
 
@@ -648,10 +650,68 @@ def keep_variant(lib, folder):
 def place_variant(lib, dest, patches):
     # Preserve a manually imported or already built base library as the fallback.
     if not patches:
-        return install(lib, dest)
+        old=os.path.join(dest,LIBRARY)
+        if os.path.isfile(old):
+            backup=os.path.join(dest,'wardrobe-backup')
+            os.makedirs(backup,exist_ok=True)
+            for src in (old,build_game.id_path(old)):
+                dst=os.path.join(backup,os.path.basename(src))
+                if os.path.isfile(src) and not os.path.exists(dst):
+                    shutil.copyfile(src,dst+'.tmp')
+                    if mh4g_ips.sha256_file(src)!=mh4g_ips.sha256_file(dst+'.tmp'):raise OSError('Library backup mismatch')
+                    os.replace(dst+'.tmp',dst)
+        # Commit the validated library last. Its ID is identical on supported upgrades.
+        target_id = build_game.id_path(old)
+        stage = old + ".part"
+        shutil.copyfile(lib, stage)
+        if mh4g_ips.sha256_file(stage) != mh4g_ips.sha256_file(lib):
+            raise OSError("Library verification failed")
+        shutil.copyfile(build_game.id_path(lib), target_id + ".part")
+        previous = None
+        if os.path.isfile(target_id):
+            with open(target_id, "rb") as f:
+                previous = f.read()
+        os.replace(target_id + ".part", target_id)
+        try:
+            os.replace(stage, old)
+        except OSError:
+            if previous is None:
+                os.unlink(target_id)
+            else:
+                with open(target_id + ".part", "wb") as f:
+                    f.write(previous)
+                os.replace(target_id + ".part", target_id)
+            raise
+        return old
     if not os.path.isfile(os.path.join(dest, LIBRARY)):
         install(lib, dest)
     return lib
+
+
+def compatible(path):
+    try:
+        with open(path, "rb") as stream:
+            tail = b""
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                data = tail + chunk
+                if b"wardrobe_v4\0" in data:
+                    checker = build_game.rbuild
+                    checker.ANDROID_IMPORTS = checker.ANDROID_IMPORTS | {"dlopen", "dlsym"}
+                    return not checker.android_library_problems(path, LIBRARY)
+                tail = data[-16:]
+    except OSError:
+        pass
+    return False
+
+
+def legacy_stamp(work, lines):
+    # Pinned tool trees from the signed releases. All translator/runtime files match.
+    for digest in ("2c8d030f8ba446af612116fff16e14295358f8fa3fd741c6e451ee6974a2dcfe",
+                   "01b087d5e572caa19bd656a06ab46b7ed578c98caaf92905fd84cc5a880a0a02"):
+        old = [lines[0].rsplit(" ", 1)[0] + " " + digest, *lines[1:]]
+        if read_stamp(work)[0] == stamp_hash(old):
+            return True
+    return False
 
 
 def main(argv=None) -> int:
@@ -668,7 +728,30 @@ def main(argv=None) -> int:
     ap.add_argument("--expect-id", default="", help="the id the app wants: anything else stops before the long part")
     ap.add_argument("--clean", action="store_true", help="once the library is in place, delete the work folder (its C, "
                     "objects and Zig's cache: about 600 MB; a run after that starts from the beginning)")
+    ap.add_argument("--allow-full", action="store_true")
     args = ap.parse_args(argv)
+    permit = os.path.join(args.dest, ".gear-full-once")
+    if os.path.isfile(permit):
+        import time as clock
+        args.allow_full |= 0 <= clock.time() - os.stat(permit).st_mtime < 1800
+        os.unlink(permit)
+    # Keep the ABI-hashed compiler driver identical to the installed release.
+    driver = build_game.rbuild
+    original = getattr(driver.compile_one, "original", driver.compile_one)
+
+    def compile_one(cc, source, obj, flags):
+        if not args.allow_full:
+            suffix = os.path.basename(obj).rsplit("-", 1)[-1]
+            siblings = os.listdir(os.path.dirname(obj))
+            if sum(n.endswith("-" + suffix) for n in siblings) < 100:
+                raise SystemExit("可复用目标文件不足，请返回游戏文件页选择完整构建。旧库保留。")
+        temp = obj + ".part"
+        result = original(cc, source, temp, flags)
+        if not result[2]:
+            os.replace(temp, obj)
+        return result
+    compile_one.original = original
+    driver.compile_one = compile_one
 
     t0 = time.time()
     tap = Stages()
@@ -686,7 +769,29 @@ def main(argv=None) -> int:
             tap.set("mods")
             key, patches, options = mh4g_selection(args, lib_id)
             variant = os.path.join(args.work, "variants", key)
+            if not patches:
+                import boxmod
+                variant = os.path.join(args.work, "wardrobe-v4", key)
+                # A v67 standard library already has all required callbacks.
+                old = cached_variant(variant, lib_id) if legacy_stamp(args.work, [
+                    f"tools {lib_id} legacy", "python " + " ".join(sys.version.split()),
+                    f"update {args.update} {any_digest(args.update)}",
+                    f"game {args.game} {any_digest(args.game)}", f"mh4g IPS variant {key}"]) else None
+                signature = stamp_hash([key, tools_digest(), any_digest(args.cc),
+                                        any_digest(args.update), any_digest(args.game)])
+                variant = os.path.join(args.work, "wardrobe-incremental", signature)
             cached = None if args.clean else cached_variant(variant, lib_id)
+            if not patches and not args.clean:
+                cached = cached or old
+                if cached and not compatible(cached):
+                    cached = None
+                active = os.path.join(args.dest, LIBRARY)
+                if cached and os.path.isfile(active) and mh4g_ips.sha256_file(active) == mh4g_ips.sha256_file(cached) and os.path.isfile(build_game.id_path(active)):
+                    with open(build_game.id_path(active)) as f:
+                        if f.read().strip() == lib_id:
+                            tap.set("install")
+                            emit(f"@@done {active}")
+                            return 0
             if cached:
                 tap.set("install")
                 print("Reusing the finished library for this IPS combination; no analysis, compilation or linking.")
@@ -716,11 +821,22 @@ def main(argv=None) -> int:
             mods = f"user-mods {args.user_mods} {mods_digest(os.path.join(args.user_mods, 'load', 'mods'))}"
         else:
             mods = f"mod {args.mod} {mods_digest(args.mod)}" if args.mod else "mods none"
-        lines = [f"tools {lib_id} {tools_digest()}", "python " + " ".join(sys.version.split()),
+        lines = [f"tools {lib_id} {tools_digest(translation_only=True)}", "python " + " ".join(sys.version.split()),
                  f"update {args.update} {any_digest(args.update)}", f"game {args.game} {any_digest(args.game)}", mods]
         inputs = stamp_hash(lines)
         kept_inputs, kept_made = read_stamp(args.work)
-        reuse = kept_inputs == inputs and kept_made != "none" and kept_made == written(out)
+        known = kept_inputs == inputs or (profile and not patches and legacy_stamp(args.work, lines))
+        reuse = known and kept_made != "none" and kept_made == written(out)
+        if not reuse and not args.allow_full:
+            raise SystemExit("没有匹配的翻译缓存，请返回游戏文件页选择完整构建。仅导入旧库无法增量升级。")
+        if reuse and not args.allow_full:
+            header = os.path.join(build_game.rbuild.RUNTIME, "recomp.h")
+            saved = os.path.join(recomp, "obj", "recomp.h.sha1")
+            if not os.path.isfile(saved):
+                raise SystemExit("缺少目标文件缓存，请返回选择完整构建。")
+            with open(header, "rb") as h, open(saved) as old_header:
+                if hashlib.sha1(h.read()).hexdigest() != old_header.read().strip():
+                    raise SystemExit("运行库头文件已变更，请返回选择完整构建。")
         if reuse:
             print(f"inputs as the last run's ({time.time() - t0:.1f} s to check): its translation is kept, on to the compile")
         else:
@@ -768,8 +884,8 @@ def main(argv=None) -> int:
         def on_stage(stage):
             if stage != "compile" or progress.is_alive():
                 return
-            if not reuse:  # (the stages before it are through: what they were made from, and the C they wrote)
-                write_stamp(args.work, inputs, written(out), lines)
+            # boxmod has now written the changed units. Preserve a resumable state even on link failure.
+            write_stamp(args.work, inputs, written(out), lines)
             print(f"compiling from {time.time() - t0:.1f} s after the start")
             progress.start()
         tap.on_stage = on_stage
@@ -797,6 +913,13 @@ def main(argv=None) -> int:
         tap.set("install")
         if variant and mh4g_selection(args, lib_id)[0] != key:
             raise SystemExit("The game or active IPS patches changed during the build. Try again.")
+        if profile and not patches:
+            if signature != stamp_hash([key, tools_digest(), any_digest(args.cc),
+                                        any_digest(args.update), any_digest(args.game)]):
+                raise SystemExit("构建输入已改变，已保留旧库")
+            if not compatible(lib):
+                raise SystemExit("未找到幻化入口，已保留旧库")
+            write_stamp(args.work, inputs, written(out), lines)
         if variant and not args.clean:
             placed = place_variant(keep_variant(lib, variant), args.dest, patches)
         else:

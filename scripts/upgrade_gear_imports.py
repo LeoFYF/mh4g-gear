@@ -20,7 +20,7 @@ from pathlib import Path
 from gear_settings_android_zh import localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 67
+APK_VERSION_CODE = 68
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -278,6 +278,12 @@ def patch_smali(decoded):
     return-void
 .end method
 
+.method public static checkGrayUpdates()V
+    .locals 0
+    invoke-static {{}}, {PACKAGE}GearUpdates;->grayFromGame()V
+    return-void
+.end method
+
 .method public static showGearVersion()V
     .locals 1
     const/4 v0, 0x0
@@ -459,30 +465,6 @@ def wardrobe_builder(d):
    with zipfile.ZipFile(io.BytesIO(d)) as old,zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED) as new:
     for path in old.namelist():
      data=old.read(path)
-     if path=='tools/android/phone_build.py':
-      text=data.decode()
-      key="            variant = os.path.join(args.work, \"variants\", key)"
-      assert text.count(key)==1
-      text=text.replace(key,key+"""
-            if not patches:
-                import boxmod
-                variant=os.path.join(args.work,"wardrobe-v4",key)""")
-      marker="    if not patches:\n        return install(lib, dest)"
-      assert text.count(marker)==1
-      text=text.replace(marker,"""    if not patches:
-        old=os.path.join(dest,LIBRARY)
-        if os.path.isfile(old):
-            backup=os.path.join(dest,'wardrobe-backup')
-            os.makedirs(backup,exist_ok=True)
-            for src in (old,build_game.id_path(old)):
-                dst=os.path.join(backup,os.path.basename(src))
-                if os.path.isfile(src) and not os.path.exists(dst):
-                    shutil.copyfile(src,dst+'.tmp')
-                    if mh4g_ips.sha256_file(src)!=mh4g_ips.sha256_file(dst+'.tmp'):raise OSError('Library backup mismatch')
-                    os.replace(dst+'.tmp',dst)
-        return install(lib, dest)""")
-      compile(text,path,'exec')
-      data=text.encode()
      new.writestr(path,data)
     new.write(ROOT/'box/boxmod.py','tools/boxmod.py')
    return out.getvalue()

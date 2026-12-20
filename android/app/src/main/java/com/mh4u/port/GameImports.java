@@ -111,6 +111,7 @@ final class GameImports {
         new Thread(() -> {
             File[] files = a.contents(folder);
             String[] problems = problems(a, folder, files);
+            boolean hooks = problems[2] == null && hasWardrobe(files[2]);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed() || a.status != pageStatus) return;
                 if (!ImportCenter.hasStorageAccess(a)) {
@@ -121,7 +122,8 @@ final class GameImports {
                     String name = prefs(a).getString(KEYS[i] + "_name", "");
                     boolean valid = problems[i] == null;
                     ImportCenter.feedback(checks[i], valid, valid ? "已检测到" + ITEMS[i] + "：" +
-                            (name.isEmpty() ? files[i].getName() : name) : problems[i]);
+                            (i == 2 ? (hooks ? "含幻化入口" : "缺少幻化入口，请关闭额外 IPS 后点创建游戏库")
+                                    : (name.isEmpty() ? files[i].getName() : name)) : problems[i]);
                 }
                 boolean buildable = problems[0] == null && problems[1] == null;
                 ImportCenter.available(a.buildHere, !a.importBusy && buildable);
@@ -167,6 +169,39 @@ final class GameImports {
         if (!canAct(a)) return;
         if (!folder.isDirectory() && !folder.mkdirs()) {
             error(a, "无法创建构建目录");
+            return;
+        }
+        new android.app.AlertDialog.Builder(a)
+            .setTitle("创建游戏库")
+            .setMessage("优先复用兼容库或已有编译缓存。仅有旧 .so、首次创建或缓存不足时，需要完整构建，耗时较长。请保留缓存并关闭额外 IPS。")
+            .setPositiveButton("检查并增量更新", (d, w) -> launchBuild(a, folder, false))
+            .setNeutralButton("允许完整构建", (d, w) -> launchBuild(a, folder, true))
+            .setNegativeButton("取消", null).show();
+    }
+
+    private static boolean hasWardrobe(File file) {
+        byte[] marker = "wardrobe_v4".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
+            byte[] bytes = new byte[262144];
+            int k = 0;
+            for (int n; (n = input.read(bytes)) > 0;) {
+                for (int i = 0; i < n; ++i) {
+                    k = bytes[i] == marker[k] ? k + 1 : bytes[i] == marker[0] ? 1 : 0;
+                    if (k == marker.length) return true;
+                }
+            }
+        } catch (IOException ignored) {}
+        return false;
+    }
+
+    private static void launchBuild(GameFolderActivity a, File folder, boolean full) {
+        if (!canAct(a) || BuilderService.busy()) return;
+        File permit = new File(folder, ".gear-full-once");
+        try {
+            if (permit.exists() && !permit.delete()) throw new IOException();
+            if (full && !permit.createNewFile()) throw new IOException();
+        } catch (IOException e) {
+            error(a, "无法记录构建方式，请检查目录权限");
             return;
         }
         a.buildFolder = folder;

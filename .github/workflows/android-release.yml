@@ -1,6 +1,6 @@
-# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#FIX#随版本号更新自动构建签名并发布安卓安装包
+# AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#FIX#安卓原签名构建仅生成待验收草稿
 # AI水印：AI_GEN_WATERMARK::GNL#GPT6#cdo_mkt#20261204#OPT#固定带顶点缓存的上游安卓宿主
-name: Build public Android release
+name: Sign Android candidate (draft only)
 
 on:
   push:
@@ -42,7 +42,7 @@ jobs:
             echo 'needed=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "RELEASE_TAG=v1.0.2-mh4g.$version" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=v1.0.2-mh4g-gray.$version" >> "$GITHUB_ENV"
           echo 'needed=true' >> "$GITHUB_OUTPUT"
       - name: Set up Android SDK
         if: steps.version.outputs.needed == 'true'
@@ -87,7 +87,7 @@ jobs:
           printf '%s' "$MH4G_RELEASE_KEYSTORE" | base64 -d > "$key"
           unset MH4G_RELEASE_KEYSTORE
           version="${RELEASE_TAG##*.}"
-          name="MH4G-Gear-v$version.apk"
+          name="MH4G-Gear-gray-arm64-v$version.apk"
           "$build_tools/zipalign" -P 16 -f 4 release/unsigned.apk release/aligned.apk
           "$build_tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias mh4g-release \
             --ks-pass env:MH4G_RELEASE_PASSWORD --lineage source/android/upgrade-signing.lineage \
@@ -117,16 +117,17 @@ jobs:
               sys.exit(f"Invalid packaged Android resources: {sorted(missing)}")
           PY
           (cd release && sha256sum "$name" > SHA256SUMS.txt)
-      - name: Upload and publish the verified APK
+      - name: Stage signed APK for acceptance (draft only)
         if: steps.version.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           version="${RELEASE_TAG##*.}"
-          apk="MH4G-Gear-v$version.apk"
+          apk="MH4G-Gear-gray-arm64-v$version.apk"
           digest=$(cut -d ' ' -f 1 release/SHA256SUMS.txt)
           {
+            printf '灰度测试，升级前请备份存档和旧库。保留编译缓存，关闭额外 IPS 后检查并增量更新。\\n\\n'
             printf '## 下载\n\n[下载 %s](https://github.com/%s/releases/download/%s/%s)，适用于 Android ARM64。\n\n' "$apk" "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$apk"
             printf '## 本次更新\n\n'
             jq -er --arg version "$version" '.[$version]' source/android/app/src/main/assets/gear-release-notes.json
@@ -136,14 +137,14 @@ jobs:
           current=$(gh api --paginate "$releases" | jq -c --arg tag "$RELEASE_TAG" '.[] | select(.tag_name == $tag)')
           if [[ -z "$current" ]]; then
             current=$(gh api -X POST "$releases" -f tag_name="$RELEASE_TAG" \
-              -f target_commitish="$GITHUB_SHA" -f name="MH4G Gear v$version" \
-              -F draft=true -F prerelease=false -F body=@release/notes.md)
+              -f target_commitish="$GITHUB_SHA" -f name="MH4G Gear v$version · 灰度测试" \
+              -F draft=true -F prerelease=true -F body=@release/notes.md)
           fi
           id=$(jq -er --arg sha "$GITHUB_SHA" 'select(.draft and .target_commitish == $sha) | .id' <<< "$current")
           endpoint="$releases/$id"
           for asset in "$apk" SHA256SUMS.txt; do
             old=$(gh api "$endpoint/assets" | jq -r --arg name "$asset" '.[] | select(.name == $name) | .id')
-            if [[ -n "$old" ]]; then gh api -X DELETE "$releases/assets/$old"; fi
+            [[ -z "$old" ]] || { echo "Refusing to replace a signed asset"; exit 1; }
             expected="sha256:$(sha256sum "release/$asset" | cut -d ' ' -f 1)"
             curl --fail-with-body --silent --show-error \
               -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
@@ -151,5 +152,4 @@ jobs:
               "https://uploads.github.com/$endpoint/assets?name=$asset" |
               jq -e --arg digest "$expected" '.state == "uploaded" and .digest == $digest'
           done
-          gh api -X PATCH "$endpoint" -f tag_name="$RELEASE_TAG" -f target_commitish="$GITHUB_SHA" \
-            -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          echo "Signed draft $id is ready for manual acceptance. SHA256=$digest"
