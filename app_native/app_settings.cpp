@@ -200,7 +200,7 @@ bool app_setting_bool(const char* section, const char* key, bool fallback) {
         if (same(v, on)) return true;
     for (const char* off : {"off", "0", "false", "no", "hidden"})
         if (same(v, off)) return false;
-    return fallback;
+    return fallback && !(same(v, "never") && !strcasecmp(section,"Interface") && !strcasecmp(key,"Updates"));
 }
 
 void app_setting_set(const char* section, const char* key, const std::string& value) {

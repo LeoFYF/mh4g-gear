@@ -9,10 +9,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.util.Log;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
-import java.io.IOException;
 import java.security.MessageDigest;
 import java.util.Locale;
 
@@ -65,23 +61,8 @@ final class Notices {
         }
     }
 
-    /** Settings -> Check for updates: [Interface] Updates in mh4u-app.ini (off: off; anything else on). */
     static boolean updatesOn(Context c) {
-        File ini = new File(AppHome.home(c), "mh4u-app.ini");
-        String section = "";
-        try (BufferedReader r = new BufferedReader(new FileReader(ini))) {
-            for (String line; (line = r.readLine()) != null; ) {
-                String t = line.trim();
-                if (t.startsWith("[") && t.endsWith("]")) { section = t.substring(1, t.length() - 1).trim(); continue; }
-                int eq = t.indexOf('=');
-                if (eq <= 0 || !section.equalsIgnoreCase("Interface")) continue;
-                if (!t.substring(0, eq).trim().equalsIgnoreCase("Updates")) continue;
-                String v = t.substring(eq + 1).trim().toLowerCase(Locale.ROOT);
-                return !(v.equals("off") || v.equals("never") || v.equals("0") || v.equals("false") || v.equals("no"));
-            }
-        } catch (IOException ignored) {
-        }
-        return true;
+        return GearUpdates.updatesOn(c);
     }
 
     static void checkInBackground(Context context) {

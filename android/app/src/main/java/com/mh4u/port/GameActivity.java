@@ -375,7 +375,7 @@ public class GameActivity extends SDLActivity {
 
     /** Settings -> Import save. */
     public static void showSaveImport() {
-        ImportCenter.openFromGame(ImportCenter.SAVES);
+        GearPaths.showSaves();
     }
 
     /** Settings -> Import DLC and event quests (S37). */
@@ -392,7 +392,7 @@ public class GameActivity extends SDLActivity {
 
     /** Settings -> Save folder. */
     public static void showSaveFolder() {
-        ImportCenter.openFromGame(ImportCenter.SAVES);
+        GearPaths.showSaves();
     }
 
     /** Settings -> Export save. */
@@ -408,7 +408,16 @@ public class GameActivity extends SDLActivity {
     }
 
     /** Settings -> Cheats -> Import cheats (app_native/content.cpp): ImportActivity, over the game. */
-    public static void showTextureFolder() { ImportCenter.openFromGame(ImportCenter.TEXTURES); }
+    public static void showMainSavePath() { GearPaths.pick(0); }
+    public static void showExtraSavePath() { GearPaths.pick(1); }
+    public static void showTextureFolder() { GearPaths.pick(2); }
+    public static void showBaseFile() { GameImports.fromGame(0); }
+    public static void showUpdateFile() { GameImports.fromGame(1); }
+    public static void showGameLibrary() { GameImports.fromGame(2); }
+    public static void showStorageAccess() { GameImports.fromGame(3); }
+    public static void showCheckFiles() { GameImports.fromGame(4); }
+    public static void showGearMods() { GearGX.showFromGame(); }
+    public static void showAddMod() { GearGX.addFromGame(); }
 
     public static void enableGearTextures() { ImportCenter.setTexturesFromGame(true); }
 
@@ -441,8 +450,8 @@ public class GameActivity extends SDLActivity {
     }
 
     /** Settings -> Mods -> Add a mod (.zip / folder) (app_native/content.cpp): ImportActivity, over the game. */
-    public static void showModImport() { showImport(ImportActivity.MOD_ZIP); }
-    public static void showModFolderImport() { showImport(ImportActivity.MOD_FOLDER); }
+    public static void showModImport() { GearGX.addFromGame(); }
+    public static void showModFolderImport() { GearGX.addFromGame(); }
 
     private static void showImport(int kind) {
         SDLActivity activity = mSingleton;

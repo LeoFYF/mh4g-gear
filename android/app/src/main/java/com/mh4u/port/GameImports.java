@@ -63,14 +63,28 @@ final class GameImports {
         return true;
     }
 
+    private static final String TASK = "gear_file_task";
+    private static final String[] TASKS = {"游戏本体", "补丁", "游戏库", "共享存储权限", "检查并应用"};
+
+    static void fromGame(int task) {
+        Activity game = org.libsdl.app.SDLActivity.getContext();
+        if (game != null) game.runOnUiThread(() -> game.startActivity(
+                new Intent(game, GameFolderActivity.class).putExtra(GameFolderActivity.EXTRA_CHANGE, true)
+                        .putExtra(TASK, task)));
+    }
+
     static void show(GameFolderActivity a) {
         File folder = folder(a, a.saved());
         boolean access = ImportCenter.hasStorageAccess(a);
-        LinearLayout content = ImportCenter.page(a, "游戏文件");
-        ImportCenter.storageSection(a, content);
+        int task = a.change ? a.getIntent().getIntExtra(TASK, -1) : -1;
+        if (task < -1 || task >= TASKS.length) { a.finish(); return; }
+        LinearLayout content = ImportCenter.page(a, task < 0 ? "游戏文件" : TASKS[task]);
+        if (!access || task < 0 || task == 3) ImportCenter.storageSection(a, content);
         TextView pageStatus = Look.text(a, "", 14, Look.GOLD, false);
         a.status = pageStatus;
         content.addView(pageStatus);
+        String buildMessage = buildErrors.remove(a);
+        if (buildMessage != null) ImportCenter.feedback(pageStatus, false, buildMessage);
         TextView[] checks = new TextView[LABELS.length];
         for (int i = 0; i < LABELS.length; ++i) {
             final int kind = i;
@@ -85,6 +99,10 @@ final class GameImports {
             if (access) checks[i].setText("正在检测" + ITEMS[i] + "…");
             else ImportCenter.feedback(checks[i], false, "尚未检测" + ITEMS[i] + "。请先授予共享存储权限");
             content.addView(checks[i]);
+            if (task >= 0 && i != task) {
+                row.setVisibility(android.view.View.GONE);
+                if (task != 4) checks[i].setVisibility(android.view.View.GONE);
+            }
         }
         LinearLayout actions = ImportCenter.row(a, content);
         a.pick = ImportCenter.button(a, actions, a.change ? "检查并应用" : "开始游戏", () -> {
@@ -101,14 +119,8 @@ final class GameImports {
             a.verify(folder);
         });
         ImportCenter.available(a.pick, false);
-        for (int mode : new int[]{ImportCenter.SAVES, ImportCenter.TEXTURES}) {
-            Button link = ImportCenter.button(a, actions, mode == ImportCenter.SAVES ? "存档管理" : "自定义材质", () -> {
-                if (canAct(a)) ImportCenter.open(a, mode);
-            });
-            ImportCenter.available(link, access && !a.importBusy);
-        }
-        Button gx=ImportCenter.button(a,actions,"3GX 管理",()->{if(canAct(a))GearGX.show(a);});
-        ImportCenter.available(gx,access&&!a.importBusy);
+        if (task >= 0 && task != 4) a.pick.setVisibility(android.view.View.GONE);
+        if (a.change) ImportCenter.button(a, actions, "返回", a::finish);
         if (!access) return;
         new Thread(() -> {
             File[] files = a.contents(folder);
@@ -123,7 +135,7 @@ final class GameImports {
                     String name = prefs(a).getString(KEYS[i] + "_name", "");
                     boolean valid = problems[i] == null;
                     ImportCenter.feedback(checks[i], valid, valid ? "已检测到" + ITEMS[i] + "：" +
-                            (i == 2 ? "幻化由宿主加载，兼容标准库无需重建"
+                            (i == 2 ? "检测通过，兼容标准库无需重建"
                                     : (name.isEmpty() ? files[i].getName() : name)) : problems[i]);
                 }
                 boolean buildable = problems[0] == null && problems[1] == null;
@@ -134,14 +146,17 @@ final class GameImports {
     }
 
     static void resume(GameFolderActivity a) {
+        restoreBuild(a);
         if (a.status == null) return;
         CharSequence message = a.status.getText();
         int color = a.status.getCurrentTextColor();
         android.widget.ScrollView previous = (android.widget.ScrollView) a.status.getParent().getParent();
         int scrollY = previous.getScrollY();
         show(a);
-        a.status.setText(message);
-        a.status.setTextColor(color);
+        if (a.status.getText().length() == 0) {
+            a.status.setText(message);
+            a.status.setTextColor(color);
+        }
         android.widget.ScrollView scroll = (android.widget.ScrollView) a.status.getParent().getParent();
         if (scrollY != 0 && ImportCenter.hasStorageAccess(a)) scroll.post(() -> scroll.scrollTo(0, scrollY));
     }
@@ -180,6 +195,75 @@ final class GameImports {
             .setNegativeButton("取消", null).show();
     }
 
+    // The builder keeps its last result. A visit with no new job must never
+    // discard an explicitly imported library, even if the old job used this folder.
+    private static final java.util.Map<GameFolderActivity, String> launches = new java.util.WeakHashMap<>();
+    private static final String BUILD_REQUEST = "gear-library-request-v72";
+    // BuilderService.job belongs to this process, not to a particular Activity.
+    // A replacement Activity can claim the same durable request. Never associate
+    // a later process' unrelated job with an old file found after a process death.
+    private static volatile String activeRequest;
+    private static File receipt(Context c) { return new File(c.getFilesDir(), BUILD_REQUEST); }
+
+    private static String inputsAtLaunch(Context c) {
+        android.content.SharedPreferences s = prefs(c);
+        StringBuilder text = new StringBuilder();
+        for (String key : KEYS) {
+            for (String suffix : new String[]{"", "_name"}) {
+                String value = s.getString(key + suffix, null);
+                if (value == null) text.append('-');
+                else text.append(value.length()).append(':').append(value);
+            }
+        }
+        return text.toString();
+    }
+
+    private static final class Request {
+        final String token;
+        final long previous;
+        final File folder;
+        final String selection;
+        Request(String[] fields) {
+            token = fields[0]; previous = Long.parseLong(fields[1]);
+            folder = new File(fields[2]); selection = fields[3];
+        }
+    }
+
+    private static synchronized void forgetBuild(Context c, String token) {
+        if (token == null || !token.equals(activeRequest)) return;
+        activeRequest = null;
+        try { Files.deleteIfExists(receipt(c).toPath()); }
+        catch (IOException | SecurityException ignored) { /* stale tokens have no authority */ }
+    }
+
+    private static Request restoreBuild(GameFolderActivity a) {
+        File file = receipt(a);
+        String token = activeRequest;
+        String mine = launches.get(a);
+        if (mine != null && !mine.equals(token)) return null;
+        if (token == null && !file.exists()) return null;
+        try {
+            if (token == null || !file.isFile() || file.length() > 131072) throw new IOException();
+            Request request = new Request(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)
+                    .split("\\n", 4));
+            if (!token.equals(request.token) || !request.folder.isAbsolute()
+                    || a.buildFolder != null && !a.buildFolder.equals(request.folder)
+                    || !request.selection.equals(inputsAtLaunch(a))) throw new IOException();
+            launches.put(a, token);
+            a.buildFolder = request.folder;
+            return request;
+        } catch (IOException | RuntimeException ex) {
+            if (token == null) {
+                try { Files.deleteIfExists(file.toPath()); }
+                catch (IOException | SecurityException ignored) { /* process mismatch */ }
+            } else forgetBuild(a, token);
+            buildErrors.put(a, "无法确认本次建库任务或文件选择已更新，已保留原选择。请手动检查游戏库。");
+            return null;
+        }
+    }
+    // The host rebuilds the page after both onResume and onActivityResult.
+    private static final java.util.Map<GameFolderActivity, String> buildErrors = new java.util.WeakHashMap<>();
+
     private static void launchBuild(GameFolderActivity a, File folder, boolean full) {
         if (!canAct(a) || BuilderService.busy()) return;
         File permit = new File(folder, ".gear-full-once");
@@ -190,16 +274,54 @@ final class GameImports {
             error(a, "无法记录构建方式，请检查目录权限");
             return;
         }
-        a.buildFolder = folder;
-        a.startActivityForResult(new Intent(a, BuilderActivity.class)
-                .putExtra(BuilderActivity.EXTRA_FOLDER, folder.getAbsolutePath()), 3);
+        String token = java.util.UUID.randomUUID().toString();
+        try {
+            if (clean(folder) == null) throw new IOException();
+            ImportCenter.atomicText(receipt(a), token + "\n" + BuilderService.job.started + "\n"
+                    + folder.getAbsolutePath() + "\n" + inputsAtLaunch(a));
+            activeRequest = token;
+            launches.put(a, token);
+            a.buildFolder = folder;
+            a.startActivityForResult(new Intent(a, BuilderActivity.class)
+                    .putExtra(BuilderActivity.EXTRA_FOLDER, folder.getAbsolutePath())
+                    .putExtra(BUILD_REQUEST, token), 3);
+        } catch (IOException | RuntimeException e) {
+            forgetBuild(a, token);
+            if (full) permit.delete();
+            error(a, "无法记录或启动本次构建，已保留原选择。");
+        }
     }
 
     static void buildFinished(Context c, File dir) {
+        if (c instanceof GameFolderActivity) complete((GameFolderActivity)c, dir, false);
+    }
+
+    private static synchronized void complete(GameFolderActivity a, File dir, boolean accepted) {
+        Request request = restoreBuild(a);
+        if (request == null) return;
+        if (dir == null) dir = request.folder;
+        if (!request.folder.equals(dir)) return;
         BuilderService.Job job = BuilderService.job;
-        if (dir != null && "done".equals(job.status) && dir.getAbsolutePath().equals(job.folder)
-                && new File(dir, GameFolderActivity.LIBRARY).getAbsolutePath().equals(job.library)) {
-            prefs(c).edit().remove("library").remove("library_name").commit();
+        // Play consumes "done" before the result is delivered. The notification
+        // path, on the other hand, resumes with "done" still set.
+        if (job.started <= request.previous || job.started <= 0
+                || !("done".equals(job.status) || accepted && "idle".equals(job.status))
+                || !dir.getAbsolutePath().equals(job.folder)) return;
+        File library = new File(dir, GameFolderActivity.LIBRARY);
+        if (!library.getAbsolutePath().equals(job.library)) return;
+        forgetBuild(a, request.token);
+        if (!ImportCenter.hasStorageAccess(a) || problem(a, 2, library) != null) {
+            buildErrors.put(a, "新游戏库无法使用，已保留之前的选择。请检查文件和权限。");
+            return;
+        }
+        android.content.SharedPreferences settings = prefs(a);
+        String old = settings.getString("library", null), name = settings.getString("library_name", null);
+        if (!settings.edit().remove("library").remove("library_name").commit()) {
+            android.content.SharedPreferences.Editor rollback = settings.edit();
+            if (old != null) rollback.putString("library", old);
+            if (name != null) rollback.putString("library_name", name);
+            rollback.commit();
+            buildErrors.put(a, "无法保存新游戏库选择。请检查可用空间。");
         }
     }
 
@@ -256,6 +378,14 @@ final class GameImports {
     }
 
     static boolean result(GameFolderActivity a, int request, int result, Intent data) {
+        if (request == 3) {
+            if (result == Activity.RESULT_OK) complete(a, a.buildFolder, true);
+            else if (!BuilderService.busy()) {
+                Request cancelled = restoreBuild(a);
+                if (cancelled != null) forgetBuild(a, cancelled.token);
+            }
+            return false;
+        }
         if(GearGX.result(a,request,result,data))return true;
         int kind = request - FIRST_PICK;
         if (kind < 0 || kind >= KEYS.length) return false;
@@ -291,11 +421,24 @@ final class GameImports {
 
     private static void select(GameFolderActivity a, int kind, File localFile, Uri uri) throws IOException {
         // Keep the import's managed copy of a code library, regardless of where it was picked.
-        File path = null;
-        if (kind != 2) path = localFile == null ? documentPath(uri) : clean(localFile);
+        File source = localFile == null ? documentPath(uri) : clean(localFile);
+        File path = kind == 2 ? null : source;
+        File companion = null;
+        if (kind == 2 && source != null && source.isFile() && source.canRead()) {
+            // Check the original pair before staging loses the sibling .id.
+            String issue = problem(a, kind, source);
+            if (issue != null) throw new IOException(issue);
+            File id = relatedId(source);
+            if (id.isFile()) {
+                if (Files.isSymbolicLink(id.toPath()) || !id.canRead() || id.length() > 64)
+                    throw new IOException("无法核对所选游戏库的 .id 文件");
+                companion = id;
+            }
+        }
         File managed = new File(AppHome.home(a), "game_imports");
         if (!managed.isDirectory() && !managed.mkdirs()) throw new IOException("无法创建导入目录");
-        File staging = null;
+        File staging = null, stagedId = null, saved = null, savedId = null;
+        boolean committed = false;
         try {
             if (path == null || !path.isFile() || !path.canRead()) {
                 staging = File.createTempFile("picked-", ".part", managed);
@@ -305,6 +448,12 @@ final class GameImports {
                     Files.copy(input, staging.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 }
                 path = staging;
+                if (companion != null) {
+                    File nextId = relatedId(staging);
+                    if (!nextId.createNewFile()) throw new IOException("暂存名称已占用");
+                    stagedId = nextId;
+                    Files.copy(companion.toPath(), stagedId.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
             }
             String problem = problem(a, kind, path);
             if (problem != null) throw new IOException(problem);
@@ -313,16 +462,41 @@ final class GameImports {
             if (staging != null) {
                 File target = new File(managed, staging.getName() + "-" + FILES[kind]);
                 Files.move(staging.toPath(), target.toPath());
-                path = target;
+                saved = path = target;
+                if (stagedId != null) {
+                    File nextId = relatedId(target);
+                    Files.move(stagedId.toPath(), nextId.toPath());
+                    savedId = nextId;
+                }
             }
-            if (!prefs(a).edit().putString(KEYS[kind], path.getAbsolutePath())
-                    .putString(KEYS[kind] + "_name", name).commit()) {
-                if (staging != null) path.delete();
-                throw new IOException("无法保存选择");
+            android.content.SharedPreferences settings = prefs(a);
+            String key = KEYS[kind], display = key + "_name";
+            String old = settings.getString(key, null), label = settings.getString(display, null);
+            try {
+                committed = settings.edit().putString(key, path.getAbsolutePath()).putString(display, name).commit();
+            } finally {
+                // Android may update the process cache before a failed disk write.
+                if (!committed) {
+                    android.content.SharedPreferences.Editor rollback = settings.edit();
+                    if (old == null) rollback.remove(key); else rollback.putString(key, old);
+                    if (label == null) rollback.remove(display); else rollback.putString(display, label);
+                    rollback.commit();
+                }
             }
+            if (!committed) throw new IOException("无法保存选择");
+            forgetBuild(a, activeRequest);
         } finally {
             if (staging != null) staging.delete();
+            if (stagedId != null) stagedId.delete();
+            if (!committed && saved != null) saved.delete();
+            if (!committed && savedId != null) savedId.delete();
         }
+    }
+
+    private static File relatedId(File library) {
+        String name = library.getName();
+        int dot = name.lastIndexOf('.');
+        return new File(library.getParentFile(), (dot > 0 ? name.substring(0, dot) : name) + ".id");
     }
 
     static String[] problems(GameFolderActivity a, File folder, File[] files) {

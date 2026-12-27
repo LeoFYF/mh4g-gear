@@ -4,6 +4,7 @@ static bool letters(RCtx*c,Restore&t,u32 label,std::initializer_list<u32> codes,
     if(!valid(node))return false;
     u32 g=rd32(c,node+32);int n=0;
     for(auto v:codes){
+        v=boxGlyph(v);
         if(!valid(g)||rd8(c,g+16)!=0)return false;
         u32 d=rd32(c,g+8);
         if(!valid(d)||!(rd32(c,d+4)&0x80000000u))return false;

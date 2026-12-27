@@ -502,6 +502,7 @@ public class GameFolderActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        GameImports.resume(this);
         // (the library was built while this screen waited, the builder reached from its notification: look again)
         BuilderService.Job j = BuilderService.job;
         if (buildFolder != null && j.status.equals("done") && j.started != builtSeen && buildFolder.getAbsolutePath().equals(j.folder)) {
@@ -514,7 +515,6 @@ public class GameFolderActivity extends Activity {
             status.setText("");
             openBrowser(null);
         }
-        GameImports.resume(this);
     }
 
     @Override

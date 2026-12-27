@@ -782,6 +782,7 @@ final class Diag {
     /** Everything Share log sends, in the cache folder: mh4u-log.txt, or mh4u-log.zip with it inside when it is big. */
     static File bundle(Context c, String header) {
         File home = AppHome.home(c), txt = LogProvider.report(c, false), zip = LogProvider.report(c, true);
+        if (c.getCacheDir() == null) return null;
         zip.delete();
         File user = userDir(home);
         try (OutputStream out = new java.io.BufferedOutputStream(new FileOutputStream(txt), 1 << 16)) {
@@ -797,12 +798,15 @@ final class Diag {
             w(out, game.isFile() ? settingsText(game, 64 << 10) : "(none yet)\n");
             File launch = new File(home, "launch.txt");  // (test runs: env= and their folders)
             if (launch.isFile()) {
-                w(out, "\n===== launch.txt (the start's folders and variables) =====\n");
+                w(out, "\n===== launch.txt (folder kinds only) =====\n");
                 for (String l : readAll(launch, 8 << 10).split("\n")) {
                     int eq = l.indexOf('=');
                     String k = eq > 0 ? l.substring(0, eq).trim() : l.trim();
                     // (the folders as their kind only: user and game folders can be anywhere on the phone)
-                    w(out, (k.equals("env") ? mask(l) : eq > 0 ? k + "=" + (l.substring(eq + 1).trim().isEmpty() ? "" : "(a folder)") : mask(l)) + "\n");
+                    // Do not publish environment values, arguments or arbitrary launch keys.
+                    if (eq > 0 && (k.equals("user") || k.equals("game")))
+                        w(out, k + "=(a folder)\n");
+                    else if (!k.isEmpty()) w(out, "(launch entry omitted)\n");
                 }
             }
             w(out, "\n===== mods, cheats, texture packs and pictures (names and sizes) =====\n");
@@ -837,8 +841,9 @@ final class Diag {
             String anr = lastAnrTrace(c, 96 << 10);
             if (!anr.isEmpty()) w(out, "\n===== the last exit's ANR trace (Android's, the first 96 KB) =====\n" + anr + "\n");
             w(out, "\n===== the end =====\n");
-        } catch (IOException e) {
-            Log.e(TAG, "share log: " + e);
+        } catch (IOException | SecurityException e) {
+            Log.e(TAG, "share log write failed");
+            return null;
         }
         if (txt.length() <= BUNDLE_ZIP) return txt;
         try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new FileOutputStream(zip));
@@ -882,17 +887,41 @@ final class Diag {
     /** If bundle fails (it never should): the header and the logs' ends, as Share log was before 1.0.1. */
     static File plain(Context c, String header, Throwable why) {
         File home = AppHome.home(c), txt = LogProvider.report(c, false);
+        if (c.getCacheDir() == null) return null;
         try (OutputStream out = new FileOutputStream(txt)) {
-            w(out, header + "(the full report failed: " + why + ")\n");
+            w(out, header + "(the full report failed: " + why.getClass().getSimpleName() + ")\n");
             section(out, new File(home, "log.txt"), "this session", 0, 2 << 20);
             section(out, new File(home, "log_prev.txt"), "the session before", 0, 2 << 20);
-        } catch (IOException e) {
-            Log.e(TAG, "share log: " + e);
+        } catch (IOException | SecurityException e) {
+            Log.e(TAG, "share log write failed");
+            return null;
         }
         return txt;
     }
 
-    private static void w(OutputStream out, String s) throws IOException { out.write(s.getBytes(StandardCharsets.UTF_8)); }
+    // Only the exported report is filtered. Preserve local diagnostics and keyboard bindings.
+    private static final Pattern PRIVATE_LINE = Pattern.compile(
+        "(?i)(?:token|secret|password|passwd|passphrase|api[-_ ]?key|access[-_ ]?key|private[-_ ]?key|"
+      + "authorization|cookie|credentials?|session[-_ ]?id|\\b(?:auth|pass|pwd|key|env))"
+      + "[\"']?(?:\\s*[:=]|\\s+\\S)|\\bbearer\\s+\\S");
+
+    private static void w(OutputStream out, String s) throws IOException {
+        Matcher m = PRIVATE_LINE.matcher(s);
+        if (!m.find()) {
+            out.write(s.getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        int start = 0;
+        do {
+            int cut = s.lastIndexOf('\n', m.start() - 1) + 1;
+            if (cut > start) out.write(s.substring(start, cut).getBytes(StandardCharsets.UTF_8));
+            out.write("(private line omitted)\n".getBytes(StandardCharsets.UTF_8));
+            int end = s.indexOf('\n', m.end());
+            if (end < 0) return;
+            start = end + 1;
+        } while (m.find(start));
+        if (start < s.length()) out.write(s.substring(start).getBytes(StandardCharsets.UTF_8));
+    }
 
     private static String indent(String s) { return "     " + s.replace("\n", "\n     ").replaceAll("\\s+$", "") + "\n"; }
 
@@ -934,17 +963,24 @@ final class Diag {
             for (int i = 0; i < n; i++) if (b[i] == '\n') return p + i + 1;
             p += n;
         }
-        return at;
+        return len;  // no newline, never expose a suffix of a split line
     }
 
     private static void copy(java.io.RandomAccessFile in, OutputStream out, long from, long to) throws IOException {
-        in.seek(from);
         byte[] b = new byte[1 << 16];
-        for (long p = from; p < to; ) {
-            int n = in.read(b, 0, (int) Math.min(b.length, to - p));
-            if (n <= 0) break;
-            out.write(b, 0, n);
-            p += n;
+        while (from < to) {
+            int n = (int) Math.min(b.length, to - from);
+            in.seek(from);
+            in.readFully(b, 0, n);
+            int end = n;
+            if (from + n < to) while (end > 0 && b[end - 1] != '\n') end--;
+            if (end == 0) {
+                from = lineEnd(in, from + n, to);
+                w(out, "(oversize line omitted)\n");
+                continue;
+            }
+            w(out, new String(b, 0, end, StandardCharsets.UTF_8));
+            from += end;
         }
     }
 

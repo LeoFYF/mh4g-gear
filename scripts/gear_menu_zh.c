@@ -364,8 +364,11 @@ static void *clone_activity(const ActivityCallback *source) {
 static void place_activity(const ActivityCallback *source, ActivityCallback *object) {
     *object = *source;
 }
+extern void section_verify(void *);
+extern void section_set_text(GearString *, const char *);
 static void run_activity(const ActivityCallback *callback) {
-    stock_activity(callback->method);
+    if (same_text(callback->method, "@verify")) section_verify(0);
+    else stock_activity(callback->method);
 }
 
 static GearString small_string(const char *text) {
@@ -385,8 +388,10 @@ static void append_activity(void *rows, const char *key, const char *title, cons
     GearAction action = {{vtable, method}, {0, 0}, 0};
     action.self = &action;
     const GearString id = small_string(key);
-    const GearString label = small_string(title);
+    GearString label = {0};
+    section_set_text(&label, title);
     stock_section_action(rows, &id, &label, &action, enabled, icon);
+    if (label.small.size & 1) stock_free((void *)label.large.text);
     if (action.self && action.self != &action) stock_free(action.self);
 }
 
@@ -418,8 +423,6 @@ void mh4g_texture_rows(void *callback, void *rows) {
     gear_textures_enabled = !enabled || *enabled != '0';
     stock_add_bool(rows, "textures.enabled", menu_label("启用自定义材质", "Use custom textures", "Usar texturas propias"),
                    &gear_textures_enabled, 0);
-    append_activity(rows, "textures.folder", menu_label("自定义材质", "Custom textures", "Texturas propias"),
-                    "showTextureFolder", 1, 0);
 }
 
 void mh4g_store_textures_switch(_Bool enabled) {
@@ -445,6 +448,11 @@ void mh4g_store_settings_button(_Bool shown) {
 
 void mh4g_cheat_actions(void *rows, const GearString *id, const GearString *title,
                         GearAction *editor, _Bool ready, const char *help) {
-    stock_section_action(rows, id, title, editor, ready, help);
-    append_activity(rows, "cheats.new", menu_label("新建金手指", "New cheat", "Nuevo truco"), "showNewCheat", ready, 0);
+    /* Creation lives one level up. Keep the caller's normal cleanup. */
+    (void)rows; (void)id; (void)title; (void)editor; (void)ready; (void)help;
 }
+
+#include "gear_sections.inc"
+#include "gear_hunter72.inc"
+#include "gear_rewards.inc"
+#include "gear_ini72.inc"

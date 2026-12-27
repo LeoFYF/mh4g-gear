@@ -17,10 +17,10 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from gear_settings_android_zh import localize
+from gear_settings_android_zh import COMMON, SCREENS, localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 71
+APK_VERSION_CODE = 72
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -61,6 +61,9 @@ def add_after(text, marker, instructions):
     return once(text, marker, marker + "\n" + instructions)
 
 
+REPORT_CLASSES = ("Diag", "LogShareActivity", "ShortcutActivity")
+
+
 def patch_smali(decoded):
     directory = decoded / "smali/com/mh4u/port"
 
@@ -68,6 +71,14 @@ def patch_smali(decoded):
         return (directory / (name + ".smali")).read_text(encoding="utf-8")
 
     def write(name, text):
+        if name in ("SaveFolderActivity", "GameActivity"):
+            text = once(text, f"{PACKAGE}SaveFolder;->applyPending({CONTEXT})Ljava/lang/String;",
+                        f"{SAVE_PARTS}->launchFolder({CONTEXT})Ljava/lang/String;")
+            text = once(text, f"{PACKAGE}SaveActivity;->applyPending({CONTEXT})[Ljava/lang/String;",
+                        f"{SAVE_PARTS}->launchSave({CONTEXT})[Ljava/lang/String;")
+            if name == "GameActivity":
+                text = once(text, f"{PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V",
+                            f"{SAVE_PARTS}->launchEvents({CONTEXT})V")
         (directory / (name + ".smali")).write_text(text, encoding="utf-8")
 
     name = "GameFolderActivity"
@@ -263,15 +274,39 @@ def patch_smali(decoded):
     return-void
 .end method
 """
-    for method, mode in (("showSaveFolder", 3), ("showSaveImport", 3)):
-        text = replace_method(text, f"public static {method}()V", f"""    const/4 v0, 0x{mode}
-    invoke-static {{v0}}, {CENTER}->openFromGame(I)V
-    return-void""", 1)
-    text += f"""
-.method public static showTextureFolder()V
+    for method, target in (("showSaveFolder", "GearPaths;->showSaves"),
+                           ("showSaveImport", "GearPaths;->showSaves"),
+                           ("showModImport", "GearGX;->addFromGame"),
+                           ("showModFolderImport", "GearGX;->addFromGame")):
+        text = replace_method(text, f"public static {method}()V",
+                              f"    invoke-static {{}}, {PACKAGE}{target}()V\n    return-void")
+    for method, target, mode in (
+            ("showMainSavePath", "GearPaths;->pick", 0),
+            ("showExtraSavePath", "GearPaths;->pick", 1),
+            ("showTextureFolder", "GearPaths;->pick", 2),
+            ("showBaseFile", "GameImports;->fromGame", 0),
+            ("showUpdateFile", "GameImports;->fromGame", 1),
+            ("showGameLibrary", "GameImports;->fromGame", 2),
+            ("showStorageAccess", "GameImports;->fromGame", 3),
+            ("showCheckFiles", "GameImports;->fromGame", 4)):
+        text += f"""
+.method public static {method}()V
     .locals 1
-    const/4 v0, 0x4
-    invoke-static {{v0}}, {CENTER}->openFromGame(I)V
+    const/4 v0, 0x{mode}
+    invoke-static {{v0}}, {PACKAGE}{target}(I)V
+    return-void
+.end method
+"""
+    text += f"""
+.method public static showGearMods()V
+    .locals 0
+    invoke-static {{}}, {PACKAGE}GearGX;->showFromGame()V
+    return-void
+.end method
+
+.method public static showAddMod()V
+    .locals 0
+    invoke-static {{}}, {PACKAGE}GearGX;->addFromGame()V
     return-void
 .end method
 
@@ -352,6 +387,9 @@ def patch_smali(decoded):
 
     name = "Notices"
     text = read(name)
+    text = replace_method(text, f"static updatesOn({CONTEXT})Z", f"""    invoke-static {{p0}}, {updates}->updatesOn({CONTEXT})Z
+    move-result v0
+    return v0""", 1)
     text = replace_method(text, f"static checkInBackground({CONTEXT})V", f"""    invoke-static {{p0}}, {updates}->check({CONTEXT})V
     return-void""")
     text = replace_method(text, f"private static updateThen({ACTIVITY}{RUNNABLE})V", f"""    invoke-static {{p0, p1}}, {updates}->beforeGame({ACTIVITY}{RUNNABLE})V
@@ -408,8 +446,11 @@ def patch_smali(decoded):
         first = method.index(main_export)
         last = method.index("    :cond_3", first)
         method = method[:first] + f"    invoke-static {{v0, v9, v10}}, {SAVE_PARTS}->exportMain({resolver}{FILE}{uri})V\n\n" + method[last:]
+        # Preserve the region id before extDir replaces v8 with the chosen directory.
+        call_ext = f"    invoke-static {{p0, v8}}, {PACKAGE}SaveActivity;->extDir({CONTEXT}{string}){FILE}"
+        method = once(method, call_ext, "    move-object v13, v8\n\n" + call_ext)
         return once(method, f"    invoke-static {{v0, v8, v9}}, {copy_call}",
-                    f"    invoke-static {{v0, v8, v9}}, {SAVE_PARTS}->exportExtra({resolver}{FILE}{uri})V")
+                    f"    invoke-static {{v0, v8, v9, v13}}, {SAVE_PARTS}->exportExtra({resolver}{FILE}{uri}{string})V")
     text = in_method(text, "doExport(", export_save)
     write(name, text)
 
@@ -429,6 +470,11 @@ def patch_smali(decoded):
                 f"    invoke-static {{p0, v0}}, {current}")
     write(name, text)
     localize(directory)
+    # These Java implementations and all of their inner classes live in classes2.dex.
+    for name in REPORT_CLASSES:
+        (directory / (name + ".smali")).unlink()
+        for file in directory.glob(name + "$*.smali"):
+            file.unlink()
     # The extension DEX provides the shared browser and its original folder interfaces.
     (directory / "FolderBrowser.smali").unlink()
     for file in directory.glob("FolderBrowser$*.smali"):
@@ -451,6 +497,21 @@ def patch_native(data):
 def compile_extension(work, java, javac, android_jar, d8):
     sources = sorted((ROOT / "android/app/src/main/java").rglob("*.java"))
     r = work / "R.java"
+    # The primary DEX localizer no longer owns these classes. Apply its existing
+    # literal table before javac, leaving the checked-in Java and Spanish strings intact.
+    literal = r'"(?:[^"\\\n]|\\.)*"'
+    chain = re.compile(literal + r'(?:\s*\+\s*' + literal + r')*')
+    for i, source in enumerate(sources):
+        if source.stem not in REPORT_CLASSES:
+            continue
+        labels = {**COMMON, **SCREENS[source.stem]} if source.stem in SCREENS else {}
+        def replace_label(match):
+            key = "".join(json.loads(t) for t in re.findall(literal, match[0]))
+            translated = labels.get(key, key).replace("MH4U", "MH4G")
+            return match[0] if translated == key else json.dumps(translated, ensure_ascii=False)
+        localized = work / source.name
+        localized.write_text(chain.sub(replace_label, source.read_text(encoding="utf-8")), encoding="utf-8")
+        sources[i] = localized
     # Only the launcher icon is referenced by the Java sources. The classes
     # using that resource stay in the original DEX.
     r.write_text("package com.mh4u.port; final class R { static final class mipmap { "
@@ -462,8 +523,8 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("GearGX", "GearList", "BoxMod", "BoxUi", "ArmorSkin", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
-            "GearUpdates", "GearVersion", "CheatVariables", "CodeVariants")
+    keep = ("GearPaths", "PathRules", "GearGX", "GearList", "BoxMod", "BoxUi", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
+            "GearUpdates", "GearVersion", "CheatVariables", "CodeVariants") + REPORT_CLASSES
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
             if file.stem.split("$", 1)[0] in keep:

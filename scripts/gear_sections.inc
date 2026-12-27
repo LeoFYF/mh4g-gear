@@ -1,0 +1,191 @@
+/* Menu registration adapter for the pinned 1.0.2.5 host. The host keeps ownership
+ * of its menu, draft, choices, reset dialogs, touch tiles and page navigation. */
+typedef void (*RowsFn)(void *);
+typedef void (*ResetFn)(void);
+typedef struct { void *table; RowsFn call; } PlainRows;
+typedef struct { void *table; ResetFn call; } PlainReset;
+extern void stock_menu_entry(const char *, int, PlainRows *, PlainReset *, void *);
+extern void section_page(const char *, const char *, const char *, int, void *, void *);
+extern void section_header(void *, const GearString *, const GearString *);
+extern void section_set_text(GearString *, const char *);
+extern void section_switch(void *,const char *,const char *,GearString *,const char *);
+extern void section_pad_buttons(void *);
+extern void section_deadzone(void *,const char *,const char *,int *,int,int,int,const char *,const char *);
+extern void section_bow(void *);
+extern void section_reset_bow_lock(void);
+extern _Bool section_lock;
+extern GearString section_qol[4];
+extern void section_verify(void *);
+extern void section_hd_reset(void);
+
+const char gear_files_label[] = "Game files";
+const char gear_files_id[] = "gameplay";
+static const char textures[] = "gameplay/textures";
+static const char mods[] = "mods", hunt[] = "mods/hunt", gather[] = "mods/gather";
+
+#define PAGE(fn, id, title, parent, order) \
+void fn(const char *i, const char *n, const char *p, int k, void *shown, void *link) { \
+    section_page(id, title, parent, order, shown, link); \
+}
+PAGE(gear_hunt_page, hunt, "Hunting aids", mods, 11)
+PAGE(gear_gather_page, gather, "Gathering and rewards", mods, 12)
+PAGE(gear_cheat_page, i, "Manage cheats", mods, 71)
+PAGE(gear_saves_page, "gameplay/saves", "Saves", gear_files_id, 10)
+PAGE(gear_texture_page, textures, "Texture packs", gear_files_id, 11)
+
+static void heading(void *r, const char *key, const char *title) {
+    GearString id = small_string(key), label = small_string(title);
+    section_header(r, &id, &label);
+}
+static void mods_first(void *r) {
+    heading(r, "builtin.head", menu_label("内置功能","Built-in","Integradas"));
+}
+static void mods_rest(void *r) {
+    heading(r, "external.head", menu_label("外部模组","External mods","Mods externos"));
+    append_activity(r, "page.manage", menu_label("管理已安装模组","Installed mods","Mods instalados"), "showGearMods", 1, 0);
+    append_activity(r, "page.add", menu_label("添加模组","Add mod","Añadir mod"), "showAddMod", 1, 0);
+    heading(r, "cheat.head", menu_label("金手指","Cheats","Trucos"));
+}
+static void cheats_create(void *r) {
+    append_activity(r, "page.paste", menu_label("粘贴金手指","Paste cheats","Pegar trucos"), "showCheatImport", 1, 0);
+    append_activity(r, "page.new", menu_label("新建金手指","New cheat","Nuevo truco"), "showNewCheat", 1, 0);
+}
+static void files_rest(void *r) {
+    append_activity(r, "files.base", menu_label("游戏本体","Base game","Juego base"), "showBaseFile", 1, 0);
+    append_activity(r, "files.update", menu_label("补丁","Update","Actualización"), "showUpdateFile", 1, 0);
+    append_activity(r, "files.library", menu_label("游戏库","Game library","Biblioteca del juego"), "showGameLibrary", 1, 0);
+    append_activity(r, "game.verify", menu_label("验证游戏文件","Verify game files","Verificar archivos"), "@verify", 1, "verify");
+    append_activity(r, "files.access", menu_label("共享存储权限","Storage access","Almacenamiento"), "showStorageAccess", 1, 0);
+    append_activity(r, "files.apply", menu_label("检查并应用","Check and apply","Comprobar y usar"), "showCheckFiles", 1, 0);
+}
+static void directory_row(void *r, const char *key, const char *name, const char *env, const char *method) {
+    const char *path = stock_getenv(env);
+    if (!path || *path != '/') {
+        append_activity(r,key,name,method,1,0);
+        return;
+    }
+    unsigned long a = 0, b = 0;
+    while (name[a]) ++a;
+    while (path[b]) ++b;
+    char *label = stock_new(a+b+2);
+    for (unsigned long i=0; i<a; ++i) label[i] = name[i];
+    label[a] = '\n';
+    for (unsigned long i=0; i<=b; ++i) label[a+1+i] = path[i];
+    append_activity(r,key,label,method,1,0);
+    stock_free(label);
+}
+static void texture_directory(void *r) {
+    directory_row(r, "textures.folder", menu_label("材质目录","Texture folder","Carpeta de texturas"),
+                  "MH4G_TEXTURES_DISPLAY","showTextureFolder");
+}
+static void save_directories(void *r) {
+    directory_row(r, "save.main", menu_label("主存档","Main save","Partida principal"),
+                  "MH4G_MAIN_SAVE_DISPLAY","showMainSavePath");
+    directory_row(r, "save.extra", menu_label("副存档","Extra save","Datos adicionales"),
+                  "MH4G_EXTRA_SAVE_DISPLAY","showExtraSavePath");
+    append_activity(r, "save.export", menu_label("导出存档","Export save","Exportar partida"),"showSaveExport",1,"export");
+}
+static void reset_texture(void) {
+    section_hd_reset();
+    mh4g_store_textures_switch(1);
+}
+
+void gear_pad_deadzone(void *r,const char *id,const char *name,int *value,int lo,int hi,int step,
+                       const char *format,const char *key) {
+    section_pad_buttons(r);
+    section_deadzone(r,id,name,value,lo,hi,step,format,key);
+}
+static void no_rows(void *r) { (void)r; }
+static void controls_lock(void *r) {
+    stock_add_bool(r, "lock_on", "Lock-on", &section_lock, "LockOn");
+}
+static void reset_lock(void) { section_lock = 1; }
+static void aid_extras(void *r) {
+    section_bow(r);
+    section_switch(r,"qol.flex","Move to skip the flex",&section_qol[1],"qol_flex_cancel");
+    section_switch(r,"qol.sharpen","B cancels sharpening",&section_qol[2],"qol_sharpen_cancel");
+}
+static void reset_aid_extras(void) {
+    _Bool lock = section_lock;
+    section_reset_bow_lock();
+    section_lock = lock;
+    section_set_text(&section_qol[1],"off");
+    section_set_text(&section_qol[2],"off");
+}
+static void gather_extra(void *r) {
+    section_switch(r,"qol.gather","Hold A to gather",&section_qol[0],"qol_hold_gather");
+}
+static void end_extra(void *r) {
+    section_switch(r,"qol.rewards","No time limit on rewards",&section_qol[3],"qol_rewards_no_limit");
+}
+static void reset_end_extras(void) {
+    section_set_text(&section_qol[0],"off");
+    section_set_text(&section_qol[3],"off");
+}
+
+/* Each intercepted registration has a plain C++ function pointer target in
+ * libc++ small storage. Never substitute a function pointer in a lambda.
+ * Keep the original callback objects and their typed copy/destroy operators. */
+#define ENTRY(fn) void fn(const char *i,int k,PlainRows *r,PlainReset *reset,void *shown)
+#define ADD(page,order) stock_menu_entry(page,order,r,reset,shown)
+ENTRY(gear_controls_lock) { r->call=controls_lock; reset->call=reset_lock; ADD(i,k); }
+ENTRY(gear_pad_reset) { r->call=no_rows; ADD("controls/pad",81); }
+/* The pinned host constructs a 0x170-byte Row. A help string is at +0x60,
+ * enabled at +0x78, toggle at +0x80. Check size and ids before touching it. */
+typedef struct { u8 *first, *end, *capacity; } RowList;
+extern void section_hunting(void *);
+static void hunting_rows(void *rows) {
+    section_hunting(rows);
+    RowList *list = rows;
+    if (list->end-list->first != 7*0x170) return;
+    u8 *numbers = list->first + 0x170;
+    if (!same_text(row_string((GearString *)numbers), "hunt.numbers")) return;
+    for (int i=1;i<=3;++i)
+        numbers[i*0x170+0x78] = *(int *)(numbers+0x80)==1;
+}
+void gear_gather_title(void *r, const GearString *id, const GearString *title) {
+    if (!menu_language) heading(r,"gather.head","采集");
+    else section_header(r,id,title);
+}
+ENTRY(gear_hunt) { r->call=hunting_rows; ADD(hunt,10); }
+ENTRY(gear_aid_extras) { r->call=aid_extras; reset->call=reset_aid_extras; ADD(hunt,20); }
+ENTRY(gear_gather) { ADD(gather,k); }
+ENTRY(gear_gather_extra) {
+    r->call=gather_extra; reset->call=reset_end_extras; ADD(gather,55);
+}
+ENTRY(gear_no_reset) {
+    /* Reuse an empty-reset registration for actions without a draft. */
+    r->call=mods_first; ADD(mods,10);
+    r->call=mods_rest; ADD(mods,13);
+    r->call=cheats_create; ADD(mods,72);
+    r->call=save_directories; ADD("gameplay/saves",10);
+    r->call=files_rest; ADD(gear_files_id,12);
+    r->call=texture_directory; ADD(textures,30);
+    r->call=end_extra; ADD(gather,80);
+}
+ENTRY(gear_texture_toggle) { ADD(textures,10); }
+ENTRY(gear_texture_size) { reset->call=reset_texture; ADD(textures,20); }
+
+extern void section_polyline(void *, const MenuSize *, int, u32, int, float);
+void gear_paint_folder(void *draw, u32 ink, float x, float y, float h, float weight) {
+    MenuSize p[] = {{x-h,y-h*.7f},{x-h*.28f,y-h*.7f},{x,y-h*.38f},
+                    {x+h,y-h*.38f},{x+h,y+h*.72f},{x-h,y+h*.72f}};
+    section_polyline(draw,p,6,ink,0x200,weight);
+    MenuSize ledge[] = {{x-h,y-h*.13f},{x+h,y-h*.13f}};
+    section_polyline(draw,ledge,2,ink,0,weight*.82f);
+}
+
+typedef struct { GearString *first, *end, *capacity; } OptionText;
+extern void section_add_choice(void *, const char *, const char *, int, OptionText *, void *, const char *, const GearString *);
+void gear_number_options(void *r, const char *id, const char *name, int selected, OptionText *options,
+                         void *setter, const char *key, const GearString *shown) {
+    /* Translate just this transient vector of display labels. Stored values
+       and the index passed to the host's original setter stay unchanged. */
+    if (!menu_language) {
+        for (GearString *p = options->first; p < options->end; p++) {
+            const char *from = row_string(p), *to = mh4g_translate_label(from);
+            if (to != from) section_set_text(p, to);
+        }
+    }
+    section_add_choice(r, id, name, selected, options, setter, key, shown);
+}

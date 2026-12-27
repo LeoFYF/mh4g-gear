@@ -523,3 +523,58 @@ verify_chinese_label mh4g_verify_base_en, mh4g_verify_region_en, mh4g_verify_reg
 verify_label mh4g_verify_base_es, mh4g_verify_region_es
 verify_chinese_label mh4g_verify_patch_en, mh4g_verify_update_en, mh4g_verify_update_zh
 verify_label mh4g_verify_patch_es, mh4g_verify_update_es
+
+.text
+.global gear_folder_mark
+gear_folder_mark:
+    mov x0, x22
+    mov w1, w21
+    ldr s0, [sp, #0x210]
+    ldr s1, [sp, #0x214]
+    ldr s2, [sp, #0x150]
+    fmov s3, s12
+    bl gear_paint_folder
+    b section_icon_end
+
+.global gear_reset_check
+gear_reset_check:
+    cmp w8, #6
+    b.eq .Lskip_reset
+    cmp w8, #4
+    b.ne .Lkeep_reset
+    // Only the texture draft has resettable settings on the file tab.
+    // First row ids are page.gameplay/saves, save.main or textures.enabled.
+    ldr x8, [sp, #0x28]
+    ldr x8, [x8]
+    cbz x8, .Lskip_reset
+    ldrb w8, [x8, #1]
+    cmp w8, #'t'
+    b.eq .Lkeep_reset
+.Lskip_reset:
+    b section_reset_done
+.Lkeep_reset:
+    b section_reset_start
+
+// Same prologue as the pinned host game_option_set, followed by its live
+// option test / queue push. The transaction has already saved the pair.
+.text
+.p2align 2
+.global menu_enqueue72
+menu_enqueue72:
+    stp x29,x30,[sp,#-0x60]!
+    stp x28,x27,[sp,#0x10]
+    stp x26,x25,[sp,#0x20]
+    stp x24,x23,[sp,#0x30]
+    stp x22,x21,[sp,#0x40]
+    stp x20,x19,[sp,#0x50]
+    mov x29,sp
+    sub sp,sp,#0x240
+    mrs x28,tpidr_el0
+    mov x20,x0
+    adrp x0,game_mutex72
+    add x0,x0,:lo12:game_mutex72
+    ldr x8,[x28,#0x28]
+    mov x19,x1
+    stur x8,[x29,#-0x18]
+    bl gear_lock_mutex
+    b queue_live72

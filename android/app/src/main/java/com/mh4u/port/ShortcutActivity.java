@@ -264,25 +264,29 @@ public class ShortcutActivity extends Activity {
                 .setIcon(Icon.createWithAdaptiveBitmap(icon))
                 .setIntent(open)
                 .build();
-        try (FileOutputStream out = new FileOutputStream(kept())) {
-            icon.compress(Bitmap.CompressFormat.PNG, 100, out);
-        } catch (IOException e) {
-            Log.w(TAG, "shortcut: the picture was not kept: " + e);
-        }
         try {
             boolean placed = false;
             for (ShortcutInfo s : sm.getPinnedShortcuts()) placed |= SHORTCUT_ID.equals(s.getId());
             if (placed) {
-                sm.updateShortcuts(Collections.singletonList(info));
+                if (!sm.updateShortcuts(Collections.singletonList(info))) {
+                    say(es ? "Tu pantalla de inicio no lo aceptó." : "Your home screen didn't accept it.", true);
+                    return;
+                }
                 say(es ? "Listo: el acceso directo de tu pantalla de inicio ya tiene esta imagen y este nombre."
                        : "Done: the shortcut on your home screen now has this picture and name.", false);
             } else if (sm.requestPinShortcut(info, null)) {
                 say(es ? "Tu pantalla de inicio te pide confirmar dónde ponerlo." : "Your home screen asks you to confirm where it goes.", false);
             } else {
                 say(es ? "Tu pantalla de inicio no lo aceptó." : "Your home screen didn't accept it.", true);
+                return;
             }
-            Log.i(TAG, "shortcut: " + (placed ? "updated" : "asked to place") + " \"" + label + "\"");
-        } catch (IllegalArgumentException | IllegalStateException e) {  // (the app in the background, a rate limit)
+            try (FileOutputStream out = new FileOutputStream(kept())) {
+                icon.compress(Bitmap.CompressFormat.PNG, 100, out);
+            } catch (IOException e) {
+                Log.w(TAG, "shortcut: the picture was not kept: " + e);
+            }
+            Log.i(TAG, "shortcut: " + (placed ? "updated" : "asked to place"));
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {  // (the app in the background, a rate limit)
             Log.e(TAG, "shortcut: " + e);
             say(es ? "No se pudo ahora. Vuelve a intentarlo en un momento." : "It couldn't be done now. Try again in a moment.", true);
         }

@@ -3,19 +3,15 @@ package com.mh4u.port;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
-import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -24,7 +20,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -40,8 +35,6 @@ import java.util.Map;
 
 final class ImportCenter {
     static final int SAVES = 3, TEXTURES = 4, NEW_CHEAT = 5, CHEAT_VARIABLES = 6;
-    private static final int PICK_MAIN = 51, PICK_EXTRA = 52, PICK_TEXTURE = 53, OPEN_TEXTURE = 54;
-    private static final int PATH_MAIN = 55, PATH_EXTRA = 56;
     static final int STORAGE_PERMISSION = 90;
     private static final int GOOD = 0xffa2dfa2, BAD = 0xffff9680;
     private static final int MAX_CHEATS = 4 << 20;
@@ -174,18 +167,18 @@ final class ImportCenter {
     }
 
     private void show() {
+        if (GearGX.attach(activity, mode)) return;
         if (mode == ImportActivity.CHEATS) {
             showCheats();
         } else if (mode == NEW_CHEAT || mode == CHEAT_VARIABLES) {
             addStatus(page(activity, mode == NEW_CHEAT ? "新建金手指" : "修改变量"));
             if (mode == NEW_CHEAT) createCheat();
             else editSelectedVariables();
-        } else if (mode == SAVES) showSaves();
-        else showTextures();
+        } else activity.finish();
     }
 
     void resume() {
-        if (!busy && (mode == SAVES || mode == TEXTURES)) show();
+        // Save and texture dialogs live on the game activity and own their state.
     }
 
     void permissionResult(int request) {
@@ -198,6 +191,7 @@ final class ImportCenter {
     }
 
     boolean back() {
+        if (GearGX.back(activity)) return true;
         if (busy) return true;
         if (editor == null) return false;
         if (original.contentEquals(editor.getText())) {
@@ -221,59 +215,6 @@ final class ImportCenter {
         feedback(status, ok, text);
         message = text;
         messageColor = status.getCurrentTextColor();
-    }
-
-    private void showSaves() {
-        LinearLayout page = page(activity, "存档管理");
-        saveSection(page, "主存档 · title", false);
-        saveSection(page, "副存档 · extitle", true);
-        addStatus(page);
-    }
-
-    private void saveSection(LinearLayout page, String title, boolean extra) {
-        File path = SaveParts.requested(activity, extra);
-        page.addView(Look.text(activity, title, 17, Look.GOLD, true));
-        page.addView(Look.text(activity, path.getAbsolutePath(), 13, Look.CREAM, false));
-        if (!path.equals(SaveParts.target(activity, extra)))
-            page.addView(Look.text(activity, "下次进入游戏时生效", 12, Look.GOLD, false));
-        SaveParts.Detection detection = SaveParts.detect(activity, path, extra);
-        TextView result = Look.text(activity, "", 13, Look.CREAM, false);
-        feedback(result, detection.found, detection.message);
-        page.addView(result);
-        LinearLayout actions = row(activity, page);
-        button(activity, actions, extra ? "导入副存档" : "导入主存档", () -> pickTree(extra ? PICK_EXTRA : PICK_MAIN, null));
-        button(activity, actions, "复制路径", () -> copyPath(path));
-        button(activity, actions, "更改路径", () -> chooseSavePath(extra, path));
-    }
-
-    private void chooseSavePath(boolean extra, File path) {
-        if (busy) return;
-        FolderBrowser.open(activity, path.isDirectory() ? path : path.getParentFile(), extra ? "选择副存档目录" : "选择主存档目录",
-                File::canWrite, (dir, usable) -> usable ? "可选择已有存档目录或空目录" : "此目录不可写",
-                dir -> confirmSavePath(dir, extra), () -> pickTree(extra ? PATH_EXTRA : PATH_MAIN, path), false);
-    }
-
-    private void confirmSavePath(File folder, boolean extra) {
-        boolean restartGame = activity.getIntent().getBooleanExtra("in_game", false);
-        new AlertDialog.Builder(activity).setTitle(extra ? "更改副存档路径" : "更改主存档路径")
-                .setMessage(folder + "\n\n新目录已有存档时会读取其中的存档。空目录会复制当前存档。目录含其他文件时会使用同级存档目录，并保留原文件。"
-                        + (restartGame ? "请先保存游戏进度。" : "下次进入游戏时生效。"))
-                .setNegativeButton("取消", null)
-                .setPositiveButton(restartGame ? "更改并重启" : "确认更改", (dialog, which) -> {
-                    try {
-                        SaveParts.requestPath(activity, extra, folder);
-                        message = "已保存存档路径，下次启动游戏时应用";
-                        messageColor = Look.GOLD;
-                        showSaves();
-                        if (restartGame) {
-                            new AlertDialog.Builder(activity).setTitle("存档路径已保存")
-                                    .setNegativeButton("稍后", null)
-                                    .setPositiveButton("重启游戏", (prompt, action) -> restart()).show();
-                        }
-                    } catch (IOException e) {
-                        report(false, e.getMessage());
-                    }
-                }).show();
     }
 
     static void configureTextures(Context c) {
@@ -329,202 +270,8 @@ final class ImportCenter {
         return new File(AppHome.home(c), "textures");
     }
 
-    private void showTextures() {
-        LinearLayout page = page(activity, "自定义材质");
-        LinearLayout mods=row(activity,page);
-        button(activity,mods,"装备幻化 MOD · 设置",()->BoxUi.settings(activity));
-        button(activity,mods,"3GX 管理",()->GearGX.show(activity));
-        SharedPreferences prefs = texturePrefs(activity);
-        Switch enabled = new Switch(activity);
-        enabled.setText("启用自定义材质");
-        enabled.setTextColor(Look.CREAM);
-        enabled.setTextSize(15);
-        enabled.setMinHeight(Look.dp(activity, 48));
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        enabled.setThumbTintList(new ColorStateList(states, new int[]{Look.GOLD, Look.CREAM}));
-        enabled.setTrackTintList(new ColorStateList(states, new int[]{Look.EDGE, Look.BRONZE}));
-        enabled.setChecked(prefs.getBoolean(TEXTURES_ENABLED, true));
-        enabled.setOnCheckedChangeListener((button, checked) -> report(true, saveTextureSwitch(activity, checked)));
-        page.addView(enabled);
-        File path = textures(activity);
-        page.addView(Look.text(activity, path.getAbsolutePath(), 14, Look.CREAM, false));
-        TextView result = Look.text(activity, "正在检测材质包…", 13, Look.CREAM, false);
-        page.addView(result);
-        LinearLayout actions = row(activity, page);
-        button(activity, actions, "打开文件夹", this::openTextureFolder);
-        button(activity, actions, "复制路径", () -> copyPath(path));
-        button(activity, actions, "更改路径", this::chooseTextures);
-        page.addView(Look.text(activity, "装备幻化（实验） · 武器限同类，同模型全局生效，重启后加载。在 MOD 管理中关闭 GearSkin 即可恢复。", 14, Look.GOLD, true));
-        android.widget.Spinner part = new android.widget.Spinner(activity);
-        part.setAdapter(new android.widget.ArrayAdapter<String>(activity, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"男头","男胸","男腕","男腰","男腿","女头","女胸","女腕","女腰","女腿","大剑 two","太刀 swo","片手剑 one","双刀 sou","大锤 ham","狩猎笛 hue","长枪 lan","铳枪 gun","斩斧 axe","盾斧 gaxe","操虫棍 rod","弓 bow","轻弩 lbg","重弩 hbg"}));
-        page.addView(part);
-        EditText base = new EditText(activity), skin = new EditText(activity);
-        for (EditText field : new EditText[]{base,skin}) {
-            field.setHint(field==base ? "原装备模型编号（如 001）" : "外观模型编号（如 002）");
-            field.setInputType(InputType.TYPE_CLASS_NUMBER);
-            field.setTextColor(Look.CREAM);
-            field.setHintTextColor(Look.GOLD);
-            page.addView(field);
-        }
-        TextView info = Look.text(activity,"使用 ARC 文件名末尾三位数字，非装备道具 ID。",13,Look.CREAM,false);
-        page.addView(info);
-        button(activity,row(activity,page),"生成幻化 MOD",()->{
-            if (busy) return;
-            int pos=part.getSelectedItemPosition();
-            if (pos<0) return;
-            String slot=pos>=10 ? part.getSelectedItem().toString().split(" ")[1] : (pos<5?"m_":"f_")+new String[]{"helm","body","arm","wst","leg"}[pos%5];
-            String from=base.getText().toString(), to=skin.getText().toString();
-            busy=true;
-            info.setText("正在读取装备模型…");
-            new Thread(()->{
-                String message;
-                try {
-                    File src=new File(activity.getFilesDir(),"game/source.txt");
-                    if (!src.isFile()) throw new IOException("请先完成游戏导入并启动一次");
-                    String line=Files.readAllLines(src.toPath()).get(0);
-                    if (!line.startsWith("base=")) throw new IOException("找不到游戏本体");
-                    ArmorSkin.install(AppHome.home(activity),new File(line.substring(5)),slot,from,to);
-                    message="已生成 GearSkin_"+slot+from+" → "+to+"，重启后检查 MOD 开关";
-                } catch (Exception e) { message="生成失败 · "+e.getMessage(); }
-                String reply=message;
-                activity.runOnUiThread(()->{busy=false; info.setText(reply);});
-            },"armor-skin").start();
-        });
-        storageSection(activity, page);
-        page.addView(Look.text(activity, "将解压后的材质包放在此目录，启用后重启游戏即可加载。", 13, Look.CREAM, false));
-        addStatus(page);
-        TextView pageStatus = status;
-        new Thread(() -> {
-            String problem = TexturePackCheck.problem(path);
-            activity.runOnUiThread(() -> {
-                if (status == pageStatus && !activity.isFinishing() && !activity.isDestroyed())
-                    feedback(result, problem == null, problem == null ? "已检测到可读取的材质包" : problem);
-            });
-        }, "check-textures").start();
-    }
-
-    private void chooseTextures() {
-        if (busy) return;
-        File start = textures(activity);
-        FolderBrowser.open(activity, start, "选择材质文件夹", File::canRead,
-                (path, usable) -> usable ? "在这里读取材质包" : "此文件夹不可读取",
-                this::saveTextureFolder, () -> pickTree(PICK_TEXTURE, start), false);
-    }
-
-    private void saveTextureFolder(File path) {
-        try {
-            String value = path.getCanonicalPath();
-            if (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0 || !path.isDirectory() || !path.canRead())
-                throw new IOException("请选择应用可以读取的本机目录");
-            atomicText(new File(AppHome.home(activity), "textures_folder.txt"), value);
-            message = "已保存材质路径，重启游戏后生效";
-            messageColor = Look.GOLD;
-            showTextures();
-        } catch (IOException e) {
-            report(false, e.getMessage());
-        }
-    }
-
-    private void openTextureFolder() {
-        File path = textures(activity);
-        if (!path.isDirectory() && !path.mkdirs()) {
-            report(false, "无法打开此路径。请更改路径或授予共享存储权限");
-            return;
-        }
-        Uri folder = folderUri(path);
-        if (folder != null) {
-            try {
-                Intent view = new Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(folder, DocumentsContract.Document.MIME_TYPE_DIR);
-                activity.startActivity(view);
-                return;
-            } catch (android.content.ActivityNotFoundException | SecurityException ignored) {
-            }
-        }
-        pickTree(OPEN_TEXTURE, path);
-    }
-
-    private void pickTree(int request, File location) {
-        if (busy) return;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        Uri folder = location != null ? folderUri(location) : null;
-        if (folder != null) intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, folder);
-        try {
-            activity.startActivityForResult(intent, request);
-        } catch (android.content.ActivityNotFoundException e) {
-            report(false, "找不到系统文件管理器");
-        }
-    }
-
-    private static Uri folderUri(File file) {
-        String path = file.getAbsolutePath();
-        String main = Environment.getExternalStorageDirectory().getAbsolutePath();
-        if (path.equals(main) || path.startsWith(main + "/"))
-            return DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
-                    "primary:" + (path.equals(main) ? "" : path.substring(main.length() + 1)));
-        if (path.startsWith("/storage/")) {
-            int end = path.indexOf('/', "/storage/".length());
-            if (end > 0) return DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
-                    path.substring("/storage/".length(), end) + ":" + path.substring(end + 1));
-        }
-        return null;
-    }
-
-    private void copyPath(File path) {
-        ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
-        clipboard.setPrimaryClip(ClipData.newPlainText("MH4G path", path.getAbsolutePath()));
-        Toast.makeText(activity, "已复制路径", Toast.LENGTH_SHORT).show();
-    }
-
     void result(int request, int code, Intent intent) {
-        if(GearGX.result(activity,request,code,intent))return;
-        if (code != Activity.RESULT_OK || intent == null || intent.getData() == null) return;
-        Uri uri = intent.getData();
-        if (request == PICK_TEXTURE) {
-            File path = FolderBrowser.pathOf(uri);
-            if (path != null) saveTextureFolder(path);
-            else report(false, "无法读取所选路径。请选择本机目录");
-        } else if (request == PATH_MAIN || request == PATH_EXTRA) {
-            File path = FolderBrowser.pathOf(uri);
-            if (path == null) report(false, "无法读写所选路径。请选择本机目录");
-            else confirmSavePath(path, request == PATH_EXTRA);
-        } else if (request == PICK_MAIN || request == PICK_EXTRA) {
-            boolean extra = request == PICK_EXTRA;
-            new AlertDialog.Builder(activity).setTitle(extra ? "导入额外存档" : "导入主存档")
-                    .setMessage("检测成功后将暂存这份存档。请确认当前游戏进度已经保存。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("检测并导入", (dialog, which) -> importSave(uri, extra)).show();
-        }
-    }
-
-    private void importSave(Uri uri, boolean extra) {
-        busy = true;
-        status.setTextColor(Look.GOLD);
-        status.setText("正在读取存档…");
-        new Thread(() -> {
-            try {
-                SaveParts.stage(activity, uri, extra);
-                activity.runOnUiThread(() -> {
-                    busy = false;
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
-                    message = "";
-                    messageColor = Look.GOLD;
-                    showSaves();
-                    if (activity.getIntent().getBooleanExtra("in_game", false)) {
-                        new AlertDialog.Builder(activity).setTitle("存档检测成功")
-                                .setMessage("重新启动后会备份当前存档并应用导入。")
-                                .setNegativeButton("稍后", null)
-                                .setPositiveButton("重启游戏", (dialog, which) -> restart()).show();
-                    }
-                });
-            } catch (Exception e) {
-                activity.runOnUiThread(() -> {
-                    busy = false;
-                    if (!activity.isFinishing() && !activity.isDestroyed()) report(false, "导入失败。" + e.getMessage());
-                });
-            }
-        }, "save-import").start();
+        GearGX.result(activity,request,code,intent);
     }
 
     private String readCheats() throws IOException {
@@ -547,7 +294,7 @@ final class ImportCenter {
     private void showCheats() {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        LinearLayout page = page(activity, "编辑金手指");
+        LinearLayout page = page(activity, "粘贴金手指");
         page.setFocusableInTouchMode(true);
         page.requestFocus();
         LinearLayout actions = row(activity, page);
@@ -567,6 +314,8 @@ final class ImportCenter {
         String loaded = loadCheats();
         original = loaded == null ? "" : loaded;
         editor.setText(original);
+        editor.setSelection(original.length());
+        if (loaded != null) status.setText("粘贴 Azahar / Citra 文本后保存。保留需要继续使用的条目。");
         editor.setEnabled(loaded != null);
         save.setEnabled(loaded != null);
         page.addView(editor, new LinearLayout.LayoutParams(-1, -2));
@@ -574,17 +323,15 @@ final class ImportCenter {
 
     private EditText field(String hint, boolean singleLine) {
         EditText field = new EditText(activity);
-        field.setTextColor(Look.CREAM);
-        field.setHintTextColor(0xffbcab97);
+        field.setTextColor(Color.BLACK);
+        field.setBackgroundColor(0xfffaf7ef);
+        field.setHintTextColor(0xff56504a);
         field.setHint(hint);
         field.setGravity(Gravity.TOP | Gravity.START);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 | (singleLine ? 0 : InputType.TYPE_TEXT_FLAG_MULTI_LINE));
         field.setSingleLine(singleLine);
         if (mode == NEW_CHEAT) {
-            field.setTextColor(Color.BLACK);
-            field.setHintTextColor(0xff56504a);
-            field.setBackgroundColor(0xfffaf7ef);
             int pad = Look.dp(activity, 10);
             field.setPadding(pad, pad, pad, pad);
             LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
@@ -753,14 +500,6 @@ final class ImportCenter {
     private File liveCheatFile() {
         String path = android.system.Os.getenv("MH4G_CHEAT_FILE");
         return path == null || path.isEmpty() ? cheatFile(activity) : new File(path);
-    }
-
-    private void restart() {
-        Intent intent = new Intent(activity, PhoenixActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        // Use the same extra as the launcher. The patched APK keeps the original key.
-        intent.putExtra(PhoenixActivity.EXTRA_PID, android.os.Process.myPid());
-        activity.startActivity(intent);
     }
 
     private static File cheatFile(Context c) {

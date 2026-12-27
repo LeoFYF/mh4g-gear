@@ -90,9 +90,25 @@ final class FolderBrowser {
 
     private static Dialog open(Activity a, File at, String title, Mark mark, Hint hint, Use use, Runnable system,
                                boolean writable, FileFilter preferred) {
+        return open(a, at, title, mark, hint, use, system, writable, preferred, false);
+    }
+
+    /** The path chooser keeps the current app-private folder reachable. It never performs write probes. */
+    static Dialog openRead(Activity a, File at, String title, String instruction, Use use) {
+        return open(a, at, title, dir -> false, (dir, ok) -> instruction, use, null, false, null, true);
+    }
+
+    private static boolean contains(File root, File dir) {
+        return dir.getAbsoluteFile().toPath().normalize().startsWith(root.getAbsoluteFile().toPath().normalize());
+    }
+
+    private static Dialog open(Activity a, File at, String title, Mark mark, Hint hint, Use use, Runnable system,
+                               boolean writable, FileFilter preferred, boolean exact) {
         boolean files = preferred != null;
         boolean es = Look.es();
         List<File> roots = roots(a, writable);
+        File app = AppHome.home(a);
+        if (exact && !roots.contains(app) && app.isDirectory()) roots.add(app);
         int pad = Look.dp(a, 12);
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -105,21 +121,27 @@ final class FolderBrowser {
         // the roots, as tabs
         LinearLayout tabs = new LinearLayout(a);
         tabs.setGravity(Gravity.CENTER);
-        File dir = at != null && at.isDirectory() ? at : roots.get(0);
-        File root = roots.get(0);
-        for (File r : roots) if (dir.getAbsolutePath().startsWith(r.getAbsolutePath())) root = r;
-        if (!dir.getAbsolutePath().startsWith(root.getAbsolutePath())) dir = root;  // (on a card not offered: the phone's)
+        File dir = at != null && (exact || at.isDirectory()) ? at : roots.get(0);
+        File root = null;
+        for (File r : roots) if (contains(r, dir) && (root == null || root.getPath().length() < r.getPath().length())) root = r;
+        if (root == null && exact && at != null && dir.getParentFile() != null) {
+            // A previously selected removable volume may be absent. Keep that path visible without exposing /data or /.
+            root = dir;
+            roots.add(root);
+        }
+        if (root == null) dir = root = roots.get(0);
         for (int i = 0; i < roots.size(); i++) {
             File r = roots.get(i);
-            Button t = Look.button(a, i == 0 ? (es ? "Memoria interna" : "内部存储")
+            Button t = Look.button(a, exact && r.equals(app) ? "应用目录" :
+                    exact && r.equals(at) && !r.isDirectory() ? "当前目录" : i == 0 ? (es ? "Memoria interna" : "内部存储")
                                              : (es ? "Tarjeta SD" : "SD 卡") + (roots.size() > 2 ? " " + i : ""), r.equals(root));
-            t.setOnClickListener(v -> { d.dismiss(); open(a, r, title, mark, hint, use, system, writable, preferred); });
+            t.setOnClickListener(v -> { d.dismiss(); open(a, r, title, mark, hint, use, system, writable, preferred, exact); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Look.dp(a, 40));
             lp.setMargins(Look.dp(a, 4), Look.dp(a, 6), Look.dp(a, 4), Look.dp(a, 4));
             tabs.addView(t, lp);
         }
         box.addView(tabs);
-        String shown = dir.getAbsolutePath().substring(root.getAbsolutePath().length());
+        String shown = exact ? dir.getAbsolutePath() : dir.getAbsolutePath().substring(root.getAbsolutePath().length());
         TextView where = Look.text(a, shown.isEmpty() ? "/" : shown, 13, Look.CREAM, false);
         where.setPadding(Look.dp(a, 4), Look.dp(a, 2), Look.dp(a, 4), Look.dp(a, 4));
         box.addView(where);
@@ -134,10 +156,18 @@ final class FolderBrowser {
         if (!dir.equals(root)) {
             Button up = Look.button(a, "⬑  " + (es ? "Subir" : "上一级"), false);
             up.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            up.setOnClickListener(v -> { d.dismiss(); open(a, here.getParentFile(), title, mark, hint, use, system, writable, preferred); });
+            up.setOnClickListener(v -> { d.dismiss(); open(a, here.getParentFile(), title, mark, hint, use, system, writable, preferred, exact); });
             list.addView(up, rowParams(a));
         }
-        File[] kids = dir.listFiles(f -> f.isDirectory() ? !f.getName().startsWith(".") : files && f.isFile());
+        File[] kids;
+        try {
+            kids = dir.listFiles(f -> f.isDirectory()
+                    ? !f.getName().startsWith(".") && (!exact || !java.nio.file.Files.isSymbolicLink(f.toPath()))
+                    : files && f.isFile());
+        } catch (SecurityException e) {
+            kids = null;
+        }
+        if (exact && kids == null) line.setText("此目录不可读取。请检查存储权限或选择其他目录。");
         if (kids != null) {
             Arrays.sort(kids, (x, y) -> {
                 int order = files ? Integer.compare(fileOrder(x, preferred), fileOrder(y, preferred)) : 0;
@@ -151,7 +181,7 @@ final class FolderBrowser {
                 b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                 b.setOnClickListener(v -> {
                     d.dismiss();
-                    if (folder) open(a, k, title, mark, hint, use, system, writable, preferred);
+                    if (folder) open(a, k, title, mark, hint, use, system, writable, preferred, exact);
                     else use.folder(k);
                 });
                 list.addView(b, rowParams(a));
@@ -173,6 +203,7 @@ final class FolderBrowser {
         row.setPadding(0, Look.dp(a, 8), 0, 0);
         Button ok = files ? null : Look.button(a, es ? "Usar esta carpeta" : "使用此文件夹", true);
         if (ok != null) {
+            if (exact && kids == null) ok.setEnabled(false);
             ok.setOnClickListener(v -> { d.dismiss(); use.folder(here); });
             row.addView(ok, buttonParams(a));
         }
@@ -194,8 +225,14 @@ final class FolderBrowser {
             DisplayMetrics m = a.getResources().getDisplayMetrics();
             w.setLayout(Math.min(Look.dp(a, 640), (int) (m.widthPixels * .92f)), (int) (m.heightPixels * .92f));
         }
+        if (exact) d.setOnKeyListener((dialog, code, event) -> {
+            if (code != android.view.KeyEvent.KEYCODE_BUTTON_B && code != android.view.KeyEvent.KEYCODE_ESCAPE) return false;
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP) d.dismiss();
+            return true;
+        });
         d.show();
-        if (ok != null) ok.requestFocus();
+        if (ok != null && ok.isEnabled()) ok.requestFocus();
+        else if (exact) cancel.requestFocus();
         return d;
     }
 

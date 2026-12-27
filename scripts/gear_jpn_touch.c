@@ -40,6 +40,7 @@ typedef struct {
     u8 map_drawn, map_seen, lock_held;
     u8 quick_slots_drawn;
     u32 quick_panels;
+    u8 skip_held;
 } TouchState;
 
 _Static_assert(sizeof(TouchState) <= 0xa0, "the Gear ELF reserves 160 bytes for touch state");
@@ -96,17 +97,20 @@ static int data_pointer(u32 p) {
            (p >= 0x14000000 && p < 0x1c000000) || (p >= 0x30000000 && p < 0x38000000));
 }
 
+#include "gear_jpn_buttons.inc"
+
 __attribute__((section(".text.gear_hud")))
-void jpn_lock_input(void *ctx, u32 buttons) {
+void jpn_lock_input(void *ctx, u32 pad, u32 buttons) {
     const u8 *m = memory(ctx);
     const int held = (buttons & gear_target_button) != 0;
     const int pressed = held && !jpn_touch_data.lock_held;
     jpn_touch_data.lock_held = held;
+    const int target = jpn_three_buttons(ctx, pad, buttons, pressed);
     if (!__atomic_load_n(&gear_lock_on, __ATOMIC_RELAXED) || gear_hunt_enemy_address != 0xf12214) {
         jpn_camera_target = 0;
         return;
     }
-    if (!pressed || gear_game_state.place != 2 || gear_game_state.menu) return;
+    if (!target) return;
     const u32 enemies = read32(m, 0xf12214), table = read32(m, 0xf1a230), control = read32(m, 0xf976b8);
     if (!heap(enemies) || !data_pointer(table) || !heap(control)) return;
     const u32 area = read32(m, control + 0xc90);

@@ -8,26 +8,31 @@ import java.util.*;
 final class BoxMod {
     static final String FILE="romfs/gear/wardrobe.menu";
     static final Set<String> actions=new HashSet<>(Arrays.asList(
-        "20/2","20/-1","21/-1","10/2","10/3","30/4","30/5","40/1","40/2","41/1","41/2"));
+        "10/2","10/3","30/4","30/5","40/1","40/2","41/1","41/2"));
     final Map<String,String> menu=new LinkedHashMap<>();
     final int version;
     BoxMod(File file)throws IOException {
         this(new FileInputStream(file));
     }
-    private BoxMod(InputStream source)throws IOException {
+    BoxMod(InputStream source)throws IOException {
         byte[] data=new byte[1025];int n=0;
         try(InputStream in=source){
             while(n<data.length){int r=in.read(data,n,data.length-n);if(r<0)break;n+=r;}
         }
         if(n>=data.length)throw new IOException("oversize wardrobe menu");
         String[] lines=new String(data,0,n,StandardCharsets.UTF_8).split("\\r?\\n");
-        if(lines.length!=actions.size()+1||!lines[0].matches("GearWardrobe/1 [1-9][0-9]{0,7}"))
+        // Older external packs include three obsolete chest shortcuts.
+        // Accept their file format without registering those actions.
+        Set<String> allowed=new HashSet<>(actions);
+        if(lines.length==actions.size()+4)allowed.addAll(Arrays.asList("20/2","20/-1","21/-1"));
+        if(lines.length!=allowed.size()+1||!lines[0].matches("GearWardrobe/1 [1-9][0-9]{0,7}"))
             throw new IOException("unsupported wardrobe menu");
         version=Integer.parseInt(lines[0].substring(lines[0].indexOf(' ')+1));
         for(int i=1;i<lines.length;i++){
             String[] kv=lines[i].split("=",2);
-            if(kv.length!=2||!actions.contains(kv[0])||!kv[1].matches("[一-龥A-Za-z0-9 ]{1,10}")||
-               kv[1].trim().isEmpty()||menu.put(kv[0],kv[1])!=null)throw new IOException("invalid wardrobe action");
+            if(kv.length!=2||!allowed.remove(kv[0])||!kv[1].matches("[一-龥A-Za-z0-9 ]{1,10}")||
+               kv[1].trim().isEmpty())throw new IOException("invalid wardrobe action");
+            if(actions.contains(kv[0]))menu.put(kv[0],kv[1]);
         }
     }
     static BoxMod load(File home)throws IOException {
@@ -44,9 +49,6 @@ final class BoxMod {
         }
         if(selected!=null)return new BoxMod(selected);
         if(builtin==null)return null;
-        // An installed but disabled external menu must stay disabled.
-        File[] dirs=new File(user,"load/mods").listFiles(File::isDirectory);
-        if(dirs!=null)for(File dir:dirs)if(new File(dir,FILE).isFile())return null;
         return new BoxMod(builtin);
     }
 }

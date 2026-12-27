@@ -27,7 +27,8 @@ extern _Bool gear_touch_bottom_wanted(void);
 #ifdef GEAR_MENU_LOCALE
 extern u8 gear_one_screen;
 extern _Bool stock_touch_editing(void);
-extern void jpn_lock_input(void *, u32);
+extern void jpn_lock_input(void *, u32, u32);
+extern void mh4g_hunter_pad(void *, u32, u32);
 #define LOCALE_CODE __attribute__((section(".text.gear_hud"), noinline))
 #else
 #define LOCALE_CODE
@@ -139,7 +140,9 @@ static LOCALE_CODE void jpn_pad(void *ctx, GuestFunction original) {
     original(ctx);
     jpn_pad_buttons = r32(memory(ctx), pad + 0x8c);
 #ifdef GEAR_MENU_LOCALE
-    jpn_lock_input(ctx, jpn_pad_buttons |
+    mh4g_hunter_pad(ctx, pad, jpn_pad_buttons |
+            __atomic_load_n(&gear_host_triggers, __ATOMIC_RELAXED));
+    jpn_lock_input(ctx, pad, jpn_pad_buttons |
             __atomic_load_n(&gear_host_triggers, __ATOMIC_RELAXED));
 #endif
 }

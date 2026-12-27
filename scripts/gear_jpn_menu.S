@@ -109,7 +109,11 @@ jpn_frame:
     bl gear_destroy_string
     mov x0, x19
     mov x1, x20
+#ifdef GEAR_MENU_LOCALE
+    bl mh4g_reward_frame
+#else
     bl jpn_run_paced_frame
+#endif
     mov x0, x19
     bl jpn_after_aids
     mov x0, x19

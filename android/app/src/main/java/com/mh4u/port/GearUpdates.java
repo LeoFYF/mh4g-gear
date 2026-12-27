@@ -2,6 +2,7 @@
 package com.mh4u.port;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -24,11 +25,13 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.WeakHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -79,8 +82,20 @@ final class GearUpdates {
     }
 
     private static String updateSource(Context c) {
+        return interfaceValue(c, "UpdateSource", API);
+    }
+
+    static boolean updatesOn(Context c) {
+        String value = interfaceValue(c, "Updates", "on");
+        // Keep "never" for older installations, alongside the native off values.
+        return !("off".equalsIgnoreCase(value) || "0".equals(value) || "false".equalsIgnoreCase(value)
+                || "no".equalsIgnoreCase(value) || "hidden".equalsIgnoreCase(value) || "never".equalsIgnoreCase(value));
+    }
+
+    // Read the last matching entry, including across repeated sections, as app_settings.cpp does.
+    private static String interfaceValue(Context c, String key, String fallback) {
         String section = "";
-        String source = API;
+        String found = fallback;
         try (BufferedReader reader = new BufferedReader(new FileReader(new File(AppHome.home(c), "mh4u-app.ini")))) {
             for (String line; (line = reader.readLine()) != null;) {
                 line = line.trim();
@@ -91,20 +106,20 @@ final class GearUpdates {
                 }
                 int equals = line.indexOf('=');
                 if (equals > 0 && section.equalsIgnoreCase("Interface")
-                        && line.substring(0, equals).trim().equalsIgnoreCase("UpdateSource")) {
+                        && line.substring(0, equals).trim().equalsIgnoreCase(key)) {
                     String value = line.substring(equals + 1).trim();
-                    source = value.isEmpty() ? API : value;
+                    found = value.isEmpty() ? fallback : value;
                 }
             }
         } catch (IOException ignored) {
         }
-        return source;
+        return found;
     }
 
     // The launcher and activity lifecycle callbacks call this class on the main thread.
     static void check(Context context) {
         Context app = context.getApplicationContext();
-        if (automaticCheck || !Notices.updatesOn(app)) return;
+        if (automaticCheck || !updatesOn(app)) return;
         automaticCheck = true;
         automaticRelease = null;
         Handler main = new Handler(Looper.getMainLooper());
@@ -114,7 +129,7 @@ final class GearUpdates {
             try {
                 found = latestRelease(source);
                 Log.i("MH4G", "Gear update check: latest v" + releaseCode(found.tag));
-            } catch (IOException | JSONException e) {
+            } catch (IOException | JSONException | SecurityException e) {
                 Log.i("MH4G", "Gear update check: " + e.getClass().getSimpleName());
             } finally {
                 Release result = found;
@@ -128,12 +143,28 @@ final class GearUpdates {
     }
 
     static void resumeGame(Activity activity) {
+        paused.remove(activity);
         resumedGame = activity;
         showAutomaticUpdate(activity, null);
     }
 
     static void pauseGame(Activity activity) {
+        paused.put(activity, Boolean.TRUE);
         if (resumedGame == activity) resumedGame = null;
+    }
+
+    // These callbacks run on the UI thread. A completed request can still own a visible dialog.
+    private static final WeakHashMap<Activity, Boolean> paused = new WeakHashMap<>();
+    private static final WeakHashMap<Activity, WeakReference<Dialog>> dialogs = new WeakHashMap<>();
+
+    private static boolean showingUpdate(Activity activity) {
+        WeakReference<Dialog> ref = dialogs.get(activity);
+        Dialog dialog = ref == null ? null : ref.get();
+        return dialog != null && dialog.isShowing();
+    }
+
+    private static void notice(Activity activity, String title, CharSequence body, Look.Choice... choices) {
+        dialogs.put(activity, new WeakReference<>(Look.notice(activity, title, body, choices)));
     }
 
     static void checkNow(Activity activity) {
@@ -141,34 +172,34 @@ final class GearUpdates {
     }
 
     private static void checkNow(Activity activity, String source) {
-        if (manualCheck) return;
+        if (manualCheck || showingUpdate(activity)) return;
         manualCheck = true;
         Toast.makeText(activity, "正在检测更新…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             Release found = null;
             try {
                 found = latestRelease(source);
-            } catch (IOException | JSONException e) {
+            } catch (IOException | JSONException | SecurityException e) {
                 Log.i("MH4G", "Manual update check: " + e.getClass().getSimpleName());
             }
             Release release = found;
             activity.runOnUiThread(() -> {
                 manualCheck = false;
-                if (activity.isFinishing() || activity.isDestroyed()) return;
+                if (activity.isFinishing() || activity.isDestroyed() || paused.containsKey(activity)) return;
                 long mine = GearVersion.installed(activity);
                 if (release == null && !API.equals(source)) {
-                    Look.notice(activity, "国内更新源不可用", "请检查网络和更新源配置。也可以尝试从 GitHub 检查。",
+                    notice(activity, "国内更新源不可用", "请检查网络和更新源配置。也可以尝试从 GitHub 检查。",
                             new Look.Choice("从 GitHub 检查", true, () -> checkNow(activity, API)),
                             new Look.Choice("关闭", false, null));
                 } else if (release == null || mine == 0) {
-                    Look.notice(activity, "检测更新失败", "请检查网络后重试。",
+                    notice(activity, "检测更新失败", "请检查网络后重试。",
                             new Look.Choice("关闭", true, null));
                 } else if (!isNewer(release.tag, mine)) {
-                    Look.notice(activity, "暂无正式更新", "当前 v" + mine + "，正式版 v" + releaseCode(release.tag) + "。如需从灰度返回，请等待更高的正式版覆盖安装，勿卸载。",
+                    notice(activity, "暂无正式更新", "当前 v" + mine + "，正式版 v" + releaseCode(release.tag) + "。如需从灰度返回，请等待更高的正式版覆盖安装，勿卸载。",
                             new Look.Choice("关闭", true, null));
                 } else {
                     markShown(activity, release);
-                    Look.notice(activity, "发现新版本", "v" + releaseCode(release.tag) + " 已发布，当前版本为 v" + mine + "。",
+                    notice(activity, "发现新版本", "v" + releaseCode(release.tag) + " 已发布，当前版本为 v" + mine + "。",
                             new Look.Choice("下载 APK", true, () -> openDownload(activity, release, null)),
                             new Look.Choice("关闭", false, null));
                 }
@@ -232,21 +263,21 @@ final class GearUpdates {
             if (r == null) continue;
             String label = (r == stable ? "正式版内容" : "旧灰度内容") + " · 安装 v" + r.code;
             options.add(new Look.Choice(label, false, () ->
-                    Look.notice(game, label, r.notes + "\n可能不兼容新版配置或 MOD。先备份存档、配置、MOD 和外置库。仅确认同签名覆盖安装，失败请停止，勿卸载或清数据。",
+                    notice(game, label, r.notes + "\n可能不兼容新版配置或 MOD。先备份存档、配置、MOD 和外置库。仅确认同签名覆盖安装，失败请停止，勿卸载或清数据。",
                             new Look.Choice("下载恢复包", true, () -> openDownload(game, r, null)),
                             new Look.Choice("取消", false, null))));
         }
         String info = options.isEmpty() ? "暂无适用恢复包，请等待更高版本的正式版或恢复包。"
                 : "程序内容可回退，安装版本码继续增加。请核对内容版本。";
         options.add(new Look.Choice("关闭", false, null));
-        Look.notice(game, "回退版本", "当前 v" + mine + "。" + info + "不能直接降级，勿卸载。", options.toArray(new Look.Choice[0]));
+        notice(game, "回退版本", "当前 v" + mine + "。" + info + "不能直接降级，勿卸载。", options.toArray(new Look.Choice[0]));
     }
 
     static void grayFromGame() {
         Activity game = org.libsdl.app.SDLActivity.getContext();
         if (game == null) return;
         game.runOnUiThread(() -> {
-            if (manualCheck) return;
+            if (manualCheck || showingUpdate(game)) return;
             manualCheck = true;
             Toast.makeText(game, "正在检测 GitHub 灰度更新…", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
@@ -262,27 +293,27 @@ final class GearUpdates {
                         previous = bestGray(page, previous, "restore-gray", installed);
                         if (page.length() < 20) { complete = true; break; }
                     }
-                } catch (IOException | JSONException e) {
+                } catch (IOException | JSONException | SecurityException e) {
                     Log.i("MH4G", "Gray check: " + e.getClass().getSimpleName());
                 }
                 Release result = best, back = official != null ? official : stable, prior = previous;
                 boolean ok = complete;
                 game.runOnUiThread(() -> {
                     manualCheck = false;
-                    if (game.isFinishing() || game.isDestroyed()) return;
+                    if (game.isFinishing() || game.isDestroyed() || paused.containsKey(game)) return;
                     long mine = GearVersion.installed(game);
                     String tip = "\n测试版可能不稳定，请先备份存档和配置。回正式版请等更高版本并覆盖安装，勿卸载。";
                     Look.Choice close = new Look.Choice("关闭", false, null);
                     Look.Choice rollback = new Look.Choice("回退版本", false,
                             () -> restore(game, mine, back, prior));
                     if (!ok || mine == 0 || mine != installed)
-                        Look.notice(game, "检测灰度更新失败", "无法获取完整版本信息，请稍后重试。", close);
+                        notice(game, "检测灰度更新失败", "无法获取完整版本信息，请稍后重试。", close);
                     else if (result == null)
-                        Look.notice(game, "暂无适用灰度版", "当前版本 v" + mine + tip, rollback, close);
+                        notice(game, "暂无适用灰度版", "当前版本 v" + mine + tip, rollback, close);
                     else if (result.code <= mine)
-                        Look.notice(game, "没有更新的灰度版", "当前 v" + mine + "，最新灰度 v" + result.code + "\n" + result.notes + tip, rollback, close);
+                        notice(game, "没有更新的灰度版", "当前 v" + mine + "，最新灰度 v" + result.code + "\n" + result.notes + tip, rollback, close);
                     else
-                        Look.notice(game, "发现灰度版 v" + result.code, "当前 v" + mine + "\n" + result.notes + tip,
+                        notice(game, "发现灰度版 v" + result.code, "当前 v" + mine + "\n" + result.notes + tip,
                                 new Look.Choice("下载灰度 APK", true, () -> openDownload(game, result, null)), rollback, close);
                 });
             }, "gear-gray-update").start();
@@ -299,7 +330,7 @@ final class GearUpdates {
             activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(release.apk)));
             if (next != null) activity.finish();
         } catch (ActivityNotFoundException | SecurityException e) {
-            Look.notice(activity, "无法打开下载", "可以复制 APK 链接，在浏览器中打开。",
+            notice(activity, "无法打开下载", "可以复制 APK 链接，在浏览器中打开。",
                     new Look.Choice("复制链接", true, () -> {
                         ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
                         if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("MH4G Gear APK", release.apk));
@@ -323,7 +354,10 @@ final class GearUpdates {
 
     private static Release releaseFrom(JSONObject manifest, String source) throws IOException {
         String tag = manifest.optString("tag_name");
-        if (releaseCode(tag) == 0 || manifest.optBoolean("draft") || manifest.optBoolean("prerelease"))
+        if (releaseCode(tag) == 0 || releaseCode(tag) > 2100000000L
+                || manifest.optBoolean("draft") || manifest.optBoolean("prerelease")
+                || API.equals(source) && (!Boolean.FALSE.equals(manifest.opt("draft"))
+                                        || !Boolean.FALSE.equals(manifest.opt("prerelease"))))
             throw new IOException("No supported stable release");
         String filename = "MH4G-Gear-v" + releaseCode(tag) + ".apk";
         JSONArray assets = manifest.optJSONArray("assets");
@@ -332,8 +366,12 @@ final class GearUpdates {
             if (asset == null || !filename.equals(asset.optString("name"))) continue;
             String apk = asset.optString("browser_download_url");
             if (API.equals(source)) {
-                if (apk.equals(RELEASES + "/download/" + tag + "/" + filename)) return new Release(tag, apk, source);
+                if ("uploaded".equals(asset.optString("state"))
+                        && apk.equals(RELEASES + "/download/" + tag + "/" + filename))
+                    return new Release(tag, apk, source);
             } else {
+                // A mirror may omit state. When supplied it must describe a completed upload.
+                if (asset.opt("state") != null && !"uploaded".equals(asset.opt("state"))) continue;
                 URI mirror = https(source), download = https(apk);
                 if (mirror.getHost().equalsIgnoreCase(download.getHost()) && port(mirror) == port(download)
                         && download.getPath().endsWith("/" + filename)) return new Release(tag, apk, source);
@@ -383,7 +421,7 @@ final class GearUpdates {
 
     private static boolean showAutomaticUpdate(Activity a, Runnable next) {
         Release release = automaticRelease;
-        if (release == null || manualCheck || a.isFinishing() || a.isDestroyed() || !Notices.updatesOn(a)
+        if (release == null || manualCheck || showingUpdate(a) || a.isFinishing() || a.isDestroyed() || !updatesOn(a)
                 || !release.source.equals(updateSource(a))) return false;
         long mine = GearVersion.installed(a);
         if (!isNewer(release.tag, mine)) return false;
@@ -394,7 +432,7 @@ final class GearUpdates {
         if (release.tag.equals(p.getString("shown_tag", "")) && shown <= now && now - shown < DAY) return false;
 
         markShown(a, release);
-        Look.notice(a, "MH4G Gear 有新版本",
+        notice(a, "MH4G Gear 有新版本",
                 "v" + releaseCode(release.tag) + " 已发布，当前版本为 v" + mine + "。",
                 new Look.Choice("下载 APK", true, () -> openDownload(a, release, next)),
                 new Look.Choice("稍后", false, next));

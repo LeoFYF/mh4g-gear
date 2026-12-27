@@ -19,11 +19,12 @@ from gear_jpn_menu import SCRIPTS, linked_callbacks
 from gear_native_brand import _code, _immediate, patch_runtime_messages
 from gear_public_locale import locale_sources
 import gear_vertex_cache_host
+import gear_sections
 
 OFFICIAL_HOST_SHA256 = "34535a88ddb0da92727577b500a80103896ec8b752594ae0e087e5d7d2195849"
 PAGE = 0x4000
 STATE = 0xD57FA0
-STATE_BYTES = 0x340
+STATE_BYTES = 0x390
 SEGMENT = 0xD5C000
 CODE = SEGMENT + 0x400
 LAYOUT = CODE + 0x1000
@@ -168,6 +169,8 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     gear_settings_shown = 0xd582e4;
     gear_textures_enabled = 0xd582e5;
     gear_target_button = 0xc91eb8;
+    gear_kick_button = gear_target_button - 4;
+    gear_skip_button = gear_target_button + 4;
     gear_lock_on = 0xd409c8;
     camera_target_ui_continue = 0x8b97a4;
     camera_target_match_continue = 0x8b9858;
@@ -228,6 +231,7 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
         symbols += "    stock_find = 0xa21618; stock_map = 0xa28ffc;\n"
     else:
         symbols += "    stock_find = 0; stock_map = 0;\n"
+    symbols += gear_sections.LINK
     return symbols + relocated.replace(
         "    /DISCARD/", f"    . = {CODE+0x2000:#x};\n"
         "    .locale : { *touch.o(.text.gear_hud) *aids.o(.text.gear_hud) *locale*.o(.text .rodata .rodata.*) }\n    /DISCARD/")
@@ -410,6 +414,8 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
             _code(data, 0x5176F0, "b94113e9", "395883e9")
             if version is not None:
                 _patch_startup_credits(data, symbols)
+                if version >= 72:
+                    gear_sections.install(data, symbols, _patch_branch)
                 hook(0x60DB88, 0xD10243FF, symbols["mh4g_texture_rows"])
         hook(0x591D94, 0xB0FFDD69, locate(0x591EB0))  # Skip the redundant Import save row.
         hook(0x5968AC, 0xB0003853, locate(0x59693C))  # Preserve startup credits and manually opened cards.

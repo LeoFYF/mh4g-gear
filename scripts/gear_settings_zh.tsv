@@ -12,7 +12,7 @@ Monster health	怪物血量
 Play with emulators	与模拟器联机
 How to play online	联机说明
 DLC and event quests	DLC 和活动任务
-Texture packs	高清材质包
+Texture packs	材质包
 Pack texture size	材质包纹理大小
 Full	完整
 Half	减半
@@ -251,7 +251,7 @@ Touch screen button	下屏按钮
 Kick button	踢击按钮
 Target camera button	目标视角按钮
 Skip button	跳过按钮
-After a quest	任务结束后
+After a quest	任务结算
 End the wait (held)	长按结束等待
 Hold for	长按时长
 Send all rewards to the box	全部奖励送入箱子
@@ -672,9 +672,9 @@ The game folder's code library changed since the game started: the new one is us
 No save yet: the game makes one when you start a new game.	未找到日版 MH4G 存档。开始新游戏后会创建存档。
 Your save is there, but not its extra data (guild cards, event quests, the Palico): the game makes it new at its start.	已找到主存档，未找到额外存档。额外存档可包含公会卡片、活动任务、随从猫等资料。
 Your save and its extra data are there.	已找到主存档和额外存档。
-If you brought your save from elsewhere, import it again with its extra data: System › Your game › Import save.	如需恢复旧存档，请打开「系统 → 你的游戏 → 存档管理」，分别导入主存档与额外存档。
-Choose the game folder again: System › Your game › Game folder.	请在「系统 → 你的游戏 → 游戏目录」重新选择文件夹。
-Make the code library again, with this version: System › Game code › Build the game code, or the guide's tool on a PC.	请在「系统 → 游戏代码」重新构建游戏库，也可以使用项目提供的电脑构建工具。
+If you brought your save from elsewhere, import it again with its extra data: System › Your game › Import save.	如需读取旧存档，请打开「游戏文件 → 存档」，分别选择主存档和副存档目录。
+Choose the game folder again: System › Your game › Game folder.	请在「游戏文件」检查游戏本体、补丁和游戏库。
+Make the code library again, with this version: System › Game code › Build the game code, or the guide's tool on a PC.	请在「游戏文件 → 游戏库」重新构建游戏库，也可以使用项目提供的电脑构建工具。
 The game folder holds more than one game or update: %s and %s are the ones used.	游戏目录里有多个本体或补丁，本次检查的是 %s 和 %s。
 %s: its ExeFS (the game's code, icon and banner) doesn't match its hashes: the file is damaged or was edited.	%s 的 ExeFS（游戏代码、图标和横幅）校验失败。文件可能已损坏或被修改。
 %s is damaged: blocks of its RomFS (the game's files) don't match their hashes, %d of %d.	%s 的 RomFS 校验失败，共 %d 个块不匹配，总计 %d 个块。
@@ -876,7 +876,7 @@ Shows again the credits that appear when the app opens.	查看首次启动时显
 Closes the game and opens it again, for the options marked *. Save in the game first.	重启游戏以应用标有星号的设置。请先在游戏里保存进度。
 Closes the game and the app. Save your hunt in the game first.	关闭游戏与应用。请先保存游戏进度。
 Closes this menu.	关闭设置菜单。
-A mod with an exefs folder changes the game's code, and this port runs that code translated ahead of time: your code library has to be made with the same code mods turned on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC). If they don't match, the game won't start.	代码模组需要匹配的游戏库。首次使用某个 IPS 组合时，在「系统 → 游戏代码」创建游戏库。切回已构建的组合后，重启会自动加载缓存。
+A mod with an exefs folder changes the game's code, and this port runs that code translated ahead of time: your code library has to be made with the same code mods turned on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC). If they don't match, the game won't start.	代码模组需要匹配的游戏库。首次使用某个 IPS 组合时，在「游戏文件 → 游戏库」创建游戏库。切回已构建的组合后，重启会自动加载缓存。
 Mods that change the same game files: where both are on, the one lower in the list is used. Select it to see each pair and choose which mod is used.	查看修改同一个文件的模组。都开启时，列表中靠后的模组会覆盖前面的。
 Orders the mods that change the same files from the biggest to the smallest, so a small tweak wins over a large overhaul. The others keep their places.	按文件覆盖范围调整冲突模组的顺序，让较小的模组可以覆盖大型模组。
 Reads the mods folder again: a mod added there joins the end of the list, on; one deleted there leaves it.	重新扫描游戏目录的 mods 文件夹，同步增删的模组。
@@ -884,7 +884,7 @@ Deletes a cheat from the cheats file.	从金手指文件中删除此项。
 After a potion or a ration, moving, rolling or any other action ends the flex at once. What you drank still works; standing still, the flex plays whole. jM5557's idea.	使用药剂或口粮后，可以移动、翻滚或执行其他动作来取消收尾动作，已获得的效果仍会保留。此功能由 jM5557 提议。
 B while sharpening rolls out of it, as in later Monster Hunter games. jM5557's idea.	磨刀期间按 B 可以翻滚取消。此功能由 jM5557 提议。
 Puts the options of this section (or of this page) back as they come. Nothing changes until you save.	恢复此页面或分区的默认设置，保存后生效。
-Mods like Heavenfall bring the whole program with their own code. Export your save before trying one (Your game, Export save): it can keep items and settings of the mod that the game without it doesn't read. Build the code library again with every new version of the mod or when you change its installer's options. Keep the app's cheats off with it. Its own frame-rate, aspect-ratio and single-screen options can clash with the port's.	Heavenfall 等模组会替换整个游戏程序。试用前请在「你的游戏 → 导出存档」备份存档。模组专用道具和设置可能无法在原版读取。更新模组或更改安装选项后要重新构建游戏库，并关闭应用金手指。模组的帧率、画面比例和单屏设置可能与本移植版冲突。
+Mods like Heavenfall bring the whole program with their own code. Export your save before trying one (Your game, Export save): it can keep items and settings of the mod that the game without it doesn't read. Build the code library again with every new version of the mod or when you change its installer's options. Keep the app's cheats off with it. Its own frame-rate, aspect-ratio and single-screen options can clash with the port's.	Heavenfall 等模组会替换整个游戏程序。试用前请在「游戏文件 → 存档 → 导出存档」备份存档。模组专用道具和设置可能无法在原版读取。更新模组或更改安装选项后要重新构建游戏库，并关闭应用金手指。模组的帧率、画面比例和单屏设置可能与本移植版冲突。
 %s patches the game's code, but %s replaces that code (as Heavenfall does): the patch lands on the other mod's code and breaks it. Turn one of them off.	%s 修改游戏代码，而 %s 会替换整个程序。补丁会写到另一模组的代码上并导致故障，请关闭其中一个。
 %s brings an exheader.bin for its own code, but the code that runs is %s's: the game won't start. Turn one of them off.	%s 包含自身代码的 exheader.bin，但当前运行 %s 的代码，游戏将无法启动。请关闭其中一个。
 %s and %s patch the same bytes of the game's code: the one lower in the list wins there and the other breaks. Turn one of them off.	%s 和 %s 修改了同一段游戏代码。列表中靠下的模组覆盖另一项，可能造成故障。请关闭其中一个。
@@ -898,7 +898,7 @@ How far the camera turns for the mouse's movement: 1.00x as in the MHGU port.	�
 Escape or Back: cancel. A mouse button: click away from these buttons.	按 Esc 或返回键取消。绑定鼠标键时，请在这些按钮以外的区域单击。
 Playing online connects this device to %s. As with any server on the internet, the servers it connects to can see your IP address. You can choose another server, or none, in the menu's Multiplayer section.	在线游玩会连接到 %s，服务器可看到设备的 IP 地址。可在「多人联机」中更换服务器或关闭连接。
 It opens in your browser or the Discord app. On phones with little memory, Android may close the game, so save in the game first.	链接会在浏览器或 Discord 中打开。内存不足时 Android 可能关闭游戏，请先保存进度。
-Added: %s, off. It changes the game's code and the code library was not made with it: make the library again with this mod (System › Game code › Build the game code) before turning it on, or the game won't start.	已添加但未启用：%s。它会修改游戏代码，请先在「系统 → 游戏代码 → 构建游戏代码」重新构建包含该模组的游戏库，否则开启后无法启动。
+Added: %s, off. It changes the game's code and the code library was not made with it: make the library again with this mod (System › Game code › Build the game code) before turning it on, or the game won't start.	已添加但未启用：%s。它会修改游戏代码，请先在「游戏文件 → 游戏库」重新构建包含该模组的游戏库，否则开启后无法启动。
 It writes into the game's code, which this port runs translated ahead of time: as a cheat it does nothing. Select it and choose Make a code mod, then turn that mod on in Mods and make your code library again with it: the change is then in the game's code.	这条金手指会修改游戏指令。使用 v45 或更新版本生成的日版 1.2 游戏库时，打开开关并保存即可按原码的条件生效。关闭后若已写入的指令仍生效，请重启游戏。
 Made by khorne-hub. Free and open source, under the GPL-3.0 with additional terms.	由 khorne-hub 制作。项目免费开源，采用 GPL-3.0 及附加条款。
 Based on MH4UltimateDC by CompaLarios18, with parts from Azahar and Citra.	基于 CompaLarios18 的 MH4UltimateDC，并使用了 Azahar 和 Citra 的部分代码。
@@ -1018,10 +1018,10 @@ The driver chosen is opened when the game starts: this closes the game and opens
 No romfs or exefs folder, nor the game's own folders (data, eng...), was found in it (up to four folders down).	在所选文件夹及以下四级目录中没有找到 romfs、exefs 或游戏资源目录（如 data、eng）。
 It could not be written in the app's folder: is the phone's storage full?	无法写入应用目录。请检查剩余存储空间。
 Not added: 	添加失败：
-The code library must be made with it turned on (System › Game code › Build the game code), or the game won't start.	需要开启该模组，再在「系统 → 游戏代码 → 构建游戏代码」中重新构建游戏库，才能启动。
+The code library must be made with it turned on (System › Game code › Build the game code), or the game won't start.	需要开启该模组，再在「游戏文件 → 游戏库」中重新构建游戏库，才能启动。
 A tap turns it on or off, moves it or removes it. Lower in the list wins where two mods change the same file. It loads when the game starts.	点按可启用、关闭、移动或删除模组。多个模组修改同一文件时，列表靠下的生效。重启后加载。
 Found in the mods folder beside the game and added off: %s. Turn on the ones you want, then save.	从游戏目录的 mods 中发现并添加：%s。默认关闭，按需启用后保存。
-With the code mods turned on here, the game's code is not the code your library was made from: the game won't start. Make the library again with the same code mods on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC), or turn them back as they were.	所选模组和正在运行的游戏库不同。保存并重启会加载匹配的缓存。如果此组合尚未构建，请先到「系统 → 游戏代码」创建游戏库。
+With the code mods turned on here, the game's code is not the code your library was made from: the game won't start. Make the library again with the same code mods on (System › Game code › Build the game code, on this phone; or the guide's tool on a PC), or turn them back as they were.	所选模组和正在运行的游戏库不同。保存并重启会加载匹配的缓存。如果此组合尚未构建，请先到「游戏文件 → 游戏库」创建游戏库。
 A cheat: it acts from the game's next frame once saved.	运行时金手指保存后从下一帧起生效。
 %d of its lines are not codes and do nothing.	有 %d 行无法识别为代码，已忽略。
 Mods load from top to bottom: where two change the same file, the later one is used. They load when the game starts.	模组按列表顺序加载。同一文件被多次替换时，采用最后一项。重启后生效。
@@ -1130,3 +1130,38 @@ Save layout	保存布局
 Adds the cheats of a .txt file in the format of Azahar and Citra ([Name] and the code lines), for MH4G JPN 1.2. They come off: turn on the ones you want and save. A cheat with the same name is replaced.	在编辑器粘贴 Azahar 或 Citra 格式的代码，也可输入名称、注释和代码来创建金手指。保存后重启加载。
 Spanish	西班牙语
 Simplified Chinese	简体中文
+Game files	游戏文件
+Manage cheats	管理金手指
+Gathering and rewards	采集与结算
+Monsters always on the map	始终在地图上显示怪物
+Show quick items	快捷道具
+Damage number size	伤害数字大小
+Damage number colour	伤害数字颜色
+Damage number style	伤害数字样式
+Small	小
+Medium	中
+Large	大
+White	白色
+Yellow	黄色
+Red	红色
+Light blue	浅蓝色
+Green	绿色
+Classic	经典
+Outlined	描边
+Compact	紧凑
+Burst	爆发
+In a quest, the large monsters show on the game's maps (the touch screen's and the top screen's) from the start, as if they were painted, with no paintball and no skill, as in the newer games. In quests you hunt alone; in a quest with other hunters (a room) the map is as the game has it. Off: as the game does it.	在任务地图上持续标出大型怪物。单人任务不需要染色球。
+Each hit on a monster, large or small, shows its damage as a number over the monster, which rises and fades in about a second. Any damage counts: yours, your Palico's, bombs, poison and the other hunters' in your room. The app draws the numbers over the top screen; the game's picture is not changed. Off: no numbers, as the game does it.	上屏短暂显示每次命中的伤害，包含随从、炸弹、毒及其他猎人的伤害。
+How big the damage numbers are on the top screen. It applies at once.	调整上屏伤害数字大小，立即生效。
+The damage numbers' colour, always with a dark outline so they read on any ground. It applies at once.	选择伤害数字颜色，保留深色描边。
+How the damage numbers look. It applies at once. Classic: as they came, rising and fading. Outlined: a thicker outline, and each number pops in. Compact: smaller and shorter. Burst: a run of hits on one monster adds up in one number that grows with each hit, with how many hits it holds.	经典样式上浮淡出。描边加粗轮廓，紧凑缩短显示，爆发合并连续命中。
+In a quest, a thin bar at the top right of the top screen shows each large monster's name (in the game's language) and health, with its numbers; one in another area of the map is shown fainter. It only reads the game, so it works in a room too, and it hides while a menu of the game is open. Move it and size it with Customize controls and HUD. Off: as the game does it.	在上屏显示大型怪物的名称与剩余体力，菜单打开时隐藏。可在操作里调整大小和位置。
+In a quest under way, the touch screen's quick items panel (the item shortcuts of your panel layout) also shows on the main screen, small, and a tap on an item there uses it as on the touch screen. It hides while the whole touch screen shows, with the quest menu or a large panel open, and when your layout has no quick items panel. Move it and size it with Customize controls and HUD. Off: only on the touch screen, as the game does it.	在上屏同步下屏的快捷道具，点击使用。布局中需有快捷道具面板。
+Saves	存档
+SELECT during a hunt. MH4G's hunts do without it. While it is off, the menu pad has a small SELECT below it.	狩猎时显示 SELECT 键。关闭后，菜单方向键下方会保留一个小型 SELECT 键。
+Import an MH4G file mod from a ZIP with a romfs folder, directly or under 000400000011D700. Use files for the Japanese game. The app copies the files from the ZIP.	从 ZIP 导入日版 MH4G 文件模组。romfs 可位于压缩包根目录或 000400000011D700 目录下。
+Import an unpacked MH4G file mod. Choose the romfs folder's parent or the folder holding 000400000011D700. The app copies it.	导入已解压的日版 MH4G 文件模组。请选择包含 romfs 或 000400000011D700 的目录。
+Shows this button on the screen, or hides it. Customize controls and HUD places it.	显示或隐藏此按钮。可在「调整按键位置和 HUD」中调整位置。
+The hub's name in everyone's hub list. Empty: MH4G - your nickname.	其他玩家在大厅列表中看到的名称。留空时显示「MH4G - 你的昵称」。
+The resolution the 3D picture is drawn at: 100 % is your phone's own, as sharp as its screen shows; less is lighter on the phone. In brackets, the times the 3DS's (400x240) it comes to. 3DS: the console's own, for the weakest phones. It can only be a whole number of times the 3DS's screen (1x, 2x, 3x...), so each percent comes to the nearest of them: a 55 % or an exact size can't be drawn as such. The game draws its HUD and text into the same picture, so they are as sharp as this resolution. With this phone's Adreno driver it is drawn at 3x at least while the Adreno fix is on Auto.	调整 3D 渲染分辨率。100 % 对应手机分辨率，调低可减轻 GPU 负担。游戏只能按 3DS 屏幕分辨率的整数倍渲染，界面文字和 HUD 也会受影响。使用部分 Adreno 驱动时，自动修正会将 3D 分辨率保持在至少 3 倍。
+The resolution the 3D picture is drawn at: 100 % is your phone's own, as sharp as its screen shows; less is lighter on the phone. In brackets, the times the 3DS's (400x240) it comes to. 3DS: the console's own, for the weakest phones. It can only be a whole number of times the 3DS's screen (1x, 2x, 3x...), so each percent comes to the nearest of them: a 55 % or an exact size can't be drawn as such. The game draws its HUD and text into the same picture, so they are as sharp as this resolution. This phone's GPU can't make pictures that large: it is drawn at the most it can, after the dot.	调整 3D 渲染分辨率。100 % 对应手机分辨率，调低可减轻 GPU 负担。游戏只能按 3DS 屏幕分辨率的整数倍渲染，界面文字和 HUD 也会受影响。设备无法渲染到所选尺寸，将使用 GPU 能支持的最高分辨率。

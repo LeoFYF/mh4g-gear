@@ -16,19 +16,6 @@ final class BoxUi implements Runnable {
     private static native boolean init(String data,boolean active);
     private static native int state();
     private static native void send(int id,int action);
-    static boolean preference(Activity a){
-        return a.getSharedPreferences("mh4g_mods",0).getBoolean("EquipmentTransmog",true);
-    }
-    static void settings(Activity a){
-        boolean on=preference(a);
-        new android.app.AlertDialog.Builder(a).setTitle("装备幻化 MOD")
-            .setMessage("已内置幻化菜单。若已安装外部幻化菜单，请在模组管理中启用它。\n"+(on?"关闭后恢复原外观，保留登记记录。":"开启后恢复已登记的外观。")+"蓝箱仍可更换装备。保存后请完全退出并重启游戏。")
-            .setNegativeButton("取消",null).setPositiveButton(on?"关闭并保存":"开启并保存",(d,w)->{
-                boolean ok=a.getSharedPreferences("mh4g_mods",0).edit().putBoolean("EquipmentTransmog",!on).commit();
-                Toast.makeText(a,ok?"已保存，重启游戏生效":"保存失败",Toast.LENGTH_LONG).show();
-                if(ok)Log.i("GearBox","saved transmog "+!on);
-            }).show();
-    }
     static void attach(Activity a){
         try{System.loadLibrary("wardrobe");}
         catch(LinkageError e){Log.w("GearBox","Module unavailable",e);return;}
@@ -39,8 +26,13 @@ final class BoxUi implements Runnable {
                 try(java.io.InputStream menu=a.getAssets().open("wardrobe.menu")){
                     mod=BoxMod.load(AppHome.home(a),menu);
                 }
-                catch(IOException|SecurityException bad){Log.w("GearBox","Invalid mod",bad);}
-                boolean active=mod!=null&&preference(a);
+                catch(IOException|SecurityException bad){
+                    Log.w("GearBox","Invalid external menu, using built-in actions",bad);
+                    try(java.io.InputStream menu=a.getAssets().open("wardrobe.menu")){
+                        mod=new BoxMod(menu);
+                    }
+                }
+                boolean active=mod!=null;
                 if(!init(a.getFilesDir().getAbsolutePath(),active))throw new IOException("Index rejected");
                 if(mod==null)return;
                 BoxUi ui=new BoxUi(a,mod);
@@ -78,7 +70,6 @@ final class BoxUi implements Runnable {
     void add(String t,int id,int action){
         Button b=new Button(a);b.setText(t);b.setTextSize(14);b.setTextColor(Look.GOLD);
         b.setBackground(Look.plate(a,Look.WINE,6));
-        if(action==-1)b.setOnClickListener(v->settings(a));
         if(action>0)b.setOnClickListener(v->send(id,action));
         bar.addView(b,-2,Look.dp(a,40));
     }
@@ -90,9 +81,14 @@ final class BoxUi implements Runnable {
             showHint(id==10);
             if(bar==null){bar=new LinearLayout(a);a.addContentView(bar,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));}
             bar.removeAllViews();
-            for(Map.Entry<String,String> item:mod.menu.entrySet()){
-                String[] op=item.getKey().split("/");
-                if(id==Integer.parseInt(op[0]))add(item.getValue(),id,Integer.parseInt(op[1]));
+            // Keep the native eighth row as the only wardrobe entry on the blue chest.
+            boolean chest=id==20||id==21;
+            bar.setVisibility(chest?View.GONE:View.VISIBLE);
+            if(!chest){
+                for(Map.Entry<String,String> item:mod.menu.entrySet()){
+                    String[] op=item.getKey().split("/");
+                    if(id==Integer.parseInt(op[0]))add(item.getValue(),id,Integer.parseInt(op[1]));
+                }
             }
         }
         h.postDelayed(this,80);

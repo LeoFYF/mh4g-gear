@@ -733,7 +733,7 @@ public class SaveActivity extends Activity {
             Uri title = dirs(cr, base, "title", "00040000", t, "data");
             SaveParts.exportMain(cr, save, title);
             File ext = extDir(this, t);
-            if (ext.isDirectory()) SaveParts.exportExtra(cr, ext, dirs(cr, base, "extdata", "00000000"));
+            if (ext.isDirectory()) SaveParts.exportExtra(cr, ext, dirs(cr, base, "extdata", "00000000"), t);
             copied++;
         }
         if (copied == 0) throw new IOException(es ? "todavía no hay una partida" : "there is no save yet");

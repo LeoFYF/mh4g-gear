@@ -79,12 +79,14 @@ static bool valid(u32 p){return HeapPointer(p)&&p<0x0ffdf000;}
 static bool owner(RCtx* c,u32 l,u32 a,u32 m,u32 save){
     if(!valid(l)||!valid(a)||!valid(m)||!valid(save)||rd32(c,l)!=mh4g::VT_CLBMAIN ||
        rd32(c,l+0x7c)!=a || rd32(c,a+0xe30)!=m || m!=a+0xe38 ||
-       rd8(c,m+0x30)!=1 || rd8(c,m+0x33)>1 || rd8(c,m+0x33)!=rd8(c,save+0x70))return false;
+       rd8(c,m+0x30)!=1 || rd8(c,m+0x33)!=0 ||
+       !rd32(c,save+0x58) || rd32(c,m+0x58)!=rd32(c,save+0x58) ||
+       rd8(c,m+0x34)>1 || rd8(c,m+0x34)!=rd8(c,save+0x70))return false;
     for(int i=0;i<20;i+=4)if(rd32(c,m+0x5c+i)!=rd32(c,save+0x5c+i))return false;
     return rd16(c,save+0x5c)!=0;
 }
 static bool identity(RCtx* c,u32 m){
-    if(rd32(c,m+0x58)!=s.id||s.ui.sex!=(rd8(c,m+0x33)?'f':'m'))return false;
+    if(rd32(c,m+0x58)!=s.id||s.ui.sex!=(rd8(c,m+0x34)?'f':'m'))return false;
     for(int i=0;i<5;i++)if(rd32(c,m+0x5c+4*i)!=s.name[i])return false;
     return true;
 }
@@ -240,7 +242,7 @@ static void frame(RCtx* c){
         if(s.save)clear();
         static bool reported=false;
         if(top&&!reported){
-            trace(fmt::format("unbound {:x} {:x} {:x} sex {} {}",l,a,m,valid(save)?rd8(c,save+0x70):255,valid(m)?rd8(c,m+0x33):255));reported=true;
+            trace(fmt::format("unbound {:x} {:x} {:x} sex {} {}",l,a,m,valid(save)?rd8(c,save+0x70):255,valid(m)?rd8(c,m+0x34):255));reported=true;
         }
         return;
     }
@@ -249,7 +251,7 @@ static void frame(RCtx* c){
     if(!s.save){
         s.save=save;s.obj=m;s.actor=a;s.id=rd32(c,m+0x58);
         for(int i=0;i<5;i++)s.name[i]=rd32(c,m+0x5c+4*i);
-        s.ui.sex=rd8(c,m+0x33)?'f':'m';
+        s.ui.sex=rd8(c,m+0x34)?'f':'m';
     }
     if((boxBits&64)&&!s.sets){s.sets=true;trace("native set preview");}
     setEvent(c,l);

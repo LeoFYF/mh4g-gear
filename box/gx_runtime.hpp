@@ -111,6 +111,9 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_mh4u_port_GearGX_arm(JNIEnv* e,jc
     e->GetByteArrayRegion(data,0,n,reinterpret_cast<jbyte*>(plugin.data()));
     auto& r=id?r1:r0;
     if(e->ExceptionCheck()||sha(plugin.data(),plugin.size())!=r.plugin)return false;
+    // GearGX.prepare verifies each corresponding core_common.arc digest
+    // and rejects conflicting replacements before arming these two packs.
+    looks::useOverlayFont.store(id==0||id==1,std::memory_order_relaxed);
     release=&r;status=1;return true;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_mh4u_port_GearGX_status(JNIEnv*,jclass){

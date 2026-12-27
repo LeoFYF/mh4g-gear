@@ -332,6 +332,23 @@ public class LogShareActivity extends Activity {
         return true;
     }
 
+    private static boolean recoveryCodeRoot(File dir) {
+        // Retain the original exefs directory marker, including unrecognized or incomplete patches.
+        return new File(dir, "exefs").isDirectory() || CodeVariants.containsCode(dir);
+    }
+
+    private static boolean recoveryCodeMod(File dir) {
+        if (recoveryCodeRoot(dir)) return true;
+        File[] nested = dir.listFiles(File::isDirectory);
+        if (nested != null) for (File child : nested) {
+            String id = child.getName();
+            if (("000400000011D700".equalsIgnoreCase(id) || "0004000E0011D700".equalsIgnoreCase(id)
+                    || "0004000000126300".equalsIgnoreCase(id) || "0004000E00126300".equalsIgnoreCase(id))
+                    && recoveryCodeRoot(child)) return true;
+        }
+        return false;
+    }
+
     /**
      * No list of the last start that worked: every code mod (a folder with an exefs folder, or a title folder with one)
      * turned off in load_order.txt, the rest as they were.
@@ -349,9 +366,7 @@ public class LogShareActivity extends Activity {
         for (File d : dirs) {
             String name = d.getName();
             if (name.startsWith(".") || name.startsWith("_")) continue;
-            boolean code = new File(d, "exefs").isDirectory() || new File(d, "0004000000126300/exefs").isDirectory()
-                        || new File(d, "0004000E00126300/exefs").isDirectory();
-            if (!code) continue;
+            if (!recoveryCodeMod(d)) continue;
             n++;
             boolean listed = false;
             for (int i = 0; i < lines.size(); i++) {
@@ -459,12 +474,17 @@ public class LogShareActivity extends Activity {
             waitSystemLines();
             String header = device() + "share log: " + (crash ? "the error screen" : "from the settings") + ", "
                             + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + "\n";
-            File report;
+            File report = null;
             try {
-                report = Diag.bundle(this, header);
-            } catch (Throwable t) {  // (never seen: the logs as before rather than no file)
-                Log.e(TAG, "share log: " + t);
-                report = Diag.plain(this, header, t);
+                try {
+                    report = Diag.bundle(this, header);
+                } catch (RuntimeException failure) {
+                    report = Diag.plain(this, header, failure);
+                }
+                if (report != null && (!report.isFile() || !report.canRead() || report.length() == 0)) report = null;
+            } catch (RuntimeException failure) {
+                Log.e(TAG, "share log unavailable");
+                report = null;
             }
             final File shared = report;
             runOnUiThread(() -> {
@@ -472,6 +492,11 @@ public class LogShareActivity extends Activity {
                 shareButton.setEnabled(true);
                 shareButton.setText(label);
                 if (isFinishing() || isDestroyed()) return;
+                if (shared == null) {
+                    android.widget.Toast.makeText(this, es ? "No se pudo guardar el registro. Revisa el espacio libre."
+                            : "无法生成日志，请检查存储空间后重试。", android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
                 boolean zip = shared.getName().endsWith(".zip");
                 Uri uri = LogProvider.uri(zip);
                 Intent send = new Intent(Intent.ACTION_SEND);

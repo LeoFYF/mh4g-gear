@@ -181,6 +181,45 @@ static bool frameSlots(RCtx* c,u32 root){
     }
     return !p;
 }
+// The two validated overlay packs replace core_common.arc. Their font_jpn
+// agrees on these cells only. Preserve every other glyph and layout.
+static std::atomic<bool> useOverlayFont{false};
+static u32 boxGlyph(u32 v){
+    if(!useOverlayFont.load(std::memory_order_relaxed))return v;
+    switch(v){
+    case 0x3f3e:return 0x3eaf; // 装
+    case 0xd71:return 0xd6f; // 备
+    case 0x133b:return 0x1339; // 幻
+    case 0x768:return 0x766; // 化
+    case 0x2c6a:return 0x2bdb; // 登
+    case 0x4275:return 0x41e6; // 记
+    case 0x40a1:return 0x4012; // 解
+    case 0x4d55:return 0x4cc6; // 除
+    case 0xdc3:return 0xdc1; // 套
+    case 0x82d:return 0x82b; // 变
+    case 0x1bd7:return 0x1bd5; // 更
+    case 0x2c73:return 0x2be4; // 的
+    case 0xd81:return 0xd7e; // 外
+    case 0x4080:return 0x3fb0; // 观
+    case 0x14e:return 0x14e; // 。
+    case 0x16df:return 0x16dd; // 成
+    case 0x6ef:return 0x6ed; // 功
+    case 0xd9c:return 0xd9a; // 失
+    case 0x43f0:return 0x4361; // 败
+    case 0x1d40:return 0x5d40; // ？
+    case 0x1abe:return 0x1abc; // 无
+    case 0x1419:return 0x1417; // 录
+    case 0x30b9:return 0x302a; // 空
+    case 0x1f79:return 0x1eea; // 槽
+    case 0x24b:return 0x249; // 不
+    case 0x3168:return 0x30d9; // 符
+    case 0x42bd:return 0x422e; // 请
+    case 0x593:return 0x591; // 先
+    case 0x429b:return 0x420c; // 试
+    case 0x30be:return 0x302f; // 穿
+    default:return v;
+    }
+}
 static bool row(RCtx* c,u32 object,u32 hash,Restore& tmp){
     u32 root=rd32(c,object+8);
     if(!valid(root))return false;
@@ -198,6 +237,7 @@ static bool row(RCtx* c,u32 object,u32 hash,Restore& tmp){
         u32 g=rd32(c,next+32);
         int slot=0;
         for(auto code:codes){
+            code=boxGlyph(code);
             if(!valid(g)||rd8(c,g+16)!=0)return false;
             u32 d=rd32(c,g+8);
             if(!valid(d)||!(rd32(c,d+4)&0x80000000))return false;
@@ -232,7 +272,7 @@ static void draw(RCtx* c,RFunc fn){
             unsigned j=0;
             const unsigned codes[]={0x82d,0x1bd7,0x3f3e,0xd71,0x2c73,0xd81,0x4080,0x14e};
             while(valid(g)&&j<8){
-                const auto code=codes[j++];
+                const auto code=boxGlyph(codes[j++]);
                 u32 d=rd32(c,g+8);
                 if(!valid(d)||!(rd32(c,d+4)&0x80000000u))break;
                 clean.set(d+4,0x80000000u|(code>>12));

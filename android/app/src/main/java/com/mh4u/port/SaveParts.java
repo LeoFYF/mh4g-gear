@@ -27,6 +27,9 @@ final class SaveParts {
     private static final int MAX_DOCUMENTS = 4096;
     private static final long MAX_EXTRA_BYTES = 256L << 20;
 
+    // The effective game paths are frozen until the next successful launch gate.
+    private static volatile File[] running;
+
     private SaveParts() {}
 
     static File extDir(File root, String title) {
@@ -44,22 +47,30 @@ final class SaveParts {
                 activity.runOnUiThread(() -> {
                     if (!activity.isFinishing() && !activity.isDestroyed()) continuation.run();
                 });
-            } catch (IOException e) {
-                activity.runOnUiThread(() -> {
-                    if (!activity.isFinishing() && !activity.isDestroyed())
-                        Look.notice(activity, "无法准备游戏数据", e.getMessage(),
-                                new Look.Choice("重试", true, () -> beforeGame(activity, continuation)),
-                                new Look.Choice("返回", false, activity::finish));
-                });
+            } catch (IOException | SecurityException e) {
+                activity.runOnUiThread(() -> recovery(activity, continuation, e.getMessage()));
             }
         }, "prepare-save-parts").start();
+    }
+
+    private static void recovery(Activity a, Runnable next, String reason) {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        Look.notice(a, "无法准备游戏数据", reason,
+                new Look.Choice("重试", true, () -> beforeGame(a, next)),
+                new Look.Choice("重新选择存档目录", false, () ->
+                        GearPaths.recover(a, () -> beforeGame(a, next), () -> recovery(a, next, reason))),
+                new Look.Choice("返回", false, a::finish));
     }
 
     static synchronized void prepareRuntime(Context c) throws IOException {
         File home = AppHome.home(c);
         File root = SaveFolder.active(c);
         File migrated = new File(home, "flat_saves_ready");
-        if (!migrated.isFile()) {
+        boolean firstRecovery = !migrated.isFile() && separatePaths(c);
+        if (firstRecovery && !resumed(c, false) && !resumed(c, true))
+            throw new IOException("存档初始化记录不完整。请重新选择原来的存档目录，确认后再继续。不会迁移或覆盖存档。");
+        if (!migrated.isFile() && !firstRecovery) {
+            // Only genuinely pre-flat installs take this original migration path.
             File main = requested(c, false);
             File extra = requested(c, true);
             validatePair(main, extra);
@@ -81,17 +92,38 @@ final class SaveParts {
             Files.deleteIfExists(pendingPath(c, false).toPath());
             Files.deleteIfExists(pendingPath(c, true).toPath());
         }
-        prepareSelectedPath(c, false);
-        prepareSelectedPath(c, true);
-        validatePair(target(c, false), target(c, true));
-        applyImport(c, false);
-        applyImport(c, true);
+        File main = readForLaunch(c, false);
+        File extra = readForLaunch(c, true);
+        if (PathRules.overlap(main, extra)) throw new IOException("主存档和副存档需要各自独立的目录。");
+        boolean manualMain = hasChoice(c, false), manualExtra = hasChoice(c, true);
+        boolean staged = staged(c);
+        File texture = ImportCenter.textures(c);
+        for (boolean side : new boolean[]{false, true}) {
+            File dir = side ? extra : main;
+            boolean manual = side ? manualExtra : manualMain;
+            if (manual && (firstRecovery || staged) && !resumed(c, side))
+                throw new IOException("请重新选择" + (side ? "副" : "主") +
+                        "存档读取目录。旧版切换或导入会保留并暂停，不会写入所选目录。");
+            if (manual || firstRecovery) {
+                if (!manual && firstRecovery && originalNotCreated(c, side, dir, texture)) continue;
+                checkLocation(c, dir);
+                File checked = PathRules.save(dir, side, side ? main : extra, baseline(c, side), texture);
+                if (side) extra = checked; else main = checked;
+            } else checkOriginal(dir, side);
+        }
+        running = new File[]{main, extra};
+        // A confirmed path is a read selection only. Keep all legacy queues untouched,
+        // including the other side of a two-part import, across every restart.
+        if (!manualMain && !manualExtra && !firstRecovery) {
+            applyImport(c, false);
+            applyImport(c, true);
+        }
         ImportCenter.applyCheats(c);
         CodeVariants.selectForLaunch(c);
         GearGX.preflight(c);
     }
 
-    static File target(Context c, boolean extra) {
+    private static File baseline(Context c, boolean extra) {
         String chosen = AppHome.read(pathFile(c, extra));
         if (!chosen.isEmpty()) return new File(chosen);
         String folder = AppHome.read(new File(AppHome.home(c), "game_folder.txt"));
@@ -99,20 +131,160 @@ final class SaveParts {
         return new File(game, extra ? "extitle" : "title");
     }
 
+    static File target(Context c, boolean extra) {
+        File[] active = running;
+        return active == null ? baseline(c, extra) : active[extra ? 1 : 0];
+    }
+
+    private static File choice(Context c, boolean extra) {
+        return resumed(c, extra) ? resumeFile(c, extra) : PathRules.selection(AppHome.home(c), extra);
+    }
+
+    // One atomic selection, distinct from a pre-conflict setting. Never rewrite a
+    // v71 queue or synthesize a migration marker when a user resumes an original save.
+    private static File resumeFile(Context c, boolean extra) {
+        return new File(AppHome.home(c), extra ? "extitle_resume_v72.txt" : "title_resume_v72.txt");
+    }
+
+    private static boolean resumed(Context c, boolean extra) {
+        return PathRules.present(resumeFile(c, extra));
+    }
+
+    private static boolean hasChoice(Context c, boolean extra) {
+        return PathRules.present(choice(c, extra)) || PathRules.present(pendingPath(c, extra));
+    }
+
+    private static File readForLaunch(Context c, boolean extra) throws IOException {
+        File choice = choice(c, extra);
+        if (PathRules.present(choice)) {
+            File selected = PathRules.readSelection(choice);
+            if (!selected.equals(selected.getCanonicalFile()))
+                throw new IOException("读取目录指向已改变。请重新选择目录。");
+            return selected;
+        }
+        // A pending v71 path may be used in place only if it already contains the right save.
+        File legacy = pendingPath(c, extra);
+        if (PathRules.present(legacy)) return PathRules.readSelection(legacy);
+        File setting = pathFile(c, extra);
+        if (PathRules.present(setting) && AppHome.read(setting).isEmpty())
+            throw new IOException("无法读取原存档路径设置。请重新选择目录。");
+        return baseline(c, extra);
+    }
+
     static File requested(Context c, boolean extra) {
-        String value = AppHome.read(pendingPath(c, extra));
-        return value.isEmpty() ? target(c, extra) : new File(value);
+        // Display only. No failure here can switch the path used by the runtime.
+        try {
+            return readForLaunch(c, extra);
+        } catch (IOException | SecurityException e) {
+            return target(c, extra);
+        }
+    }
+
+    // At least one valid side was explicitly confirmed. The other side may
+    // legitimately have no files yet. This exception is never a picker rule.
+    private static boolean originalNotCreated(Context c, boolean side, File dir, File texture) throws IOException {
+        File setting = pathFile(c, side);
+        String label = (side ? "副" : "主") + "存档";
+        if (!PathRules.present(setting) || !PathRules.readSelection(setting).equals(dir)
+                || !dir.equals(dir.getCanonicalFile()) || PathRules.overlap(dir, texture))
+            throw new IOException("请重新确认" + label + "的原读取目录。");
+        boolean absent = Files.notExists(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        if (!absent) {
+            if (!dir.isDirectory()) throw new IOException("无法访问原" + label + "目录。请检查路径和权限。");
+            File[] items = dir.listFiles();
+            if (items == null) throw new IOException("无法读取原" + label + "目录。请检查权限。");
+            if (items.length != 0) {
+                // An unchanged v71 extra save may contain only user/boss, icon,
+                // metadata or companion data before any quest/card is created.
+                if (!side || archiveProblem(dir, true) == null) return false;
+                PathRules.extraStructure(items);
+            }
+        }
+        File parent = dir.getParentFile();
+        if (parent == null || !parent.isDirectory() || !parent.canWrite() || !parent.canExecute()
+                || PathRules.present(previous(dir)) || PathRules.present(new File(parent, ".mh4g-" + dir.getName() + ".incoming")))
+            throw new IOException("无法确认原" + label + "目录的状态。请检查原存储位置与待恢复记录。");
+        checkLocation(c, dir);
+        checkOriginal(dir, side);
+        return true;
+    }
+
+    private static void checkOriginal(File dir, boolean extra) throws IOException {
+        // A v71 default may not exist until the game creates it. Do not create or redirect it here.
+        if (!dir.exists()) {
+            if (!Files.notExists(dir.toPath()) || Files.isSymbolicLink(dir.toPath()))
+                throw new IOException("无法访问原存档目录。请检查存储权限。");
+            return;
+        }
+        if (!dir.isDirectory() || !dir.canRead() || !dir.canWrite() || !dedicated(dir, extra))
+            throw new IOException("无法安全使用原存档目录。请检查权限并移出无关文件，或重新选择目录。\n" + dir);
+    }
+
+    // The old launcher can consume staged data before prepareRuntime() gets control.
+    private static boolean separatePaths(Context c) {
+        return hasChoice(c, false) || hasChoice(c, true)
+                || (!new File(AppHome.home(c), "flat_saves_ready").isFile()
+                && (PathRules.present(pathFile(c, false)) || PathRules.present(pathFile(c, true))));
+    }
+
+    static String launchFolder(Context c) {
+        return separatePaths(c) ? null : SaveFolder.applyPending(c);
+    }
+
+    static String[] launchSave(Context c) {
+        return separatePaths(c) ? null : SaveActivity.applyPending(c);
+    }
+
+    static void launchEvents(Context c) {
+        if (!separatePaths(c)) ExtraImportActivity.applyPending(c);
+    }
+
+    private static final String[] QUEUES = {PENDING_MAIN, PENDING_EXTRA, "save_import", "save_import_extra"};
+
+    static boolean staged(Context c) {
+        File home = AppHome.home(c);
+        if (PathRules.present(new File(home, "save_folder_pending.txt"))) return true;
+        for (String name : QUEUES)
+            if (PathRules.present(new File(home, name + "/ready"))) return true;
+        return false;
+    }
+
+    private static void checkLocation(Context c, File dir) throws IOException {
+        boolean missing = Files.notExists(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        File actual = missing && dir.getParentFile() != null
+                ? new File(dir.getParentFile().toPath().toRealPath().toFile(), dir.getName())
+                : dir.toPath().toRealPath().toFile();
+        for (String name : QUEUES) {
+            File queue = new File(AppHome.home(c), name);
+            String error = "不能把暂存区当作存档目录。请选择原存档目录。";
+            if (PathRules.overlap(dir, queue)) throw new IOException(error);
+            if (!PathRules.present(queue)) continue;
+            java.nio.file.Path base = queue.toPath().toRealPath();
+            for (File p = missing ? actual.getParentFile() : actual; p != null; p = p.getParentFile())
+                if (Files.isSameFile(base, p.toPath())) throw new IOException(error);
+        }
+        checkTemporary(dir);
+        checkTemporary(actual);
+    }
+
+    private static void checkTemporary(File dir) throws IOException {
+        for (File p = dir; p != null; p = p.getParentFile()) {
+            String name = p.getName();
+            if (name.startsWith(".mh4g-") && (name.endsWith(".incoming") || name.endsWith(".previous")))
+                throw new IOException("不能把迁移中的临时目录当作存档。");
+        }
     }
 
     static File live(Context c, String title, boolean extra) {
-        if (JAPAN.equalsIgnoreCase(title) && new File(AppHome.home(c), "flat_saves_ready").isFile())
+        if (JAPAN.equalsIgnoreCase(title) && (running != null || new File(AppHome.home(c), "flat_saves_ready").isFile()))
             return target(c, extra);
         File root = SaveFolder.active(c);
         return extra ? extDir(root, title) : SaveFolder.dataDir(root, title);
     }
 
     static void configureRuntime(Context c) {
-        if (!new File(AppHome.home(c), "flat_saves_ready").isFile()) return;
+        GearPaths.syncDisplay(c);
+        if (running == null && !new File(AppHome.home(c), "flat_saves_ready").isFile()) return;
         try {
             File main = target(c, false);
             android.system.Os.setenv("MH4G_MAIN_SAVE", main.getAbsolutePath() + "/", true);
@@ -131,14 +303,31 @@ final class SaveParts {
         ImportCenter.atomicText(pathFile(c, extra), path.getCanonicalPath());
     }
 
-    static void requestPath(Context c, boolean extra, File path) throws IOException {
-        File value = path.getCanonicalFile();
-        String current = target(c, extra).getCanonicalPath(), next = value.getPath();
-        if (next.startsWith(current + "/") || current.startsWith(next + "/"))
-            throw new IOException("请选择与当前存档目录分开的路径。");
-        validatePair(extra ? requested(c, false) : value, extra ? value : requested(c, true));
-        checkAccessible(value);
-        ImportCenter.atomicText(pendingPath(c, extra), value.getPath());
+    static synchronized void requestPath(Context c, boolean extra, File path) throws IOException {
+        boolean incomplete = !new File(AppHome.home(c), "flat_saves_ready").isFile();
+        boolean recovering = incomplete || staged(c);
+        if (recovering && !separatePaths(c))
+            throw new IOException("请先完成原存档的启动检查，再更改读取目录。");
+        checkLocation(c, path);
+        // A corrupt unconfirmed v71 queue may have the two directories swapped.
+        // Keep protecting the actual peer. Revalidate both selections at the gate.
+        File other = recovering && !resumed(c, !extra) ? target(c, !extra) : requested(c, !extra);
+        File value = PathRules.save(path, extra, other, target(c, extra), ImportCenter.textures(c));
+        if (PathRules.overlap(value, target(c, !extra)) || PathRules.overlap(value, baseline(c, !extra)))
+            throw new IOException("主存档和副存档需要各自独立的目录。");
+        File original = baseline(c, extra).getCanonicalFile();
+        if (!value.equals(original) && PathRules.overlap(value, original))
+            throw new IOException("请选择与原存档目录分开的路径。");
+        if (!recovering && !hasChoice(c, extra) && value.equals(requested(c, extra))) return;
+        File field = recovering ? resumeFile(c, extra) : choice(c, extra);
+        if (PathRules.present(field)) {
+            try {
+                if (value.equals(PathRules.readSelection(field))) return;
+            } catch (IOException invalid) {
+                // Explicit confirmation repairs a malformed selection, never its target.
+            }
+        }
+        ImportCenter.atomicText(field, value.getPath());
     }
 
     private static File pendingPath(Context c, boolean extra) {
@@ -237,7 +426,7 @@ final class SaveParts {
         }
     }
 
-    private static String archiveProblem(File dir, boolean extra) throws IOException {
+    static String archiveProblem(File dir, boolean extra) throws IOException {
         if (extra) {
             if (!dir.isDirectory()) return "未检测到副存档";
             return extraSaveUser(dir) == null ?
@@ -283,17 +472,6 @@ final class SaveParts {
 
     private static boolean validMainSize(String name, long bytes) {
         return name.equals("system") ? bytes == 512 : bytes == 0 || bytes >= 81408 && bytes <= (512L << 10);
-    }
-
-    private static void prepareSelectedPath(Context c, boolean extra) throws IOException {
-        File active = target(c, extra);
-        File selected = requested(c, extra);
-        File other = requested(c, !extra);
-        validatePair(extra ? other : selected, extra ? selected : other);
-        File ready = prepareDirectory(c, selected, active, null, other, extra);
-        validatePair(extra ? other : ready, extra ? ready : other);
-        if (!ready.equals(active)) writePath(c, extra, ready);
-        Files.deleteIfExists(pendingPath(c, extra).toPath());
     }
 
     private static File prepareDirectory(Context c, File selected, File previous, File legacyMetadata,
@@ -434,9 +612,8 @@ final class SaveParts {
         if (meta.isFile()) exportNamed(resolver, meta, title, "00000001.metadata");
     }
 
-    static void exportExtra(ContentResolver resolver, File data, Uri title) throws IOException {
-        String name = data.getName();
-        exportNamed(resolver, data, title, name.matches("(?i)[0-9a-f]{8}") ? name : "000011D7");
+    static void exportExtra(ContentResolver resolver, File data, Uri title, String gameId) throws IOException {
+        exportNamed(resolver, data, title, SaveActivity.extId(gameId));
     }
 
     private static void exportNamed(ContentResolver resolver, File data, Uri parent, String name) throws IOException {
