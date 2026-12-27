@@ -107,11 +107,12 @@ final class GameImports {
             });
             ImportCenter.available(link, access && !a.importBusy);
         }
+        Button gx=ImportCenter.button(a,actions,"3GX 管理",()->{if(canAct(a))GearGX.show(a);});
+        ImportCenter.available(gx,access&&!a.importBusy);
         if (!access) return;
         new Thread(() -> {
             File[] files = a.contents(folder);
             String[] problems = problems(a, folder, files);
-            boolean hooks = problems[2] == null && hasWardrobe(files[2]);
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed() || a.status != pageStatus) return;
                 if (!ImportCenter.hasStorageAccess(a)) {
@@ -122,7 +123,7 @@ final class GameImports {
                     String name = prefs(a).getString(KEYS[i] + "_name", "");
                     boolean valid = problems[i] == null;
                     ImportCenter.feedback(checks[i], valid, valid ? "已检测到" + ITEMS[i] + "：" +
-                            (i == 2 ? (hooks ? "含直接入口，幻化需启用 MOD" : "无直接入口，兼容旧标准库可通过 MOD 运行")
+                            (i == 2 ? "幻化由宿主加载，兼容标准库无需重建"
                                     : (name.isEmpty() ? files[i].getName() : name)) : problems[i]);
                 }
                 boolean buildable = problems[0] == null && problems[1] == null;
@@ -177,21 +178,6 @@ final class GameImports {
             .setPositiveButton("检查并增量更新", (d, w) -> launchBuild(a, folder, false))
             .setNeutralButton("允许完整构建", (d, w) -> launchBuild(a, folder, true))
             .setNegativeButton("取消", null).show();
-    }
-
-    private static boolean hasWardrobe(File file) {
-        byte[] marker = "wardrobe_v4".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-        try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
-            byte[] bytes = new byte[262144];
-            int k = 0;
-            for (int n; (n = input.read(bytes)) > 0;) {
-                for (int i = 0; i < n; ++i) {
-                    k = bytes[i] == marker[k] ? k + 1 : bytes[i] == marker[0] ? 1 : 0;
-                    if (k == marker.length) return true;
-                }
-            }
-        } catch (IOException ignored) {}
-        return false;
     }
 
     private static void launchBuild(GameFolderActivity a, File folder, boolean full) {
@@ -270,6 +256,7 @@ final class GameImports {
     }
 
     static boolean result(GameFolderActivity a, int request, int result, Intent data) {
+        if(GearGX.result(a,request,result,data))return true;
         int kind = request - FIRST_PICK;
         if (kind < 0 || kind >= KEYS.length) return false;
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return true;

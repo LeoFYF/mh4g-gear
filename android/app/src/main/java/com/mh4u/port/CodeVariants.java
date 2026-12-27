@@ -31,7 +31,7 @@ final class CodeVariants {
         return null;
     }
 
-    private static boolean containsCode(File dir) {
+    static boolean containsCode(File dir) {
         return firstFile(dir, IPS) != null || firstFile(dir, OTHER) != null;
     }
 

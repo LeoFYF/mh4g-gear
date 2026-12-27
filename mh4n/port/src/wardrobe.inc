@@ -2,11 +2,45 @@ namespace looks {
 using namespace wardrobe;
 static bool enabled;
 static gear4g::Index idx;
-static bool loadIndex(const std::string& data){
-    constexpr std::array<unsigned char,32> hash{0x68,0xF2,0x1F,0x5F,0x4B,0x7C,0x2D,0x2C,0xFC,0x03,0xE2,0x0E,0x75,0x94,0x56,0x29,0x6D,0x87,0x83,0x40,0xE2,0xD5,0x37,0x63,0x35,0xEB,0xDE,0x95,0xF2,0x68,0x55,0x29,};
-    if(data.empty()||::mh4n::cfg::Sha256((const unsigned char*)data.data(),data.size())!=hash)return false;
-    std::istringstream stream(data);
-    return idx.load(stream);
+// Build the appearance lookup from this installation's own decompressed code.
+// The native equipment grid supplies text. No names or model table are shipped.
+static bool loadIndex(){
+    std::ifstream f(homePath/"game"/"code.bin",std::ios::binary|std::ios::ate);
+    if(!f||f.tellg()!=16134144)return false;
+    std::vector<unsigned char> c(16134144);
+    f.seekg(0);
+    if(!f.read(reinterpret_cast<char*>(c.data()),c.size())||
+       gearstore::hex(::mh4n::cfg::Sha256(c.data(),c.size()))!="eb2b6b9c4bc10d2c9ea5b00d05e87a6a5bbad4768298b17c6d24e8f50f6283d5")return false;
+    // count and range of reserved non-equipment entries in each table
+    struct Table {unsigned size,first=0,last=0;};
+    constexpr Table tables[]={{0},{972},{956},{956},{964},{987},{0},{246,228,233},{247},
+        {247,231,234},{216,200,203},{185,172,172},{157,142,144},{227,207,214},{198,182,185},
+        {221,206,208},{206,190,193},{229,215,216},{185,170,172},{160,135,137},{125,101,102}};
+    const char* slots[]={"","body","arm","wst","leg","helm","","two","one","ham","lan","lbg","hbg","swo","axe","gun","bow","sou","hue","rod","gaxe"};
+    std::stringstream out;
+    for(unsigned t=1;t<=20;t++){
+        if(t==6)continue;
+        const bool armor=t<6,gun=t==11||t==12||t==16;
+        const unsigned p=armor?0xe39218+4*(t-1):(gun?0xe391dc:0xe391a4)+4*(t-7);
+        const unsigned base=(unsigned(c[p])|(unsigned(c[p+1])<<8)|(unsigned(c[p+2])<<16)|(unsigned(c[p+3])<<24))-0x100000;
+        const unsigned stride=armor||gun?40:24;
+        if(base>c.size()-stride*tables[t].size)return false;
+        for(unsigned i=1;i<tables[t].size;i++){
+            if(i>=tables[t].first&&i<=tables[t].last)continue;
+            unsigned o=base+stride*i,flags=c[o+(armor?4:gun?28:22)]&3;
+            if(!flags)continue;
+            for(unsigned j=0;j<(armor?2u:1u);j++){
+                if(armor&&!(flags&(1u<<j)))continue;
+                unsigned model=c[o+2*j]+256u*c[o+2*j+1];
+                if(!model||model>999)continue;
+                char sex=armor?(j?'f':'m'):'*';
+                out<<t<<'\t'<<i<<'\t'<<sex<<'\t';
+                if(armor)out<<sex<<'_';
+                out<<slots[t]<<'\t'<<model<<"\t-\n";
+            }
+        }
+    }
+    return idx.load(out);
 }
 struct State {
     u32 save=0,actor=0,obj=0,id=0;
@@ -15,7 +49,7 @@ struct State {
     Looks source{},base{},live{},next{},prior{};
     std::array<std::string,6> paths{};
     unsigned awaiting=0,seen=0,age=0;
-    bool rowReady=false,bound=false,rollback=false,blocked=false,sets=false;
+    bool bound=false,rollback=false,blocked=false,sets=false;
     int prevSlot=-1,prevDialog=-1,chosen=-1,slot=-1;
 };
 static thread_local State s;
@@ -199,8 +233,8 @@ static void frame(RCtx* c){
     }
     const u32 l=rd32(c,mh4g::LOBBY),save=rd32(c,ITEM_BOX_OWNER);
     const u32 a=valid(l)?rd32(c,l+0x7c):0,m=valid(a)?rd32(c,a+0xe30):0;
-    const auto layout=boxBits&~128u;
-    const bool top=(layout==259||layout==287)&&valid(l)&&rd8(c,l+0xe8b8)==1&&rd8(c,l+0xe8c1)==0&&
+    // A different screen layout can hide help panes without closing the native box.
+    const bool top=valid(l)&&rd8(c,l+0xe8b8)==1&&rd8(c,l+0xe8c1)==0&&
         rd8(c,l+0xe8c2)==7&&rd8(c,l+0xe8be)<7&&rd32(c,l+0xe8c8)==a;
     if(!owner(c,l,a,m,save)){
         if(s.save)clear();
@@ -217,7 +251,6 @@ static void frame(RCtx* c){
         for(int i=0;i<5;i++)s.name[i]=rd32(c,m+0x5c+4*i);
         s.ui.sex=rd8(c,m+0x33)?'f':'m';
     }
-    s.rowReady=top&&(boxBits&128);
     if((boxBits&64)&&!s.sets){s.sets=true;trace("native set preview");}
     setEvent(c,l);
     if(s.ui.visible!=top){s.ui.visible=top;s.ui.generation=++epoch;}

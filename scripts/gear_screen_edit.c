@@ -152,9 +152,30 @@ static Rect panel_rect(float w, float h) {
     return (Rect){clamp(x, 0, w - pw), clamp(y, 0, h - ph), pw, ph};
 }
 
+extern u64 gear_grid_marks(void);
+static void draw_grid_marks(Rect top,u64 bits){
+    if(!(bits&(1ull<<49))||top.w<=0||top.h<=0)return;
+    void *draw=imgui_foreground(0);
+    if(!draw)return;
+    const float scale=top.h/240.f;
+    for(int i=0;i<6;i++){
+        int cell=(int)((bits>>(8*i))&255)-1;
+        if(cell<0||cell>=100)continue;
+        float x=top.x+top.w/2+(24.8f+19*(cell%10))*scale;
+        float y=top.y+(51.4f+18*(cell/10))*scale;
+        Point a={x-4*scale,y-4*scale},b={x+4*scale,y+4*scale};
+        stock_rect_fill(draw,&a,&b,0xff101e00u,scale,0);
+        a=(Point){x-3*scale,y-3*scale};b=(Point){x+3*scale,y-1.3f*scale};
+        stock_rect_fill(draw,&a,&b,0xff7fff59u,0,0);
+        a=(Point){x-scale,y-2*scale};b=(Point){x+scale,y+3*scale};
+        stock_rect_fill(draw,&a,&b,0xff7fff59u,0,0);
+    }
+}
+
 void mh4g_touch_frame(int w, int h, const UiScreens *screens, _Bool controller, void *input) {
     stock_touch_frame(w, h, screens, controller, input);
     Editor *s = &mh4g_screen_state;
+    if (!s->editing && screens) draw_grid_marks(screens->top,gear_grid_marks());
     if (!s->editing || s->mode == 3) return;
     void *draw = imgui_foreground(0), *font = imgui_current_font();
     const Rect panel = panel_rect(w, h);

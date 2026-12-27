@@ -62,8 +62,12 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     args.output = args.output.resolve()
     profile = prepare(args)
-    sys.path.insert(0, str(ROOT / "box"))
-    import boxmod  # Install the same native equipment-box callbacks as phone builds.
+    installed = args.output / "recomp" / "android" / "libmh4g_code_native.so"
+    if installed.exists():
+        if not phone_build.installed_standard(installed, build_game.code_library_id(True, False)):
+            raise SystemExit('Existing output cannot be verified. Preserved it. Choose a new directory for a separate build.')
+        print("Existing library preserved. GearWardrobe requires no library build. Use a new output for a separate build.")
+        return 0
     command = [
         "--dump", str(args.mh4g_update), "--romfs", str(args.mh4g_game),
         "--out", str(args.output), "--android", "--native", *profile, "-j", str(args.jobs),

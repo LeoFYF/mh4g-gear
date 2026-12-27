@@ -27,13 +27,57 @@ typedef int (*Event)(void*,u32);
 typedef Event (*Bind)(CodeInfo*,Mh4gPatchState*,void(*)(void*,u32));
 // The pinned host reserves 64 bytes between dynamic_state and screen_state.
 static Event *box_slot(void) {return (Event*)(mh4g_dynamic_state_addr()+1);}
+typedef unsigned long long (*Marks)(void);
+static Marks *mark_slot(void){return (Marks*)(box_slot()+1);}
+// Remaining 16 bytes of the pinned host state. No private state in the game library.
+typedef int (*Guard)(u32,u32);
+typedef Guard (*Start)(void*,u32(*)(u32*),u32(*)(void*,u32,u32,u8,u8,unsigned long));
+static Start *start_slot(void){return (Start*)(mark_slot()+1);}
+static Guard *guard_slot(void){return (Guard*)(start_slot()+1);}
+extern u32 stock_ih_step(u32*);
+extern u32 stock_map(void*,u32,u32,u8,u8,unsigned long);
+extern void *stock_find(void*,u32);
+void *gear_gx_find_impl(void *library,u32 target,void *thread) {
+    Start start=*start_slot();
+    if (start) {
+        *start_slot()=0;
+        *guard_slot()=start(*(void**)((u8*)thread+0x40),stock_ih_step,stock_map);
+    }
+    return stock_find(library,target);
+}
+unsigned long long gear_grid_marks(void){
+    Marks read=__atomic_load_n(mark_slot(),__ATOMIC_ACQUIRE);
+    return read?read():0;
+}
 int box_event(void *ctx,u32 target){
     Event e=*box_slot();
     return e && e(ctx,target);
 }
+extern u32 stock_ih_step(u32 *);
+u32 gear_box_step(u32 *ctx) {
+    u32 pc=ctx[15], flags=stock_ih_step(ctx);
+    if (pc>=0x07000100u && pc<0x07040000u && *guard_slot()) (*guard_slot())(pc,0);
+    if (!(flags&1) && !(pc&3) && ctx[14]==pc+4 && ctx[15]!=pc+4 &&
+        pc>=0x100000 && pc<0x1100000 && ctx[15]>=0x200000 && ctx[15]<0xc30000) {
+        Event e=*box_slot();
+        if(!e)return flags;
+        // Only translated wardrobe entry points and the existing native parts
+        // callback can need a post-step event. Leave ordinary calls untouched.
+        Mh4gPatchState *s=mh4g_dynamic_state_addr();
+        u32 dest=ctx[15], bit=(dest>>MH4G_PATCH_WORD_SHIFT)-s->first_word;
+        if(dest==0xacf458u || (s->bitmap && bit<s->word_count &&
+           (__atomic_load_n(&s->bitmap[bit>>5],__ATOMIC_RELAXED)&(1u<<(bit&31))))) {
+            // A consumed action has no callee. Keep any return PC selected by
+            // the original interpreter instead of masking a non-local return.
+            if(e(ctx,dest|0x80000000u) && ctx[15]==dest)ctx[15]=pc+4;
+        }
+    }
+    return flags;
+}
 int mh4g_dynamic_init(const Host *original, CodeInfo *info, CodeInit init) {
     Mh4gPatchState *s = mh4g_dynamic_state_addr();
-    *box_slot()=0;
+    *box_slot()=0; *start_slot()=0; *guard_slot()=0;
+    __atomic_store_n(mark_slot(),(Marks)0,__ATOMIC_RELEASE);
     if (s->bitmap) stock_free(s->bitmap);
     *s = (Mh4gPatchState){0};
     Host host;
@@ -51,6 +95,11 @@ int mh4g_dynamic_init(const Host *original, CodeInfo *info, CodeInit init) {
             void *h=box_open("libwardrobe.so",6); // RTLD_NOW | RTLD_NOLOAD
             Bind bind=h?(Bind)box_sym(h,"gear_bind_box"):0;
             if(bind)*box_slot()=bind(info,s,box_interpret);
+            if(*box_slot()){
+                Guard (*filter)(void)=(Guard(*)(void))box_sym(h,"gear_gx_filter");
+                if(filter&&(*guard_slot()=filter()))*start_slot()=(Start)box_sym(h,"gear_gx_begin");
+            }
+            if(*box_slot())__atomic_store_n(mark_slot(),(Marks)box_sym(h,"gear_box_marks"),__ATOMIC_RELEASE);
         }
     }
     return result;
@@ -64,6 +113,7 @@ unsigned long mh4g_get_patch_state(void) {
 
 _Bool mh4g_dynamic_store(void *memory, u32 address, const void *value, u32 size) {
     Mh4gPatchState *s = mh4g_dynamic_state_addr();
+    if (*guard_slot() && size && (*guard_slot())(address,size))return 0;
     if (!s->bitmap || !size || size > 4 || address >= 0x40000000u)
         return stock_cheat_write(memory, address, value, size);
     u32 start = address >> MH4G_PATCH_WORD_SHIFT, end = (address + size - 1) >> MH4G_PATCH_WORD_SHIFT;

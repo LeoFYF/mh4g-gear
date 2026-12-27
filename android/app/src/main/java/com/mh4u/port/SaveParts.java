@@ -88,6 +88,7 @@ final class SaveParts {
         applyImport(c, true);
         ImportCenter.applyCheats(c);
         CodeVariants.selectForLaunch(c);
+        GearGX.preflight(c);
     }
 
     static File target(Context c, boolean extra) {

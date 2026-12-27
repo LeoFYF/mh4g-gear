@@ -164,6 +164,7 @@ static u32 findNode(RCtx* c,u32 p,u32 hash){
 }
 static thread_local std::array<u32,4> spare{};
 static thread_local bool primed=false;
+static thread_local u32 slotLobby=0;
 static bool frameSlots(RCtx* c,u32 root){
     if(!valid(root)||rd32(c,root)!=0x3fbbf99f)return false;
     u32 part=rd32(c,root+20);
@@ -241,23 +242,19 @@ static void draw(RCtx* c,RFunc fn){
             }
         }
     }
-    if(h==0xdf5f0ced&&enabled&&(rd32(c,object+0x44)&0x400)){
-        u32 part=findNode(c,rd32(c,object+8),0x1f231f01);
-        if(part&&findNode(c,rd32(c,part+32),0xf269df20))boxBits|=256;
-    }
     if(h==0xd3721a87&&enabled){
-        primed=false;
         const u32 root=rd32(c,object+8);
         if(frameSlots(c,root)){
-            if(rd32(c,object+0x44)&0x400)boxBits|=128;
             clean.set(object+0x44,rd32(c,object+0x44)&~0x100u);
             if(parentShown(c)){
                 clean.set(root+20,0);
+                slotLobby=rd32(c,mh4g::LOBBY);
                 primed=true;
             }
         }
     }
-    if(!primed||!parentShown(c)||(h!=0xd3721a87&&h!=0x22eb5ddf&&h!=0xdf5f0ced)||!(rd32(c,object+0x44)&0x400)){
+    if(!parentShown(c)||slotLobby!=rd32(c,mh4g::LOBBY))primed=false;
+    if(!primed||(h!=0xd3721a87&&h!=0x22eb5ddf&&h!=0xdf5f0ced)||!(rd32(c,object+0x44)&0x400)){
         fn(c);return;
     }
     {
@@ -281,6 +278,9 @@ static void observe(RCtx* c){
     auto menu=rd32(c,mh4g::LOBBY)+0xe8b8;
     publishBook(c,menu);
     int id=grid&&s.save?10:atTop(c)?20:menuMode==0?30:menuMode==2&&answer>=0&&answer<=1?40+answer.load():0;
+    // Closing the blue chest can leave its top selection in the lobby state.
+    // Publish Android's touch shortcuts only while the native rows are drawn.
+    if(id==20 && (boxBits&3)!=3)id=0;
     if(screen.exchange(id)!=id)touch=0;
     unsigned long long bits=0;
     if(grid&&s.bound&&valid(menu)&&rd8(c,menu)==9&&rd8(c,menu+0x1164)==0){

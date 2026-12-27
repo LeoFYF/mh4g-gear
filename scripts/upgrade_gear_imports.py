@@ -462,7 +462,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("BoxMod", "BoxUi", "BoxIndex", "ArmorSkin", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
+    keep = ("GearGX", "GearList", "BoxMod", "BoxUi", "ArmorSkin", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
             "GearUpdates", "GearVersion", "CheatVariables", "CodeVariants")
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
@@ -473,17 +473,6 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([java, "-cp", d8, "com.android.tools.r8.D8", "--min-api", "28",
                     "--lib", android_jar, "--output", dex_dir, input_jar], check=True)
     return (dex_dir / "classes.dex").read_bytes()
-
-
-def wardrobe_builder(d):
-   import io
-   out=io.BytesIO()
-   with zipfile.ZipFile(io.BytesIO(d)) as old,zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED) as new:
-    for path in old.namelist():
-     data=old.read(path)
-     new.writestr(path,data)
-    new.write(ROOT/'box/boxmod.py','tools/boxmod.py')
-   return out.getvalue()
 
 
 def compile_wardrobe(work, llvm):
@@ -551,7 +540,6 @@ def main():
             localized_host = patch_official_host(source.read(lib), args.llvm_bin, args.font, vertex_cache=True,
                                                 version=APK_VERSION_CODE)
         builder = patch_builder_zip(original.read(BUILDER_ASSET), upgrade=True)
-        builder = wardrobe_builder(builder)
         wardrobe = compile_wardrobe(work, args.llvm_bin)
         if builder_library_id(builder).strip() != original.read("assets/code_library_id.txt").strip():
             raise ValueError("the upgraded builder changed the code library ABI")
@@ -565,6 +553,8 @@ def main():
                     output.writestr(entry, data)
             output.writestr("lib/arm64-v8a/libwardrobe.so", wardrobe, compress_type=zipfile.ZIP_DEFLATED)
             output.writestr("classes2.dex", extension, compress_type=zipfile.ZIP_DEFLATED)
+            output.writestr("assets/wardrobe.menu", (ROOT / "box" / "wardrobe.menu").read_bytes().replace(b"\r\n", b"\n"),
+                            compress_type=zipfile.ZIP_DEFLATED)
             output.writestr("assets/" + RELEASE_NOTES.name, notes, compress_type=zipfile.ZIP_DEFLATED)
 
 

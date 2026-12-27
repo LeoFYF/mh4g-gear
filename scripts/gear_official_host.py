@@ -219,6 +219,15 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
     verify_show_base = 0x64c18c;
     """
     symbols = re.sub(r"0x[0-9a-f]+", lambda m: f"{locate(int(m[0], 16)):#x}", symbols)
+    # Interpreter::Run in the verified 1.0.2.5 host. Already a profile VA.
+    if locate is not identity:
+        symbols += "    stock_ih_step = 0x743850;\n"
+    else:
+        symbols += "    stock_ih_step = 0;\n"  # No step hook installed on other builds.
+    if locate is not identity:
+        symbols += "    stock_find = 0xa21618; stock_map = 0xa28ffc;\n"
+    else:
+        symbols += "    stock_find = 0; stock_map = 0;\n"
     return symbols + relocated.replace(
         "    /DISCARD/", f"    . = {CODE+0x2000:#x};\n"
         "    .locale : { *touch.o(.text.gear_hud) *aids.o(.text.gear_hud) *locale*.o(.text .rodata .rodata.*) }\n    /DISCARD/")
@@ -375,6 +384,11 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
     with tempfile.TemporaryDirectory() as temp:
         sources = locale_sources(Path(temp), menu_font, version) if menu_font else ()
         code, symbols = linked_callbacks(llvm_bin, official_linker_script(bool(sources), locate), sources)
+    if profile and sources:
+        # 1.0.2.5 Interpreter::Run. A nested guest BL can bypass the translated entry hook.
+        _patch_branch(data, 0x70FFBC, 0x9400CE25, symbols["gear_box_step"], True)
+        # First guest call, before CodeLibrary::Find. Only in this pinned host.
+        _patch_branch(data, 0xA1F118, 0x94000940, symbols["gear_gx_find"], True)
     if symbols["register_menu_hook"] != CODE:
         raise ValueError("unexpected official callback load address")
     payload = bytearray(code)

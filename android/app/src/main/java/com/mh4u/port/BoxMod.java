@@ -12,8 +12,11 @@ final class BoxMod {
     final Map<String,String> menu=new LinkedHashMap<>();
     final int version;
     BoxMod(File file)throws IOException {
+        this(new FileInputStream(file));
+    }
+    private BoxMod(InputStream source)throws IOException {
         byte[] data=new byte[1025];int n=0;
-        try(InputStream in=new FileInputStream(file)){
+        try(InputStream in=source){
             while(n<data.length){int r=in.read(data,n,data.length-n);if(r<0)break;n+=r;}
         }
         if(n>=data.length)throw new IOException("oversize wardrobe menu");
@@ -28,6 +31,9 @@ final class BoxMod {
         }
     }
     static BoxMod load(File home)throws IOException {
+        return load(home,null);
+    }
+    static BoxMod load(File home,InputStream builtin)throws IOException {
         File user=new File(home,"user"),launch=new File(home,"launch.txt");
         if(launch.isFile())for(String l:Files.readAllLines(launch.toPath(),StandardCharsets.UTF_8))
             if(l.startsWith("user=")&&!l.substring(5).trim().isEmpty()){user=new File(l.substring(5).trim());break;}
@@ -36,6 +42,11 @@ final class BoxMod {
             File f=new File(mod,FILE);
             if(f.isFile())selected=f;
         }
-        return selected==null?null:new BoxMod(selected);
+        if(selected!=null)return new BoxMod(selected);
+        if(builtin==null)return null;
+        // An installed but disabled external menu must stay disabled.
+        File[] dirs=new File(user,"load/mods").listFiles(File::isDirectory);
+        if(dirs!=null)for(File dir:dirs)if(new File(dir,FILE).isFile())return null;
+        return new BoxMod(builtin);
     }
 }

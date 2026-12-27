@@ -52,3 +52,9 @@ box_interpret:
 .Lunsupported:
     mov x0, xzr
     ret
+
+// CodeHost::Call keeps GuestThread& in x19 at the verified Find site.
+.global gear_gx_find
+gear_gx_find:
+    mov x2,x19
+    b gear_gx_find_impl

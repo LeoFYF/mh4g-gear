@@ -331,7 +331,9 @@ final class ImportCenter {
 
     private void showTextures() {
         LinearLayout page = page(activity, "自定义材质");
-        button(activity,row(activity,page),"装备幻化 MOD · 设置",()->BoxUi.settings(activity));
+        LinearLayout mods=row(activity,page);
+        button(activity,mods,"装备幻化 MOD · 设置",()->BoxUi.settings(activity));
+        button(activity,mods,"3GX 管理",()->GearGX.show(activity));
         SharedPreferences prefs = texturePrefs(activity);
         Switch enabled = new Switch(activity);
         enabled.setText("启用自定义材质");
@@ -476,6 +478,7 @@ final class ImportCenter {
     }
 
     void result(int request, int code, Intent intent) {
+        if(GearGX.result(activity,request,code,intent))return;
         if (code != Activity.RESULT_OK || intent == null || intent.getData() == null) return;
         Uri uri = intent.getData();
         if (request == PICK_TEXTURE) {

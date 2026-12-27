@@ -688,20 +688,81 @@ def place_variant(lib, dest, patches):
     return lib
 
 
-def compatible(path):
+def installed_standard(path, lib_id):
+    """Inspect the existing module without loading it or relying on a sidecar.
+    Require a matching ABI and original text, never a wardrobe-specific export.
+    Stripped modules without proof of their text are left in place for the runtime.
+    """
     try:
-        with open(path, "rb") as stream:
-            tail = b""
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                data = tail + chunk
-                if b"wardrobe_v4\0" in data:
-                    checker = build_game.rbuild
-                    checker.ANDROID_IMPORTS = checker.ANDROID_IMPORTS | {"dlopen", "dlsym"}
-                    return not checker.android_library_problems(path, LIBRARY)
-                tail = data[-16:]
-    except OSError:
-        pass
-    return False
+        sidecar = build_game.id_path(path)
+        if os.path.isfile(sidecar):
+            with open(sidecar, encoding="ascii") as meta:
+                if meta.read(128).strip() != lib_id:
+                    return False
+        with open(path, "rb") as src:
+            size = os.fstat(src.fileno()).st_size
+
+            def read(offset, length):
+                if offset < 0 or length < 0 or offset + length > size or length > 8 << 20:
+                    raise ValueError("invalid ELF range")
+                src.seek(offset)
+                data = src.read(length)
+                if len(data) != length:
+                    raise ValueError("short ELF read")
+                return data
+
+            head = read(0, 64)
+            if head[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<HH", head, 16) != (3, 183):
+                return False
+            shoff = struct.unpack_from("<Q", head, 40)[0]
+            stride, count = struct.unpack_from("<HH", head, 58)
+            if stride != 64 or not 1 <= count <= 256:
+                return False
+            sections = list(struct.iter_unpack("<IIQQQQIIQQ", read(shoff, count * stride)))
+            wanted = {b"rc_library_id": lib_id.encode("ascii") + b"\0",
+                      b"rc_game_version": b"jpn_mh4g\0",
+                      b"rc_build_mode": struct.pack("<I", 1),
+                      b"rc_text_crc32": struct.pack("<I", 0xabc3b6db),
+                      b"rc_title_id": struct.pack("<Q", 0x000400000011D700)}
+            init = False
+            for section in sections:
+                if section[1] not in (2, 11) or section[9] != 24:
+                    continue
+                strings = sections[section[6]]
+                labels = read(strings[4], strings[5])
+                for name, _, _, index, addr, length in struct.iter_unpack("<IBBHQQ", read(section[4], section[5])):
+                    if not 0 < index < count:
+                        continue
+                    key = labels[name:name + 32].split(b"\0", 1)[0]
+                    owner = sections[index]
+                    pos = addr - owner[3]
+                    if pos < 0 or pos + length > owner[5] or owner[4] + owner[5] > size:
+                        continue
+                    if key == b"rc_code_init" and section[1] == 11 and owner[2] & 4:
+                        init = True
+                    if key in wanted:
+                        expected = wanted[key]
+                        if length < len(expected) or read(owner[4] + pos, len(expected)) != expected:
+                            return False
+                        del wanted[key]
+            return init and not wanted
+    except (OSError, IndexError, ValueError, struct.error):
+        return False
+
+
+
+
+def compatible(path):
+    # The loader validates the normal library ABI. Never require a feature-specific symbol.
+    checker = build_game.rbuild
+    previous = checker.ANDROID_IMPORTS
+    try:
+        checker.ANDROID_IMPORTS = previous | {"dlopen", "dlsym"}  # historical direct-entry builds
+        return not checker.android_library_problems(path, LIBRARY)
+    except (OSError, ValueError, IndexError, struct.error):
+        return False
+    finally:
+        checker.ANDROID_IMPORTS = previous
 
 
 class CacheIssue(Exception):
@@ -857,9 +918,19 @@ def main(argv=None) -> int:
             key, patches, options = mh4g_selection(args, lib_id)
             variant = os.path.join(args.work, "variants", key)
             if not patches:
-                import boxmod
+                # An installed standard library is independent of wardrobe or MOD updates.
+                # Only an explicit full build may replace an unverified existing file.
+                active = os.path.join(args.dest, LIBRARY)
+                if os.path.isfile(active):
+                    if installed_standard(active, lib_id):
+                        tap.set("install")
+                        print("保留已有标准库，不改写库文件。幻化由宿主和模组管理。")
+                        emit(f"@@done {active}")
+                        return 0
+                    if not args.allow_full:
+                        raise CacheIssue("现有库无法核实，未替换。安装幻化 MOD 无需创建游戏库。")
                 variant = os.path.join(args.work, "wardrobe-v4", key)
-                # A v67 standard library already has all required callbacks.
+                # Reuse previously validated builds without rewriting their contents.
                 old = cached_variant(variant, lib_id) if legacy_stamp(args.work, [
                     f"tools {lib_id} legacy", "python " + " ".join(sys.version.split()),
                     f"update {args.update} {any_digest(args.update)}",
@@ -931,6 +1002,14 @@ def main(argv=None) -> int:
         reason = cache_record(record_dir, lines, written(out))
         sources, objects, header_status = cache_inventory(recomp, reason)
         reuse = reason == "exact" or (profile and not patches and reason == "legacy")
+        # Never link old feature-instrumented C units into a new standard library.
+        injected = os.path.exists(os.path.join(recomp, "src", "wardrobe_call.c"))
+        if injected:
+            reuse = False
+            if args.allow_full:
+                record_dir = tempfile.mkdtemp(prefix="standard-", dir=args.work)
+                out = os.path.join(record_dir, "game")
+                recomp = os.path.join(out, "recomp")
         if not args.allow_full:
             if not objects:
                 raise CacheIssue("未找到完整目标文件。仅有 .so 或翻译记录不能增量更新。")
@@ -1003,7 +1082,7 @@ def main(argv=None) -> int:
                 return
             if recovery:
                 reuse_checked_objects(recovery, recomp)
-            # boxmod has now written the changed units. Preserve a resumable state even on link failure.
+            # Preserve a resumable state even on link failure.
             write_stamp(record_dir, inputs, written(out), lines)
             if recovery:
                 # Preserve the recovered tree as an alternative for a future link or interrupted run.
@@ -1043,7 +1122,7 @@ def main(argv=None) -> int:
                                         any_digest(args.update), any_digest(args.game)]):
                 raise SystemExit("构建输入已改变，已保留旧库")
             if not compatible(lib):
-                raise SystemExit("未找到幻化入口，已保留旧库")
+                raise SystemExit("标准游戏库校验失败，已保留旧库")
             write_stamp(record_dir, inputs, written(out), lines)
         if variant and not args.clean:
             placed = place_variant(keep_variant(lib, variant), args.dest, patches)

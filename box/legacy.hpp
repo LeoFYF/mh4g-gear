@@ -49,7 +49,18 @@ template<int N> static void hook(RCtx*c,RFunc fn){
     }
     body[N]=prev;
 }
+static Hook stockProjection;
+static constexpr u32 projectionPC=0xc2b2d0;
+static void projection(RCtx*c,RFunc original){
+    const u32 matrix=c->r[0],camera=c->r[1];
+    if(stockProjection)stockProjection(c,original);else original(c);
+    fitProjection(c,matrix,camera);
+}
 static int install(u32 address,Hook h){
+    if(address==projectionPC){
+        stockProjection=h;
+        return stockSet(address,projection);
+    }
     for(int n=0;n<2;n++)if(address==pc[5+n]){
         stock[n]=h;
         return stockSet(address,n?hook<1>:hook<0>);
@@ -59,6 +70,14 @@ static int install(u32 address,Hook h){
 template<int I> static void original(RCtx*c){interpret(c,pc[I]);}
 static int event(RCtx*c,u32 target){
     if(!armed||integrated.load(std::memory_order_acquire))return 0;
+    // Interpret nested ARM BLs once. Thumb and sequential instructions stay native.
+    if(target&0x80000000u){
+        target&=0x7fffffffu;
+        auto lr=c->r[14];
+        if(lr<0x100004||lr>0x1100000||(lr&3)||!c->mem||
+           (c->mem[lr-1]&15)!=11)return 0;
+        if(target==pc[6]){hook<1>(c,original<6>);return 1;}
+    }
     static constexpr RFunc originals[]={original<0>,original<1>,original<2>,original<3>,original<4>,
         nullptr,nullptr,original<7>,original<8>,original<9>,original<10>,original<11>,original<12>,original<13>,original<14>};
     for(int i=0;i<15;++i)if(target==pc[i]&&originals[i]&&(i==14||looks::enabled)){
@@ -67,7 +86,7 @@ static int event(RCtx*c,u32 target){
     return 0;
 }
 extern "C" JNIEXPORT auto gear_bind_box(Info*info,Mh4gPatchState*s,Interpreter run)->decltype(&event){
-    if(!info||info->crc!=0xabc3b6db||!info->set||!s||!s->bitmap||!run)return nullptr;
+    if(!info||info->title!=0x000400000011d700ULL||info->crc!=0xabc3b6db||!info->set||!s||!s->bitmap||!run)return nullptr;
     for(auto a:pc){
         if((a>>2)-s->first_word>=s->word_count)return nullptr;
         bool found=false;
@@ -80,6 +99,7 @@ extern "C" JNIEXPORT auto gear_bind_box(Info*info,Mh4gPatchState*s,Interpreter r
         if(!found)return nullptr;
     }
     state=s;interpret=run;stockSet=info->set;armed=false;integrated=false;
+    install(projectionPC,nullptr);
     install(pc[5],nullptr);install(pc[6],nullptr);info->set=install;
     return event;
 }

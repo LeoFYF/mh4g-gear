@@ -155,9 +155,19 @@ static void dispatchBox(int i,RCtx* ctx,RFunc orig){
                    (id==0x683cbe5d||id==0xc6efb651||id==0xc78bc13f||id==0x3759bfcb)))
                     WriteF32(ctx,constants+4,ReadF32(ctx,constants+4)+2000.f);
             }
+            if(grid&&!(rd32(ctx,drawArg+0x1bc)&62)){
+                const u32 p=rd32(ctx,object+4);
+                if(!(p&3)&&((p>=0x100000&&p<0x11ffff8)||valid(p)||
+                   (p>=0x14000000&&p<0x1bfffff8)||(p>=0x30000000&&p<0x37fffff8))){
+                    const auto name=ctx->mem+p;
+                    if(!memcmp(name,"ui034_",6)||!memcmp(name,"ui041_",6))
+                        WriteF32(ctx,constants+4,ReadF32(ctx,constants+4)+2000.f);
+                }
+            }
             offset(ctx,object,constants);
             if(!duplicate&&(rd32(ctx,object+0x44)&0x400)){
                 switch(rd32(ctx,object)){
+                    case 0xE1ED6C41:boxBits|=128;break;
                     case 0x1D91C604:boxBits|=64;break;
                     case 0xDF5F0CED:boxBits|=1;break;
                     case 0x566EBCDB:boxBits|=2;break;
@@ -172,9 +182,27 @@ static void dispatchBox(int i,RCtx* ctx,RFunc orig){
         default:orig(ctx);
     }
 }
+extern "C" JNIEXPORT unsigned long long gear_box_marks(){
+    return wardrobe::marks.load(std::memory_order_relaxed);
+}
+// Match the PC fitting room camera only for the top-screen perspective projection.
+static void fitProjection(RCtx*c,u32 matrix,u32 camera){
+    if(!gear_box_marks()||matrix<0x100000||matrix>0x3fffffc0||ReadF32(c,matrix+60)!=0.f)return;
+    const u32 scene=rd32(c,0x1037c1c);
+    if(scene&&!HeapPointer(scene))return;
+    if(scene)for(int i=0;i<8;i++){
+        const u32 vp=scene+0x18+0x1a8*i;
+        if(rd32(c,vp+4)==camera&&rd8(c,vp+0x16)==1)return;
+    }
+    WriteF32(c,matrix,ReadF32(c,matrix)*.55f);
+    WriteF32(c,matrix+20,ReadF32(c,matrix+20)*.55f);
+    WriteF32(c,matrix+32,ReadF32(c,matrix+32)-.48f*ReadF32(c,matrix+44));
+    WriteF32(c,matrix+36,ReadF32(c,matrix+36)+.16f*ReadF32(c,matrix+44));
+}
 #include "legacy.hpp"
+#include "gx_runtime.hpp"
 #define JNI(name) extern "C" JNIEXPORT
-JNI(init) jboolean JNICALL Java_com_mh4u_port_BoxUi_init(JNIEnv*e,jclass,jstring dir,jbyteArray data,jboolean active ){
+JNI(init) jboolean JNICALL Java_com_mh4u_port_BoxUi_init(JNIEnv*e,jclass,jstring dir,jboolean active ){
     if(ready)return true;
     auto p=e->GetStringUTFChars(dir,nullptr);if(!p)return false;
     wardrobe::homePath=p;e->ReleaseStringUTFChars(dir,p);
@@ -183,10 +211,10 @@ JNI(init) jboolean JNICALL Java_com_mh4u_port_BoxUi_init(JNIEnv*e,jclass,jstring
         looks::enabled=false;ready.store(true,std::memory_order_release);
         logBox("transmog off");return true;
     }
-    int size=e->GetArrayLength(data);
-    std::string bytes(size,0);
-    e->GetByteArrayRegion(data,0,size,(jbyte*)bytes.data());
-    if(e->ExceptionCheck()||!looks::loadIndex(bytes))return false;
+    if(!looks::loadIndex()){
+        looks::enabled=false;ready.store(true,std::memory_order_release);
+        logBox("Local index unavailable; keeping normal equipment changes");return false;
+    }
     looks::enabled=true;ready.store(true,std::memory_order_release);
     logBox("local index verified");return true;
 }
