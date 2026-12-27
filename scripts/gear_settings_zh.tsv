@@ -930,7 +930,7 @@ Move and resize each control: drag one, pinch it or use - and + for its size, th
 A short vibration when you press a touch control.	点按触屏按键时短暂振动。
 Hold your finger still on an empty part of the screen (no button there) for a moment: every touch control hides, for a cutscene or a picture. Another long press shows them again. A drag of the camera, a hold on a button or two fingers never hide them.	长按没有按钮的空白处可隐藏触屏操作，再长按一次恢复。转动镜头、长按按钮或双指操作时不触发。
 How A, B, X and Y are read on a controller. Position: as on the 3DS, A is the right button and B the bottom one. Label: by the letter printed on each button (on a PlayStation controller, Cross is A). A controller you mapped is read as you mapped it.	位置：按 3DS 布局读取，A 在右、B 在下。标签：按手柄上印的字母读取，PlayStation 手柄叉键对应 A。自定义映射优先。
-What clicking the right stick does. Lock-on: the camera keeps turning to the monster (with Lock-on on, above). Camera (L): the camera behind the hunter, or to the monster with the target camera on. Target (ZL): the port's target button (Gameplay tab). Kick (ZR): the kick.	设置右摇杆按下时的功能。锁定使镜头持续跟随怪物。镜头（L）回到猎人背后或已选目标。目标（ZL）切换目标。踢击（ZR）执行踢击。
+What clicking the right stick does. Lock-on: the camera keeps turning to the monster (with Lock-on on, above). Camera (L): the camera behind the hunter, or to the monster with the target camera on. Target (ZL): the port's target button (Gameplay tab). Kick (ZR): the kick.	默认按下右摇杆（R3），在村内自由行动时打开世界地图，在战斗中选中、切换或解除目标。每按一次 L 对准所选怪物一次。持续跟随用触屏锁形键。若已自定义 R3，优先使用原设置。
 The controller's button for the town's actions that only the touch screen had: Guild Cards, Gestures, Friends and Hunters for Hire. In a town, while the hunter walks, it opens their list (the D-pad or the stick moves, A chooses, B closes). SELECT's own use in a town (the touch screen's Customize Panels) is left out while it is SELECT.	在村庄走动时，可用该手柄键打开公会名片、动作、好友和雇佣猎人列表。方向键或摇杆移动，A 选择，B 关闭。绑定 SELECT 后会取代它在村庄的默认功能。
 A button for the kick, which on a 3DS only the touch screen's panel does. The touch controls' kick button is ZR.	用按键执行原本只能在 3DS 触摸屏上使用的踢击。触屏踢击键为 ZR。
 A button for the target camera panel: a press puts the camera on the monster, or goes through the large monsters and then off. L then turns the camera to it.	按下可开启目标镜头、切换大型怪物或关闭目标。随后按 L 可转向目标。
@@ -1132,6 +1132,8 @@ Spanish	西班牙语
 Simplified Chinese	简体中文
 Game files	游戏文件
 Manage cheats	管理金手指
+Installed mods	管理已安装模组
+Add mods	添加模组
 Gathering and rewards	采集与结算
 Monsters always on the map	始终在地图上显示怪物
 Show quick items	快捷道具

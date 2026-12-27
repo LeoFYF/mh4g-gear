@@ -1,21 +1,16 @@
 package com.mh4u.port;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.*;
 import android.view.*;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import android.util.Log;
 import java.io.*;
-import java.util.*;
 
 final class BoxUi implements Runnable {
     private static native boolean init(String data,boolean active);
     private static native int state();
-    private static native void send(int id,int action);
     static void attach(Activity a){
         try{System.loadLibrary("wardrobe");}
         catch(LinkageError e){Log.w("GearBox","Module unavailable",e);return;}
@@ -35,14 +30,13 @@ final class BoxUi implements Runnable {
                 boolean active=mod!=null;
                 if(!init(a.getFilesDir().getAbsolutePath(),active))throw new IOException("Index rejected");
                 if(mod==null)return;
-                BoxUi ui=new BoxUi(a,mod);
+                BoxUi ui=new BoxUi(a);
                 ui.h.post(ui);
             }catch(Exception|LinkageError e){Log.w("GearBox","Unavailable",e);}
         },"LocalEquipment").start();
     }
     final Handler h=new Handler(Looper.getMainLooper());
     final Activity a;
-    LinearLayout bar;
     TextView hint;
     void showHint(boolean visible){
         if(visible&&hint==null){
@@ -53,6 +47,9 @@ final class BoxUi implements Runnable {
             hint.setBackgroundColor(0xdf160e09);
             hint.setPadding(Look.dp(a,6),Look.dp(a,3),Look.dp(a,6),Look.dp(a,3));
             hint.setMaxLines(2);
+            hint.setClickable(false);
+            hint.setLongClickable(false);
+            hint.setFocusable(false);
             hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             int max=Look.dp(a,15);
             hint.setAutoSizeTextTypeUniformWithConfiguration(Math.max(1,max/3),max,1,android.util.TypedValue.COMPLEX_UNIT_PX);
@@ -65,31 +62,15 @@ final class BoxUi implements Runnable {
         if(hint!=null)hint.setVisibility(visible?View.VISIBLE:View.GONE);
     }
     int last=-1;
-    final BoxMod mod;
-    BoxUi(Activity a,BoxMod m){this.a=a;mod=m;}
-    void add(String t,int id,int action){
-        Button b=new Button(a);b.setText(t);b.setTextSize(14);b.setTextColor(Look.GOLD);
-        b.setBackground(Look.plate(a,Look.WINE,6));
-        if(action>0)b.setOnClickListener(v->send(id,action));
-        bar.addView(b,-2,Look.dp(a,40));
-    }
+    BoxUi(Activity a){this.a=a;}
+    // The menu manifest still validates compatibility. Only the passive T/E
+    // legend belongs to Android. Native game input owns all chest actions.
     public void run(){
         if(a.isFinishing()||a.isDestroyed())return;
         int id=state();
         if(id!=last){
             last=id;
             showHint(id==10);
-            if(bar==null){bar=new LinearLayout(a);a.addContentView(bar,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));}
-            bar.removeAllViews();
-            // Keep the native eighth row as the only wardrobe entry on the blue chest.
-            boolean chest=id==20||id==21;
-            bar.setVisibility(chest?View.GONE:View.VISIBLE);
-            if(!chest){
-                for(Map.Entry<String,String> item:mod.menu.entrySet()){
-                    String[] op=item.getKey().split("/");
-                    if(id==Integer.parseInt(op[0]))add(item.getValue(),id,Integer.parseInt(op[1]));
-                }
-            }
         }
         h.postDelayed(this,80);
     }

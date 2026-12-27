@@ -20,7 +20,7 @@ from pathlib import Path
 from gear_settings_android_zh import COMMON, SCREENS, localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 72
+APK_VERSION_CODE = 73
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -262,7 +262,9 @@ def patch_smali(decoded):
     text = in_method(text, "onResume()", lambda s: add_after(s,
         f"    invoke-direct {{p0}}, {PACKAGE}GameActivity;->pickRefreshRate()V",
         f"    invoke-static {{p0}}, {power_log}->start({ACTIVITY})V\n"
-        f"    invoke-static {{p0}}, {updates}->resumeGame({ACTIVITY})V"))
+        f"    invoke-static {{p0}}, {updates}->resumeGame({ACTIVITY})V\n"
+        f"    invoke-static {{p0}}, {GAME_IMPORTS}->showPaths({CONTEXT})V\n"
+        f"    invoke-static {{p0}}, {PACKAGE}GearGX;->resumePanel({ACTIVITY})V"))
     if ".method protected onPause()V" in text:
         raise ValueError("expected GameActivity to inherit onPause")
     text += f"""
@@ -284,6 +286,7 @@ def patch_smali(decoded):
             ("showMainSavePath", "GearPaths;->pick", 0),
             ("showExtraSavePath", "GearPaths;->pick", 1),
             ("showTextureFolder", "GearPaths;->pick", 2),
+            ("showLibraryBuild", "GameImports;->fromGame", 5),
             ("showBaseFile", "GameImports;->fromGame", 0),
             ("showUpdateFile", "GameImports;->fromGame", 1),
             ("showGameLibrary", "GameImports;->fromGame", 2),
@@ -297,7 +300,29 @@ def patch_smali(decoded):
     return-void
 .end method
 """
+    if " onActivityResult(" in text:
+        raise ValueError("unexpected game document handler")
+    for op, action in enumerate(("showModDetails","toggleGearMod","showModZip","showModFolder",
+                                 "showModConflicts","showModOrder","showModRefresh")):
+        text += f"""
+.method public static {action}()V
+    .locals 1
+    const/4 v0, 0x{op}
+    invoke-static {{v0}}, {PACKAGE}GearGX;->fromPanel(I)V
+    return-void
+.end method
+"""
     text += f"""
+.method public onActivityResult(II{INTENT})V
+    .locals 1
+    invoke-static {{p0,p1,p2,p3}}, {PACKAGE}GearGX;->result({ACTIVITY}II{INTENT})Z
+    move-result v0
+    if-nez v0, :handled
+    invoke-super {{p0,p1,p2,p3}}, {sdl_activity}->onActivityResult(II{INTENT})V
+    :handled
+    return-void
+.end method
+
 .method public static showGearMods()V
     .locals 0
     invoke-static {{}}, {PACKAGE}GearGX;->showFromGame()V

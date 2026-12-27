@@ -39,6 +39,9 @@ static u32 r32(const u8 *m, u32 a) { return *(const u32 *)(m + a); }
 
 LOCALE_CODE _Bool jpn_lobby_bottom_wanted(int display_mode) {
 #ifdef GEAR_MENU_LOCALE
+    extern void scene_world_bottom(int);
+    scene_world_bottom(display_mode == 0 && gear_one_screen && !stock_touch_editing() &&
+                       !__atomic_load_n(&jpn_roster_visible, __ATOMIC_ACQUIRE));
     if (display_mode == 1 || display_mode == 2 ||
         (display_mode == 0 && (!gear_one_screen || stock_touch_editing())))
         return 1;

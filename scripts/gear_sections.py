@@ -59,10 +59,29 @@ section_reset_start = 0x5d0128;
 section_reset_done = 0x5d4680;
 section_icon_end = 0x5a5d6c;
 section_polyline = 0x6e1b94;
+scene_settings_open = 0x52ef44;
+scene_town_available = 0x55ed9c;
+scene_r3_binding = 0xc92384;
+scene_town_binding = 0xc92388;
+scene_r3_original = 0x535ff0;
+scene_mode_result = 0x540580;
+scene_mode_original = 0x54088c;
+scene_map_toggle = 0x5478dc;
+scene_stock_icon = 0x559c6c;
 section_add_choice = 0x5b8dd4;
 """
 
 def install(data, symbols, patch_branch):
+    # Keep the existing touch control and native gamepad dispatch. All four
+    # sites are verified against the pinned 1.0.2.5 Android host.
+    for site, word, name, link in (
+        (0x535fec, 0xa9be7bfd, "scene_r3_gate", False),
+        (0x54080c, 0x35000408, "scene_visible_gate", False),
+        (0x5307e8, 0x94005c3d, "scene_map_press", True),
+        (0x555634, 0x9400118e, "scene_icon_gate", True),
+    ):
+        patch_branch(data, site, word, symbols[name], link)
+
     def change(offset, fmt, old, new):
         if struct.unpack_from(fmt, data, offset)[0] != old:
             raise ValueError(f"unrecognized settings host at {offset:#x}")
@@ -110,6 +129,8 @@ def install(data, symbols, patch_branch):
         (0x5df0f4, 0x940415f0, "mh4g_menu_draw"),
         (0x58918c, 0x9400a50e, "gear_gather_title"),
         (0x57f1e4, 0x9400e295, "gear_pad_deadzone"),
+        (0x604298,0x97fda93d,"gear_external_page"),
+        (0x604340,0x97fda913,"gear_add_page"),
         (0x6043e8, 0x97fda8e9, "gear_cheat_page"),
         (0x604484, 0x97fda8c2, "gear_hunt_page"),
         (0x604520, 0x97fda89b, "gear_gather_page"),
@@ -130,7 +151,6 @@ def install(data, symbols, patch_branch):
         patch_branch(data, site, word, symbols[name], True)
     # Retire old pages and their reset callbacks. No hidden duplicate DLC,
     # native list or system game/code entry can alter the new owner's state.
-    for at, word in ((0x604298,0x97fda93d), (0x604340,0x97fda913),
-                     (0x604790,0x97fda7ff),
+    for at, word in ((0x604790,0x97fda7ff),
                      (0x607520,0x97fd91f3), (0x6076f0,0x97fd917f), (0x607d20,0x97fd8ff3)):
         change(at, "<I", word, 0xd503201f)

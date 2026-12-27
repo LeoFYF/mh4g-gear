@@ -110,6 +110,10 @@ static void h72bow(u8 *m,u32 c,u32 h,u32 st,u32 held) {
     const H72Time camera=__atomic_load_n(&h72_camera,__ATOMIC_RELAXED);
     const int look=camera && now-camera<300000000 ? (h72_yaw+0x8000)&0xffff : h72h(m,h+0xa350);
     const int manual=h72_hand && h72_hand+300000000>=s->drawn;
+    /* 0xbe56f8: JP Target Cam remains selected without continuous follow.
+     * A new HUD choice may precede the next update of the follow solver. */
+    const u32 camera_ptr=h72r(m,0x01037c1c);
+    const u32 selected=h72heap(camera_ptr) ? m[camera_ptr+0xed5] : jpn_camera_target;
     const u32 locked=__atomic_load_n(&gear_lock_on,__ATOMIC_RELAXED) ? h72_locked : 0;
     u32 enemies=h72r(m,0xf12214), table=h72r(m,0xf1a230), area=h72r(m,c+0xc90);
     float hx=h72f(m,st+0x10), hz=h72f(m,st+0x18);
@@ -134,7 +138,7 @@ static void h72bow(u8 *m,u32 c,u32 h,u32 st,u32 held) {
         int off=(short)(yaw-look);
         if (off<0) off=-off;
         if (!s->chosen && manual && off>0x1000) continue;
-        int rank=s->chosen || unit==locked ? 3 : ordinal==jpn_camera_target ? 2 : off<=0x2000 ? 1 : 0;
+        int rank=s->chosen || (selected<=2 && ordinal==selected) ? 3 : unit==locked ? 2 : off<=0x2000 ? 1 : 0;
         if (rank>priority || (rank && rank==priority && dist<best)) {
             priority=rank; chosen=unit; best_yaw=yaw; best=dist;
             if (rank==3) break;

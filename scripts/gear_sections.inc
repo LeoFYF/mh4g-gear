@@ -34,26 +34,41 @@ PAGE(gear_saves_page, "gameplay/saves", "Saves", gear_files_id, 10)
 PAGE(gear_texture_page, textures, "Texture packs", gear_files_id, 11)
 
 static void heading(void *r, const char *key, const char *title) {
-    GearString id = small_string(key), label = small_string(title);
+    GearString id = small_string(key), label = {0};
+    section_set_text(&label,title);
     section_header(r, &id, &label);
+    if(label.small.size&1)stock_free((void*)label.large.text);
 }
 static void mods_first(void *r) {
     heading(r, "builtin.head", menu_label("内置功能","Built-in","Integradas"));
 }
 static void mods_rest(void *r) {
     heading(r, "external.head", menu_label("外部模组","External mods","Mods externos"));
-    append_activity(r, "page.manage", menu_label("管理已安装模组","Installed mods","Mods instalados"), "showGearMods", 1, 0);
-    append_activity(r, "page.add", menu_label("添加模组","Add mod","Añadir mod"), "showAddMod", 1, 0);
+}
+static void cheat_heading(void *r) {
     heading(r, "cheat.head", menu_label("金手指","Cheats","Trucos"));
 }
 static void cheats_create(void *r) {
     append_activity(r, "page.paste", menu_label("粘贴金手指","Paste cheats","Pegar trucos"), "showCheatImport", 1, 0);
     append_activity(r, "page.new", menu_label("新建金手指","New cheat","Nuevo truco"), "showNewCheat", 1, 0);
 }
+static void game_file(void *r,const char *key,const char *title,const char *var,const char *method){
+    const char *value=stock_getenv(var);
+    if(!value||!*value){append_activity(r,key,title,method,1,0);return;}
+    unsigned long a=0,b=0;
+    while(title[a])a++;
+    while(value[b])b++;
+    char *text=stock_new(a+b+5);
+    for(unsigned long i=0;i<a;i++)text[i]=title[i];
+    text[a]=' ';text[a+1]=' ';text[a+2]=' ';
+    for(unsigned long i=0;i<=b;i++)text[i+a+3]=value[i];
+    append_activity(r,key,text,method,1,0);
+    stock_free(text);
+}
 static void files_rest(void *r) {
-    append_activity(r, "files.base", menu_label("游戏本体","Base game","Juego base"), "showBaseFile", 1, 0);
-    append_activity(r, "files.update", menu_label("补丁","Update","Actualización"), "showUpdateFile", 1, 0);
-    append_activity(r, "files.library", menu_label("游戏库","Game library","Biblioteca del juego"), "showGameLibrary", 1, 0);
+    game_file(r, "files.base", menu_label("游戏本体","Base game","Juego base"), "MH4G_BASE_FILE","showBaseFile");
+    game_file(r, "files.update", menu_label("补丁","Update","Actualización"), "MH4G_PATCH_FILE","showUpdateFile");
+    game_file(r, "files.library", menu_label("游戏库","Game library","Biblioteca del juego"), "MH4G_LIBRARY_FILE","showGameLibrary");
     append_activity(r, "game.verify", menu_label("验证游戏文件","Verify game files","Verificar archivos"), "@verify", 1, "verify");
     append_activity(r, "files.access", menu_label("共享存储权限","Storage access","Almacenamiento"), "showStorageAccess", 1, 0);
     append_activity(r, "files.apply", menu_label("检查并应用","Check and apply","Comprobar y usar"), "showCheckFiles", 1, 0);
@@ -133,6 +148,63 @@ ENTRY(gear_pad_reset) { r->call=no_rows; ADD("controls/pad",81); }
 /* The pinned host constructs a 0x170-byte Row. A help string is at +0x60,
  * enabled at +0x78, toggle at +0x80. Check size and ids before touching it. */
 typedef struct { u8 *first, *end, *capacity; } RowList;
+// Host MENU_PAGE owns navigation, back stack, focus, and grouping. No link
+// copied from the removed pages: their callbacks know the old draft layout.
+#define EXT_PAGE(fn, path, title, order) \
+void fn(const char *i,const char *n,const char *p,int k,void *shown,void *link){ \
+    _Alignas(16) void *empty[6]={0}; \
+    section_page(path,title,mods,order,shown,empty); \
+}
+EXT_PAGE(gear_external_page,"mods/external","Installed mods",14)
+EXT_PAGE(gear_add_page,"mods/add","Add mods",15)
+static void external_sources(void *r){
+    heading(r,"gx.head.add",menu_label("添加模组","Add mods","Añadir mods"));
+    append_activity(r,"page.gxzip",menu_label("选择 ZIP","Choose ZIP","Elegir ZIP"),"showModZip",1,0);
+    append_activity(r,"page.gxfolder",menu_label("选择文件夹","Choose folder","Elegir carpeta"),"showModFolder",1,0);
+}
+static void external_entries(void *r){
+    heading(r,"gx.head.list",menu_label("已安装模组","Installed mods","Mods instalados"));
+    const char *p=stock_getenv("MH4G_GX_ROWS");
+    if(!p||!*p){
+        append_activity(r,"gx.empty",menu_label(!p?"正在读取模组…":"尚未添加模组","No mods","Sin mods"),"showModRefresh",0,0);
+    }else if(*p=='!'){
+        append_activity(r,"gx.failed",p+1,"showModRefresh",1,0);
+    }else while(*p){
+        unsigned long tag=0;
+        char id[23]="gx.";int len=3;
+        while(*p>='0'&&*p<='9'&&len<22){tag=10*tag+(*p-'0');id[len++]=*p++;}
+        id[len]=0;
+        if(!tag||*p++!=':'||(*p!='0'&&*p!='1'))break;
+        int on=*p++=='1';
+        const char *start=p;
+        while(*p&&*p!='\n')p++;
+        unsigned long n=p-start;
+        char *name=stock_new(n+1);
+        for(unsigned long i=0;i<n;i++)name[i]=start[i];
+        name[n]=0;
+        append_tagged(r,id,name,"toggleGearMod",1,0,tag);
+        stock_free(name);
+        RowList *list=r;
+        if(list->end-list->first>=0x170){
+            u8 *last=list->end-0x170;
+            if(same_text(row_string((GearString*)last),id)){
+                last[0x7e]=0;
+                *(int*)(last+0x80)=on;
+            }
+        }
+        if(*p)p++;
+    }
+}
+static void external_actions(void *r){
+    heading(r,"gx.head.rules",menu_label("普通模组可用 ZIP 或文件夹。3GX 仅支持已适配的完整原始 ZIP，仅限离线。",
+            "Mod ZIP or folder. 3GX requires a supported original ZIP. Offline only.",
+            "ZIP o carpeta. 3GX requiere el ZIP original compatible. Solo sin conexión."));
+    append_activity(r,"page.gxconflicts",menu_label("冲突检查","Check conflicts","Ver conflictos"),"showModConflicts",1,0);
+    append_activity(r,"page.gxorder",menu_label("应用建议顺序","Suggested order","Orden sugerido"),"showModOrder",1,0);
+    append_activity(r,"page.gxscan",menu_label("重新扫描模组","Rescan","Volver a buscar"),"showModRefresh",1,0);
+}
+static void external_list(void *r){external_entries(r);external_sources(r);external_actions(r);}
+static void external_add(void *r){external_sources(r);external_actions(r);external_entries(r);}
 extern void section_hunting(void *);
 static void hunting_rows(void *rows) {
     section_hunting(rows);
@@ -157,6 +229,9 @@ ENTRY(gear_no_reset) {
     /* Reuse an empty-reset registration for actions without a draft. */
     r->call=mods_first; ADD(mods,10);
     r->call=mods_rest; ADD(mods,13);
+    r->call=external_list; ADD("mods/external",10);
+    r->call=external_add; ADD("mods/add",10);
+    r->call=cheat_heading; ADD(mods,70);
     r->call=cheats_create; ADD(mods,72);
     r->call=save_directories; ADD("gameplay/saves",10);
     r->call=files_rest; ADD(gear_files_id,12);

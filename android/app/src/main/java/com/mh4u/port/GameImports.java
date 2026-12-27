@@ -44,6 +44,7 @@ final class GameImports {
 
     static File[] inputs(Context c, File[] found) {
         for (int i = 0; i < KEYS.length; ++i) found[i] = input(c, i, found[i]);
+        if (c instanceof GameFolderActivity) lastInputs = found.clone();
         return found;
     }
 
@@ -64,10 +65,100 @@ final class GameImports {
     }
 
     private static final String TASK = "gear_file_task";
-    private static final String[] TASKS = {"游戏本体", "补丁", "游戏库", "共享存储权限", "检查并应用"};
+    private static final String[] TASKS = {"游戏本体", "补丁", "游戏库", "共享存储权限", "检查并应用", "创建游戏库"};
 
+    // The base and update are read directly. Only a validated private library copy
+    // is used by the loader. Preserve the user's origin independently of that copy.
+    private static volatile File[] lastInputs = new File[3];
+    private static volatile File[] running;
+    private static final String[] DISPLAY = {"MH4G_BASE_FILE","MH4G_PATCH_FILE","MH4G_LIBRARY_FILE"};
+    private static final String SOURCE = "library_source", FOR = "library_source_for";
+    private static final java.util.concurrent.atomic.AtomicBoolean selecting = new java.util.concurrent.atomic.AtomicBoolean();
+    private static File recorded(File record, String key) {
+        try {
+            for (String s : Files.readAllLines(record.toPath(), StandardCharsets.UTF_8))
+                if (s.startsWith(key + "=")) { File f=new File(s.substring(key.length()+1)); if(f.isAbsolute())return f; }
+        } catch (IOException | SecurityException ignored) {}
+        return null;
+    }
+    static File origin(Context c, int k, File value) {
+        if (k == 2 && value != null && value.getAbsolutePath().equals(prefs(c).getString(FOR,""))) {
+            String source = prefs(c).getString(SOURCE,"");
+            File original = new File(source); if (original.isAbsolute() && clean(original) != null) return original;
+        }
+        return value;
+    }
+    private static File configured(Context c, int k) {
+        File value = lastInputs[k];
+        if (value == null && running != null) value = running[k];
+        return input(c,k,value);
+    }
+    static void showPaths(Context c) {
+        File[] live = running;
+        if (live == null) return;
+        for (int k=0;k<3;k++) {
+            File path = configured(c,k), from = origin(c,k,path);
+            String value = "尚未选择";
+            if (from != null) {
+                String status;
+                if (!path.isFile() || !path.canRead()) status = "不可读取";
+                else if (path.equals(live[k])) status = "本次启动";
+                else status = "待应用 / 重启";
+                if (!from.equals(path)) status += " · 已校验副本";
+                value = status + "\n" + from.getAbsolutePath();
+            }
+            try { android.system.Os.setenv(DISPLAY[k],value,true); }
+            catch (android.system.ErrnoException | SecurityException bad) {
+                android.util.Log.w("MH4G","Could not refresh game file display");
+            }
+        }
+    }
+    private static void choose(Activity a, int k) {
+        if (a == null || a.isFinishing() || a.isDestroyed() || selecting.get()) return;
+        if (!ImportCenter.hasStorageAccess(a) || BuilderService.busy()) {
+            Look.notice(a,ITEMS[k],BuilderService.busy()?"请等待创建游戏库完成。":"请先授予共享存储权限。",
+                    new Look.Choice("返回",true,null)); return;
+        }
+        File now = origin(a,k,configured(a,k));
+        File start = now == null ? null : now.getParentFile();
+        FolderBrowser.openFileAt(a,start,"选择"+ITEMS[k],FORMATS[k],f->{
+            String name = f.getName().toLowerCase(Locale.ROOT);
+            for (String x : EXTENSIONS[k]) if (name.endsWith(x)) return true;
+            return false;
+        }, selected -> Look.notice(a,"确认更换"+ITEMS[k],
+                "当前路径\n"+(now==null?"尚未选择":now.getAbsolutePath())+"\n\n所选路径\n"+selected.getAbsolutePath()
+                +(k==2?"\n\n校验通过后保存来源，实际加载受保护的副本，不覆盖原文件。":"\n\n直接读取所选文件，不覆盖原文件。")
+                +"\n检查并应用后重启生效。",
+                new Look.Choice("确认更改",true,()->commitFile(a,k,selected)),new Look.Choice("取消",false,null)));
+    }
+    private static void commitFile(Activity a,int k,File chosen) {
+        if (!selecting.compareAndSet(false,true)) return;
+        android.app.Dialog wait=Look.notice(a,"正在检查"+ITEMS[k],chosen.getAbsolutePath());
+        wait.setCancelable(false);
+        new Thread(()->{
+            String failure=null;
+            try {
+                if (BuilderService.busy() || !ImportCenter.hasStorageAccess(a)) throw new IOException("请检查存储权限和建库状态。");
+                selectFile(a,k,chosen,null,true);
+            } catch (IOException | RuntimeException bad) {
+                failure=bad.getMessage()==null?"无法读取所选文件。":bad.getMessage();
+            } finally { selecting.set(false); }
+            final String error=failure;
+            a.runOnUiThread(()->{
+                if (a.isFinishing() || a.isDestroyed()) return;
+                wait.dismiss();
+                showPaths(a);
+                if (error!=null) Look.notice(a,"未更换"+ITEMS[k],error,new Look.Choice("返回",true,null));
+                else android.widget.Toast.makeText(a,"已选择"+ITEMS[k]+"，请检查并应用后重启",android.widget.Toast.LENGTH_LONG).show();
+            });
+        },"gear-file-selection").start();
+    }
     static void fromGame(int task) {
         Activity game = org.libsdl.app.SDLActivity.getContext();
+        if (task >= 0 && task <= 2) {
+            if (game != null) game.runOnUiThread(() -> choose(game,task));
+            return;
+        }
         if (game != null) game.runOnUiThread(() -> game.startActivity(
                 new Intent(game, GameFolderActivity.class).putExtra(GameFolderActivity.EXTRA_CHANGE, true)
                         .putExtra(TASK, task)));
@@ -99,9 +190,10 @@ final class GameImports {
             if (access) checks[i].setText("正在检测" + ITEMS[i] + "…");
             else ImportCenter.feedback(checks[i], false, "尚未检测" + ITEMS[i] + "。请先授予共享存储权限");
             content.addView(checks[i]);
-            if (task >= 0 && i != task) {
+            if (task == 5) select.setVisibility(android.view.View.GONE);
+            if (task >= 0 && i != task && !(task==5 && i==2)) {
                 row.setVisibility(android.view.View.GONE);
-                if (task != 4) checks[i].setVisibility(android.view.View.GONE);
+                if (task != 4 && task!=5) checks[i].setVisibility(android.view.View.GONE);
             }
         }
         LinearLayout actions = ImportCenter.row(a, content);
@@ -140,6 +232,11 @@ final class GameImports {
                 }
                 boolean buildable = problems[0] == null && problems[1] == null;
                 ImportCenter.available(a.buildHere, !a.importBusy && buildable);
+                if (task == 5 && buildable && !a.importBusy && !BuilderService.busy()
+                        && !a.getIntent().getBooleanExtra("gear_build_shown",false)) {
+                    a.getIntent().putExtra("gear_build_shown",true);
+                    build(a,folder);
+                }
                 ImportCenter.available(a.pick, !a.importBusy && buildable && problems[2] == null);
             });
         }, "check-game-files").start();
@@ -420,8 +517,13 @@ final class GameImports {
     }
 
     private static void select(GameFolderActivity a, int kind, File localFile, Uri uri) throws IOException {
+        selectFile(a,kind,localFile,uri,false);
+    }
+    static synchronized void selectFile(Context a, int kind, File localFile, Uri uri, boolean direct) throws IOException {
         // Keep the import's managed copy of a code library, regardless of where it was picked.
         File source = localFile == null ? documentPath(uri) : clean(localFile);
+        if (direct && (source==null || !source.isAbsolute() || !source.isFile() || !source.canRead()
+                || Files.isSymbolicLink(source.toPath()))) throw new IOException("请选择可读取的本机文件。");
         File path = kind == 2 ? null : source;
         File companion = null;
         if (kind == 2 && source != null && source.isFile() && source.canRead()) {
@@ -435,12 +537,13 @@ final class GameImports {
                 companion = id;
             }
         }
-        File managed = new File(AppHome.home(a), "game_imports");
+        File managed = new File(kind==2 && direct ? a.getFilesDir() : AppHome.home(a), "game_imports");
         if (!managed.isDirectory() && !managed.mkdirs()) throw new IOException("无法创建导入目录");
         File staging = null, stagedId = null, saved = null, savedId = null;
         boolean committed = false;
         try {
             if (path == null || !path.isFile() || !path.canRead()) {
+                if (direct && kind!=2) throw new IOException("此文件已不可读取，已保留原路径。");
                 staging = File.createTempFile("picked-", ".part", managed);
                 try (InputStream input = localFile == null ? a.getContentResolver().openInputStream(uri)
                         : new FileInputStream(localFile)) {
@@ -460,6 +563,19 @@ final class GameImports {
             if (!ImportCenter.hasStorageAccess(a)) throw new IOException("共享存储权限已撤销");
             String name = localFile == null ? displayName(a, uri) : localFile.getName();
             if (staging != null) {
+                // The host caches by length and *seconds* only. Two picks in
+                // one second must not reuse old code. Touch the NEW private
+                // staging copy only, never the source, prior cache or live file.
+                if (direct && kind == 2) {
+                    File cache = new File(a.getFilesDir(), GameFolderActivity.LIBRARY);
+                    if (cache.isFile() && cache.length()==staging.length()
+                            && cache.lastModified()/1000 >= staging.lastModified()/1000) {
+                        long stamp = cache.lastModified();
+                        if (stamp>Long.MAX_VALUE-2000 || !staging.setLastModified(stamp+2000)
+                                || staging.lastModified()/1000<=stamp/1000)
+                            throw new IOException("无法区分新旧游戏库，已保留原选择。");
+                    }
+                }
                 File target = new File(managed, staging.getName() + "-" + FILES[kind]);
                 Files.move(staging.toPath(), target.toPath());
                 saved = path = target;
@@ -472,14 +588,24 @@ final class GameImports {
             android.content.SharedPreferences settings = prefs(a);
             String key = KEYS[kind], display = key + "_name";
             String old = settings.getString(key, null), label = settings.getString(display, null);
+            String from=settings.getString(SOURCE,null), prior=settings.getString(FOR,null);
             try {
-                committed = settings.edit().putString(key, path.getAbsolutePath()).putString(display, name).commit();
+                android.content.SharedPreferences.Editor update = settings.edit().putString(key, path.getAbsolutePath()).putString(display, name);
+                if (kind==2) {
+                    if (source!=null) update.putString(SOURCE,source.getAbsolutePath()).putString(FOR,path.getAbsolutePath());
+                    else update.remove(SOURCE).remove(FOR);
+                }
+                committed = update.commit();
             } finally {
                 // Android may update the process cache before a failed disk write.
                 if (!committed) {
                     android.content.SharedPreferences.Editor rollback = settings.edit();
                     if (old == null) rollback.remove(key); else rollback.putString(key, old);
                     if (label == null) rollback.remove(display); else rollback.putString(display, label);
+                    if (kind==2) {
+                        if (from!=null) rollback.putString(SOURCE,from); else rollback.remove(SOURCE);
+                        if (prior!=null) rollback.putString(FOR,prior); else rollback.remove(FOR);
+                    }
                     rollback.commit();
                 }
             }
@@ -521,7 +647,7 @@ final class GameImports {
         return problems;
     }
 
-    private static String problem(GameFolderActivity a, int kind, File path) {
+    private static String problem(Context a, int kind, File path) {
         String label = ITEMS[kind];
         if (path == null) return "未检测到" + label;
         try {
@@ -535,7 +661,20 @@ final class GameImports {
         try (RandomAccessFile file = new RandomAccessFile(path, "r")) {
             if (kind == 2) {
                 if (!isArm64Library(file)) return "游戏库格式不正确：需要 Android ARM64 的 .so 文件";
-                return a.libraryVersionProblem(path) == null ? null :
+                if (!(a instanceof GameFolderActivity)) {
+                    String want=GameFolderActivity.wantedId(a), inside=GameFolderActivity.idInside(path);
+                    File pair=relatedId(path);
+                    String other="";
+                    if (pair.exists()) {
+                        if (!pair.isFile() || !pair.canRead() || Files.isSymbolicLink(pair.toPath()) || pair.length()>64)
+                            throw new IOException("无法校验配套 .id 文件");
+                        other=new String(Files.readAllBytes(pair.toPath()),StandardCharsets.UTF_8).trim();
+                    }
+                    if (want.isEmpty() || !want.equals(inside.isEmpty()?other:inside)
+                            || (!other.isEmpty() && !want.equals(other))) return "库版本与程序或配套文件不符。";
+                    return null;
+                }
+                return ((GameFolderActivity)a).libraryVersionProblem(path) == null ? null :
                         "游戏库不兼容。请导入匹配的游戏库，或点「创建游戏库」";
             }
             validateInput(file, kind == 1);
@@ -620,6 +759,10 @@ final class GameImports {
     }
 
     static void fillAspectDefault(Context c) {
+        File source = new File(c.getFilesDir(),"game/source.txt");
+        running = new File[]{recorded(source,"base"), recorded(source,"update"),
+                recorded(new File(AppHome.home(c),"launch.txt"),"code")};
+        showPaths(c);
         // The native first-run setup owns new files and its other device-specific defaults.
         File ini = new File(AppHome.home(c), "user/mh4u.ini");
         if (!ini.isFile()) return;

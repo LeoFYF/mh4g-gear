@@ -538,6 +538,27 @@ gear_folder_mark:
 
 .global gear_reset_check
 gear_reset_check:
+    // The directly applied external pages have no draft to reset. Only skip
+    // these two "gx.head.*" headers in Mods, never the other sections.
+    cmp w8, #3
+    b.ne .Lreset_other
+    stp x9, x10, [sp, #-16]!
+    ldr x9, [sp, #0x38]
+    ldr x9, [x9]
+    cbz x9, .Lreset_keep_mod
+    ldrb w10, [x9]
+    tbnz w10, #0, .Lreset_keep_mod
+    ldur w9, [x9, #1]
+    mov w10, #0x7867
+    movk w10, #0x682e, lsl #16
+    cmp w9, w10
+    ldp x9, x10, [sp], #16
+    b.eq .Lskip_reset
+    b .Lkeep_reset
+.Lreset_keep_mod:
+    ldp x9, x10, [sp], #16
+    b .Lkeep_reset
+.Lreset_other:
     cmp w8, #6
     b.eq .Lskip_reset
     cmp w8, #4

@@ -252,7 +252,7 @@ extern int stock_setenv(const char *, const char *, int);
 extern void stock_activity(const char *);
 extern void stock_pop_clip(void *);
 extern void stock_rect_fill(void *, const MenuSize *, const MenuSize *, u32, float, int);
-typedef struct { MenuSize at, size; _Bool shown; } SideOverlay;
+typedef struct { MenuSize at, size; u8 shown; } SideOverlay;
 extern SideOverlay mh4g_cheat_overlay;
 
 static const char *row_string(const GearString *s) {
@@ -303,27 +303,54 @@ static float variable_button_width(float font) {
     return font * (menu_language == 0 ? 5.3f : 7.2f);
 }
 
+static const char *mod_index(const char *key) {
+    const char *prefix="gx.";
+    while (*prefix && *key==*prefix) ++key,++prefix;
+    if (*prefix || !*key) return 0;
+    for(const char *p=key;*p;p++) if(*p<'0'||*p>'9')return 0;
+    return key;
+}
+static int side_kind(const char *key) {
+    return cheat_index(key)?1:mod_index(key)?2:same_text(key,"files.library")?3:0;
+}
+static const char *side_title(int kind) {
+    if(kind==2)return menu_label("详情","Details","Detalles");
+    if(kind==3)return menu_label("创建游戏库","Build library","Crear biblioteca");
+    return menu_label("修改变量","Edit vars","Variables");
+}
+static float side_width(int kind,float font) {
+    if(kind==3)return font*(menu_language==0?6.5f:9.2f);
+    return variable_button_width(font);
+}
 float mh4g_cheat_wrap(const GearRow *row, float width, float font) {
-    if (!cheat_index(row_string(&row->id))) return width;
-    width -= variable_button_width(font) + font * 0.6f;
+    int kind=side_kind(row_string(&row->id));
+    if(!kind)return width;
+    width -= side_width(kind,font) + font * 0.6f;
     return width > font ? width : font;
 }
 
 _Bool mh4g_cheat_row_button(const char *label, const MenuSize *size, const GearRow *row) {
     mh4g_cheat_overlay.shown = 0;
     const char *index = cheat_index(row_string(&row->id));
-    if (!index) return stock_button(label, size);
+    int kind=side_kind(row_string(&row->id));
+    if(!kind)return stock_button(label,size);
     const float font = stock_font_size();
     const MenuSize pos = stock_cursor_pos();
-    const MenuSize button = {variable_button_width(font), font * 1.55f};
-    const MenuSize at = {pos.x + size->x - font * 3.8f - button.x, pos.y + (size->y - button.y) * 0.5f};
+    const MenuSize button = {side_width(kind,font), font * 1.55f};
+    const MenuSize at = {pos.x + size->x - font * (kind==3?1.7f:3.8f) - button.x, pos.y + (size->y - button.y) * 0.5f};
     mh4g_cheat_overlay.at = at;
     mh4g_cheat_overlay.size = button;
-    mh4g_cheat_overlay.shown = 1;
-    const _Bool edit = side_button(menu_label("修改变量###cheat-vars", "Edit vars###cheat-vars", "Variables###cheat-vars"),
+    mh4g_cheat_overlay.shown = (u8)kind;
+    const _Bool edit = side_button(kind==2?"###gx-details":kind==3?"###build-code":menu_label("修改变量###cheat-vars", "Edit vars###cheat-vars", "Variables###cheat-vars"),
                                    at, button, pos);
     const _Bool toggle = stock_button(label, size);
     if (edit) {
+        if(kind==2) {
+            if(!stock_setenv("MH4G_GX_TARGET",mod_index(row_string(&row->id)),1))
+                stock_activity("showModDetails");
+            return 0;
+        }
+        if(kind==3) {stock_activity("showLibraryBuild");return 0;}
         const char *name = row_string(&row->title);
         if (stock_setenv("MH4G_CHEAT_INDEX", index, 1) == 0 &&
             stock_setenv("MH4G_CHEAT_NAME", name, 1) == 0)
@@ -335,21 +362,22 @@ _Bool mh4g_cheat_row_button(const char *label, const MenuSize *size, const GearR
 
 void mh4g_cheat_row_draw(void *draw) {
     stock_pop_clip(draw);
-    if (!mh4g_cheat_overlay.shown) return;
+    int kind=mh4g_cheat_overlay.shown;
+    if (!kind) return;
     mh4g_cheat_overlay.shown = 0;
     const MenuSize at = mh4g_cheat_overlay.at, size = mh4g_cheat_overlay.size;
     const MenuSize end = {at.x + size.x, at.y + size.y};
     const float font_size = stock_font_size() * 0.85f;
     void *font = imgui_current_font();
-    const char *label = menu_label("修改变量", "Edit vars", "Variables");
+    const char *label = side_title(kind);
     const MenuSize text = stock_font_measure(font, font_size, 3.402823466e38f, 0, label, 0, 0);
     const MenuSize center = {at.x + (size.x - text.x) * 0.5f, at.y + (size.y - text.y) * 0.5f};
     stock_rect_fill(draw, &at, &end, 0xff1d3d5cu, font_size * 0.18f, 0);
     stock_menu_draw(draw, font, font_size, &center, 0xffe8f4ffu, label, 0, 0, 0);
 }
 
-typedef struct { void **vtable; const char *method; } ActivityCallback;
-typedef struct { ActivityCallback callback; void *padding[2]; void *self; } GearAction;
+typedef struct { void **vtable; const char *method; unsigned long key; } ActivityCallback;
+typedef struct { ActivityCallback callback; void *padding[1]; void *self; } GearAction;
 extern void *stock_action_vtable[9];
 extern void **mh4g_activity_vtable_addr(void);
 extern void *stock_new(unsigned long);
@@ -367,7 +395,13 @@ static void place_activity(const ActivityCallback *source, ActivityCallback *obj
 extern void section_verify(void *);
 extern void section_set_text(GearString *, const char *);
 static void run_activity(const ActivityCallback *callback) {
-    if (same_text(callback->method, "@verify")) section_verify(0);
+    if(callback->key) {
+        char digits[24],*q=digits+sizeof(digits)-1;
+        *q=0;
+        for(unsigned long n=callback->key;n;n/=10)*--q='0'+n%10;
+        if(!stock_setenv("MH4G_GX_TARGET",q,1))stock_activity(callback->method);
+    }
+    else if (same_text(callback->method, "@verify")) section_verify(0);
     else stock_activity(callback->method);
 }
 
@@ -379,13 +413,14 @@ static GearString small_string(const char *text) {
     return result;
 }
 
-static void append_activity(void *rows, const char *key, const char *title, const char *method, _Bool enabled, const char *icon) {
+static void append_tagged(void *rows, const char *key, const char *title, const char *method, _Bool enabled, const char *icon, unsigned long token) {
     void **vtable = mh4g_activity_vtable_addr();
     for (int i = 0; i < 9; ++i) vtable[i] = stock_action_vtable[i];
     vtable[2] = (void *)clone_activity;
     vtable[3] = (void *)place_activity;
     vtable[6] = (void *)run_activity;
-    GearAction action = {{vtable, method}, {0, 0}, 0};
+    _Static_assert(sizeof(GearAction)==40,"host activity callback storage");
+    GearAction action = {{vtable, method, token}, {0}, 0};
     action.self = &action;
     const GearString id = small_string(key);
     GearString label = {0};
@@ -395,6 +430,9 @@ static void append_activity(void *rows, const char *key, const char *title, cons
     if (action.self && action.self != &action) stock_free(action.self);
 }
 
+static void append_activity(void *rows,const char *id,const char *title,const char *method,_Bool enabled,const char *icon) {
+    append_tagged(rows,id,title,method,enabled,icon,0);
+}
 void mh4g_append_system_actions(void *rows) {
     append_activity(rows, "update.manual", menu_label("手动检查更新", "Check now", "Buscar ahora"), "checkGearUpdates", 1, 0);
     append_activity(rows, "update.gray", menu_label("检测灰度更新", "Check preview builds", "Buscar preliminares"), "checkGrayUpdates", 1, 0);

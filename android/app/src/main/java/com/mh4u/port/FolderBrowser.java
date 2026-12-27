@@ -98,6 +98,10 @@ final class FolderBrowser {
         return open(a, at, title, dir -> false, (dir, ok) -> instruction, use, null, false, null, true);
     }
 
+    static Dialog openFileAt(Activity a, File at, String title, String formats, FileFilter preferred, Use use) {
+        return open(a, at, title, dir -> false, (dir, holds) -> formats, use, null, false, preferred, true);
+    }
+
     private static boolean contains(File root, File dir) {
         return dir.getAbsoluteFile().toPath().normalize().startsWith(root.getAbsoluteFile().toPath().normalize());
     }
@@ -163,7 +167,7 @@ final class FolderBrowser {
         try {
             kids = dir.listFiles(f -> f.isDirectory()
                     ? !f.getName().startsWith(".") && (!exact || !java.nio.file.Files.isSymbolicLink(f.toPath()))
-                    : files && f.isFile());
+                    : files && f.isFile() && (!exact || !java.nio.file.Files.isSymbolicLink(f.toPath()) && preferred.accept(f)));
         } catch (SecurityException e) {
             kids = null;
         }

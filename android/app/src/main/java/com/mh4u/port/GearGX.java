@@ -110,6 +110,9 @@ public final class GearGX {
         ImportCenter.atomicText(file,out.toString());
     }
     static synchronized String install(File root,File zip)throws IOException {
+        return install(root,zip,zip.getName());
+    }
+    private static String install(File root,File zip,String sourceLabel)throws IOException {
         int id=Arrays.asList(GearList.ZIP).indexOf(digest(zip,LIMIT));
         require(id>=0,"仅支持已适配且通过校验的原始 3GX 压缩包");
         File dest=dir(root,id);
@@ -127,10 +130,33 @@ public final class GearGX {
                 try(InputStream in=archive.getInputStream(item)){copy(in,new File(temp,name),size);}
             }
             verify(temp,id);
-            order(root,id,false);
-            Files.move(temp.toPath(),dest.toPath());
+            File created=initialLabel(dest,id,sourceLabel);
+            try{
+                order(root,id,false);
+                Files.move(temp.toPath(),dest.toPath());
+            }catch(IOException|RuntimeException failure){
+                if(created!=null)try{Files.deleteIfExists(created.toPath());}
+                catch(IOException cleanup){failure.addSuppressed(cleanup);}
+                throw failure;
+            }
         }finally{if(temp.exists())remove(temp);}
         return "已导入 3GX v"+V[id]+"，默认关闭";
+    }
+    // Use only the selected ZIP's display stem, never its staging path. The
+    // adapter ID and version still come exclusively from the verified digest.
+    private static File initialLabel(File dest,int id,String source)throws IOException {
+        if(source==null||!source.toLowerCase(Locale.ROOT).endsWith(".zip"))return null;
+        String stem=source.substring(0,source.length()-4).trim();
+        try{key(stem,V[id]);}catch(IOException invalidName){return null;}
+        File label=new Entry(dest,false,false).labelFile();
+        if(label.exists())return null; // Existing metadata is authoritative.
+        Files.createDirectories(label.toPath().getParent());
+        Path tmp=Files.createTempFile(label.toPath().getParent(),"name-",".part");
+        try{
+            Files.write(tmp,(stem+"\n"+V[id]+"\n").getBytes(StandardCharsets.UTF_8));
+            Files.move(tmp,label.toPath()); // Never replace a pre-existing alias.
+            return label;
+        }finally{Files.deleteIfExists(tmp);}
     }
     private static void conflicts(File root,int id)throws IOException {
         for(File mod:CodeVariants.enabledMods(root)){
@@ -198,14 +224,14 @@ public final class GearGX {
             adapter=Arrays.asList(V).indexOf(key.startsWith(PREFIX)?key.substring(PREFIX.length()):"");
             java.util.regex.Matcher marker=VERSION.matcher(key);
             if(adapter>=0){
-                name=GX_FAMILY;version=V[adapter];
+                name=key;version=V[adapter];
             }else if(marker.matches()){
                 name=marker.group(1);version=marker.group(2);
             }else{
                 // Existing directories have no authoritative version field.
                 name=key;version="未标注";
             }
-            family=name; // Derived solely from the stable physical key, never a user-editable alias.
+            family=adapter>=0?GX_FAMILY:name; // Stable adapter group, independent of display names.
         }
         boolean editable(){return !synced&&!title(key)&&(adapter>=0||code||hasResources(file));}
         // Ordinary labels remain in their original folder. Adapter directories must
@@ -229,7 +255,9 @@ public final class GearGX {
                 if(fields.isEmpty())return;
                 require(fields.size()==2&&!fields.get(1).trim().isEmpty(),"显示信息损坏");
                 GearGX.checkLabel(this,fields.get(0),fields.get(1));
-                name=fields.get(0);version=fields.get(1);
+                // Older version-only edits persisted the old generic placeholder.
+                name=adapter>=0&&GX_FAMILY.equals(fields.get(0))?key:fields.get(0);
+                version=fields.get(1);
             }catch(IOException|SecurityException bad){invalidLabel=true;}
         }
         boolean sameFamily(Entry b){
@@ -607,7 +635,7 @@ public final class GearGX {
     }
     private static void checkLabel(Entry current,String name,String version)throws IOException {
         // Permit changing only the version while keeping the default adapter name.
-        boolean keepDefault=current!=null&&current.adapter>=0&&GX_FAMILY.equals(name);
+        boolean keepDefault=current!=null&&current.adapter>=0&&(GX_FAMILY.equals(name)||current.key.equals(name));
         key(keepDefault?"3GX":name,version);
     }
     // Labels never select a loader or adapter. Versions share the immutable directory family.
@@ -790,7 +818,7 @@ public final class GearGX {
                     String pinned=dir(root,id).getName();
                     require(family==null||family.equals(GX_FAMILY),"所选文件不属于此模组");
                     require(!external.contains(pinned),"该版本由游戏目录管理");
-                    install(root,zip);
+                    install(root,zip,src.label);
                     return pinned;
                 }
                 transfer.unzip(zip,srcFiles);
@@ -853,8 +881,81 @@ public final class GearGX {
         if(changed)persist(root,all);
         return changed;
     }
-    public static void showFromGame(){ImportCenter.openFromGame(LIST);}
-    public static void addFromGame(){ImportCenter.openFromGame(ADD);}
+    // One snapshot per refresh. Do not use a label or the current index as identity.
+    // The renderer receives no filesystem paths and returns only a generation-specific token.
+    private static long nextToken;
+    private static volatile Map<String,Entry> visible=Collections.emptyMap();
+    private static final java.util.concurrent.ThreadPoolExecutor scans=
+            new java.util.concurrent.ThreadPoolExecutor(0,1,5L,java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.LinkedBlockingQueue<>(),r->new Thread(r,"GearModRows"));
+    static void refresh(Activity a, boolean notify) {
+        scans.execute(()->{
+            String payload,status;
+            Map<String,Entry> rows=new HashMap<>();
+            try {
+                List<Entry> entries=catalog(root(a));StringBuilder out=new StringBuilder();
+                for(Entry e:entries){
+                    String id=Long.toString(++nextToken);
+                    rows.put(id,e);
+                    out.append(id).append(':').append(e.enabled?'1':'0')
+                        .append(rows.size()).append("　").append(e.name).append("　　 ")
+                        .append(e.type()).append(" · ").append(e.version).append('\n');
+                }
+                payload=out.toString();
+                status="已重新扫描，共 "+entries.size()+" 个模组";
+            } catch(IOException|RuntimeException ex) {
+                rows.clear();payload="!读取模组失败，点此重新扫描";status="请检查加载目录和存储权限。";
+            }
+            try {
+                android.system.Os.setenv("MH4G_GX_ROWS",payload,true);
+                visible=rows;
+            } catch(android.system.ErrnoException|SecurityException ex) {
+                visible=Collections.emptyMap();status="无法同步模组列表";panelToast(a,status);return;
+            }
+            if(notify)panelToast(a,status);
+        });
+    }
+    static void panelToast(Activity a,String message){
+        a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed())toast(a,message);});
+    }
+    static void resumePanel(Activity game){refresh(game,false);}
+    public static void fromPanel(int command){
+        Activity game=org.libsdl.app.SDLActivity.getContext();
+        if(game==null)return;
+        String key=android.system.Os.getenv("MH4G_GX_TARGET");
+        Entry entry=key==null?null:visible.get(key);
+        game.runOnUiThread(()->{
+            if(game.isFinishing()||game.isDestroyed())return;
+            if(command==6){refresh(game,true);return;}
+            if((command==0||command==1)&&(entry==null||visible.get(key)!=entry)){
+                toast(game,"列表已更改，请重新选择。");refresh(game,false);return;
+            }
+            Panel old=active(game);
+            if(old!=null&&old.modal!=null&&old.modal.isShowing())return;
+            Panel p=new Panel(game);p.inGame=true;
+            if(command==2||command==3){
+                game.findViewById(android.R.id.content).setTag(p);
+                p.sourceKind=command;p.addPage(null);return;
+            }
+            p.page(command==0?"模组详情":command==1?"启用状态":command==4?"冲突检查":"应用建议顺序",()->p.list(""));
+            if(command==0)p.detail(entry.key,"");
+            else if(command==1){
+                p.quick=true;
+                if(entry.enabled){
+                    p.note("确定停用 "+entry.label()+"？\n"+RESTART);
+                    p.button("确认停用",()->p.apply(entry,false));p.button("取消",p.previous);
+                }else p.check(entry,true);
+            }else if(command==4)p.allConflicts();
+            else if(command==5){
+                p.note("只调整已启用且有重叠资源的模组。覆盖文件多的排在前面，少的排在后面。");
+                p.button("应用",()->p.run("检查覆盖文件…",()->suggest(p.mods),
+                    changed->p.list(changed?"顺序已更新，"+RESTART:"当前顺序无需调整")));
+                p.button("取消",p.previous);
+            }
+        });
+    }
+    public static void showFromGame(){fromPanel(6);}
+    public static void addFromGame(){fromPanel(2);}
     static void show(Activity a){ImportCenter.open(a,LIST);}
     static void add(Activity a){ImportCenter.open(a,ADD);}
     static boolean attach(Activity a,int mode){
@@ -885,14 +986,40 @@ public final class GearGX {
     static final class Panel {
         final Activity a;
         final File mods;
-        boolean busy;
+        boolean busy, inGame, quick;
+        android.app.Dialog modal;
+        int sourceKind;
         Entry adding;
         Runnable previous;
         LinearLayout body;
         TextView message;
         Panel(Activity activity){a=activity;mods=root(a);}
         void page(String title,Runnable back){
-            body=ImportCenter.page(a,title);
+            if(inGame){
+                if(modal==null){
+                    modal=new android.app.Dialog(a);
+                    modal.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+                    modal.setCancelable(false);
+                    modal.setOnKeyListener((dlg,key,event)->{
+                        if(key!=android.view.KeyEvent.KEYCODE_BACK&&key!=android.view.KeyEvent.KEYCODE_ESCAPE&&
+                                key!=android.view.KeyEvent.KEYCODE_BUTTON_B)return false;
+                        if(!busy&&event.getAction()==android.view.KeyEvent.ACTION_UP)previous.run();
+                        return true;
+                    });
+                }
+                body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);
+                int pad=Look.dp(a,16);body.setPadding(pad,pad,pad,pad);
+                body.addView(Look.text(a,title,18,Look.GOLD,true));
+                ScrollView scroll=new ScrollView(a);scroll.setBackground(Look.plate(a,Look.WINE,8));scroll.addView(body);
+                modal.setContentView(scroll);
+                if(!modal.isShowing())modal.show();
+                android.view.Window win=modal.getWindow();
+                if(win!=null){
+                    win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                    win.setLayout(Math.min(Look.dp(a,620),(int)(a.getResources().getDisplayMetrics().widthPixels*.84f)),
+                        (int)(a.getResources().getDisplayMetrics().heightPixels*.84f));
+                }
+            }else body=ImportCenter.page(a,title);
             a.findViewById(android.R.id.content).setTag(this);
             previous=back;
             message=Look.text(a,"",15,Look.GOLD,false);
@@ -934,6 +1061,13 @@ public final class GearGX {
             },"GearMods").start();
         }
         void list(String status){
+            if(inGame){
+                if(modal!=null)modal.dismiss();
+                if(active(a)==this)a.findViewById(android.R.id.content).setTag(null);
+                if(!status.isEmpty())toast(a,status);
+                refresh(a,false);
+                return;
+            }
             page("外部模组",a::finish);
             button("重新扫描模组",()->list("已刷新本机加载目录"));
             button("返回",a::finish);
@@ -1009,7 +1143,7 @@ public final class GearGX {
             button("移除当前版本",()->Look.notice(a,"移除当前版本？",
                 e.label()+"\n文件将移出加载列表并保留在本地的隐藏目录。不会删除原始导入来源。",
                 new Look.Choice("移除",true,()->run("正在移除…",()->{
-                    retire(mods,e.key,a.getIntent().getBooleanExtra("in_game",false));return true;
+                    retire(mods,e.key,inGame||a.getIntent().getBooleanExtra("in_game",false));return true;
                 },ok->list("已移除 "+e.label()))),
                 new Look.Choice("取消",false,()->{})),!e.enabled&&!e.synced);
             if(e.enabled)note("移除前请先停用。游戏使用中的文件需要完全退出并重启后才能移除。");
@@ -1032,14 +1166,14 @@ public final class GearGX {
             run("正在调整顺序…",()->{move(mods,e.key,delta);return true;},v->detail(e.key,"顺序已更新，"+RESTART));
         }
         void apply(Entry e,boolean on){
-            run("正在保存…",()->{toggle(mods,e.key,on);return true;},v->detail(e.key,(on?"已启用，":"已停用，")+RESTART));
+            run("正在保存…",()->{toggle(mods,e.key,on);return true;},v->{String tip=(on?"已启用，":"已停用，")+RESTART;if(quick)list(tip);else detail(e.key,tip);});
         }
         void check(Entry e,boolean enable){
             run("正在校验文件与代码…",()->{
                 List<Entry> items=catalog(mods);
                 return inspect(items,find(items,e.key));
             },report->{
-                page("冲突检查",()->detail(e.key,""));
+                page("冲突检查",quick?()->list(""):()->detail(e.key,""));
                 note(e.label()+"\n"+report.text());
                 if(e.code)note(BUILD_NOTE);
                 if(new File(e.file,"code.bin").isFile()||new File(e.file,"exefs/code.bin").isFile())
@@ -1049,11 +1183,18 @@ public final class GearGX {
                 Set<String> related=new LinkedHashSet<>(report.blocked.keySet());
                 related.addAll(report.warnings.keySet());
                 for(String k:related)button("查看相关模组　"+report.labels.get(k),()->detail(k,""));
-                button("返回模组详情",previous);
+                button(quick?"返回列表":"返回模组详情",previous);
             });
         }
         void addPage(Entry family){
             adding=family;
+            if(inGame&&family==null){
+                if(sourceKind==2)FolderBrowser.openFile(a,"选择 ZIP",UNSUPPORTED,
+                    f->f.getName().toLowerCase(Locale.ROOT).endsWith(".zip"),f->selected(Source.local(f)),()->pick(false));
+                else FolderBrowser.open(a,null,"选择模组文件夹",GearGX::hasResources,
+                    (f,ok)->"请选择含 romfs、romfs_ext 或 exefs 的普通模组目录",f->selected(Source.local(f)),()->pick(true),false);
+                return;
+            }
             page(family==null?"添加模组":"添加版本",family==null?a::finish:()->detail(family.key,""));
             if(family!=null)note("模组名称　"+family.name);
             note("选择普通模组 ZIP 或含 romfs、romfs_ext、exefs 的文件夹。支持日版本体和更新目录。");
@@ -1069,9 +1210,10 @@ public final class GearGX {
             Intent intent=new Intent(folder?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
             if(!folder)intent.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             try{a.startActivityForResult(intent,folder?TREE:PICK);}
-            catch(android.content.ActivityNotFoundException|SecurityException e){message.setText("未找到系统选择器，请使用本机目录");}
+            catch(android.content.ActivityNotFoundException|SecurityException e){toast(a,"未找到系统选择器，请使用本机目录");}
         }
         void document(Uri uri,boolean folder){
+            if(inGame&&modal==null)page("确认添加",()->list(""));
             run("正在读取来源…",()->{
                 Uri doc=folder?DocumentsContract.buildDocumentUriUsingTree(uri,DocumentsContract.getTreeDocumentId(uri)):uri;
                 String name="";
@@ -1091,8 +1233,8 @@ public final class GearGX {
             body.addView(t);return t;
         }
         void selected(Source source){
-            if(source.label.toLowerCase(Locale.ROOT).endsWith(".3gx")){message.setText(UNSUPPORTED);return;}
-            page("确认添加",()->addPage(adding));
+            if(source.label.toLowerCase(Locale.ROOT).endsWith(".3gx")){toast(a,UNSUPPORTED);return;}
+            page("确认添加",inGame&&adding==null?()->list(""):()->addPage(adding));
             note("来源　"+source.label+"\n导入后默认关闭。不会覆盖已有模组。");
             String proposed=source.label.replaceFirst("(?i)\\.zip$","");
             if(title(proposed))proposed="";

@@ -198,6 +198,8 @@ public class GameActivity extends SDLActivity {
         pickRefreshRate();
         GearPowerLog.start(this);
         GearUpdates.resumeGame(this);
+        GameImports.showPaths(this);
+        GearGX.resumePanel(this);
     }
 
     @Override
@@ -411,6 +413,18 @@ public class GameActivity extends SDLActivity {
     public static void showMainSavePath() { GearPaths.pick(0); }
     public static void showExtraSavePath() { GearPaths.pick(1); }
     public static void showTextureFolder() { GearPaths.pick(2); }
+    @Override
+    public void onActivityResult(int code, int result, Intent data) {
+        if (!GearGX.result(this,code,result,data)) super.onActivityResult(code,result,data);
+    }
+    public static void showLibraryBuild() { GameImports.fromGame(5); }
+    public static void showModDetails() { GearGX.fromPanel(0); }
+    public static void toggleGearMod() { GearGX.fromPanel(1); }
+    public static void showModZip() { GearGX.fromPanel(2); }
+    public static void showModFolder() { GearGX.fromPanel(3); }
+    public static void showModConflicts() { GearGX.fromPanel(4); }
+    public static void showModOrder() { GearGX.fromPanel(5); }
+    public static void showModRefresh() { GearGX.fromPanel(6); }
     public static void showBaseFile() { GameImports.fromGame(0); }
     public static void showUpdateFile() { GameImports.fromGame(1); }
     public static void showGameLibrary() { GameImports.fromGame(2); }

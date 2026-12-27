@@ -38,9 +38,10 @@ typedef struct {
     u8 item_bar_drawn, navigation_drawn, tap_pending;
     u8 town_from_subpanel, town_busy_stale, item_bar_seen, item_ammo_drawn;
     u8 map_drawn, map_seen, lock_held;
-    u8 quick_slots_drawn;
+    u8 quick_slots_drawn, world_overlay;  /* formerly padding, SDL thread only */
     u32 quick_panels;
-    u8 skip_held;
+    u8 skip_held, scene, r3_request, world_down;
+    u32 world_start, scene_frame;
 } TouchState;
 
 _Static_assert(sizeof(TouchState) <= 0xa0, "the Gear ELF reserves 160 bytes for touch state");
@@ -98,19 +99,33 @@ static int data_pointer(u32 p) {
 }
 
 #include "gear_jpn_buttons.inc"
+#include "gear_jpn_scene72.inc"
 
 __attribute__((section(".text.gear_hud")))
 void jpn_lock_input(void *ctx, u32 pad, u32 buttons) {
     const u8 *m = memory(ctx);
     const int held = (buttons & gear_target_button) != 0;
-    const int pressed = held && !jpn_touch_data.lock_held;
+    const int r3 = __atomic_exchange_n(&jpn_touch_data.r3_request, 0, __ATOMIC_ACQUIRE);
+    const int pressed = (held && !jpn_touch_data.lock_held) || (r3 && scene_current() == 2);
     jpn_touch_data.lock_held = held;
     const int target = jpn_three_buttons(ctx, pad, buttons, pressed);
     if (!__atomic_load_n(&gear_lock_on, __ATOMIC_RELAXED) || gear_hunt_enemy_address != 0xf12214) {
         jpn_camera_target = 0;
         return;
     }
-    if (!target) return;
+    /* The JP HUD can already have a selection when follow is switched
+     * on. Keep the edge prediction below until the HUD consumes +0x27e.
+     * A tap on the native panel also updates camera+0xed5. */
+    const u32 camera = read32(m, 0x01037c1c);
+    u32 selected = 0;
+    if (!target) {
+        if (m[0x01062ed4 + 0x27e] || !heap(camera)) return;
+        selected = m[camera + 0xed5];
+        if (!selected || selected > 2) {
+            jpn_camera_target = 0;
+            return;
+        }
+    }
     const u32 enemies = read32(m, 0xf12214), table = read32(m, 0xf1a230), control = read32(m, 0xf976b8);
     if (!heap(enemies) || !data_pointer(table) || !heap(control)) return;
     const u32 area = read32(m, control + 0xc90);
@@ -125,7 +140,8 @@ void jpn_lock_input(void *ctx, u32 pad, u32 buttons) {
         ++ordinal;
         const u8 state = m[info + 0x1ca];
         const int dead = state == 0xb || state == 0xe || (state == 0xc && m[info + 0x1cb] == 0xff);
-        if (ordinal > jpn_camera_target && m[info + 0x14c] == area && !dead) {
+        const int match = target ? ordinal > jpn_camera_target : ordinal == selected;
+        if (match && m[info + 0x14c] == area && !dead) {
             jpn_camera_target = ordinal;
             return;
         }
@@ -468,6 +484,7 @@ LOCALE_CODE void jpn_frame_state(void *ctx) {
     gear_game_state.items_wide = gear_game_state.touch_items_wide = quick_wide;
     publish_item_hud(bar);
     publish_map_hud(place == 2 && !menu);
+    scene_publish(!loading && !menu, mode, place, panel);
     if (place == 0 || place == 1) {
         __atomic_store_n(&gear_lock_on, 0, __ATOMIC_RELAXED);
         jpn_camera_target = 0;
@@ -548,6 +565,10 @@ LOCALE_CODE _Bool jpn_touch_event(const TouchEvent *event, const void *screens) 
 
 int jpn_town_touch(int *x, int *y) {
     int original = gear_town_touch(x, y);
+#ifdef GEAR_MENU_LOCALE
+    if (jpn_touch_data.tap_pending) jpn_touch_data.world_down = 0;
+    original = scene_world_touch(x, y, original);
+#endif
     if (jpn_touch_data.tap_pending) {
         jpn_touch_data.tap_pending = 0;
         if (original != 1 && gear_one_screen && japanese()) {
