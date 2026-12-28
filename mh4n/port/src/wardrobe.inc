@@ -2,6 +2,7 @@ namespace looks {
 using namespace wardrobe;
 static bool enabled;
 static gear4g::Index idx;
+static u32 weaponModels[14][32]{}; // Valid models from the checked game index, by weapon type.
 // Build the appearance lookup from this installation's own decompressed code.
 // The native equipment grid supplies text. No names or model table are shipped.
 static bool loadIndex(){
@@ -33,6 +34,7 @@ static bool loadIndex(){
                 if(armor&&!(flags&(1u<<j)))continue;
                 unsigned model=c[o+2*j]+256u*c[o+2*j+1];
                 if(!model||model>999)continue;
+                if(!armor)weaponModels[t-7][model/32]|=1u<<(model%32);
                 char sex=armor?(j?'f':'m'):'*';
                 out<<t<<'\t'<<i<<'\t'<<sex<<'\t';
                 if(armor)out<<sex<<'_';
@@ -59,7 +61,7 @@ struct Transit {
     Looks outfit{},cells{},base{};
     std::array<std::string,6> paths{};
     int slot=-1;
-    u32 owner=0;
+    u32 owner=0,role=0;
 };
 static thread_local Transit transit;
 static thread_local bool resumed=false;
@@ -157,12 +159,57 @@ static void questPiece(RCtx*c,RFunc fn){
         trace(fmt::format("quest part {} model {}",part,c->r[0]));
     }
 }
+// A quest actor is assembled independently from the town preview. Only the
+// local hunter's own slot may supply its visual controller's model number.
+static bool fieldWeapon(RCtx* c){
+    const u32 type=transit.kit[0],model=transit.outfit[0],save=transit.owner;
+    return resumed&&!transit.who.empty()&&type>=7&&type<=20&&model&&model<=999&&
+           model!=transit.base[0]&&c->r[0]==transit.base[0]&&
+           (weaponModels[type-7][model/32]&(1u<<(model%32)))&&
+           valid(save)&&rd32(c,ITEM_BOX_OWNER)==save&&transit.role&&rd32(c,save+0x58)==transit.role;
+}
+static bool fieldController(RCtx* c,u32 p,u32 control){
+    const u32 players=rd32(c,0xf98f08);
+    if(!valid(players)||rd8(c,control+0x2b)!=1||rd8(c,control+0x5a)==1)return false;
+    const u32 number=rd8(c,control+0x2f);
+    if(number>=4)return false;
+    const u32 hunter=rd32(c,players+0xa98+4*number);
+    if(!valid(hunter)||c->r[6]!=hunter+0xe30)return false;
+    const u32 m=rd32(c,hunter+0xe30),body=c->r[4];
+    if(!valid(m)||p!=m+0x1c0||rd8(c,m+0x33)!=number||
+       (body!=m+0x5bf8&&body!=m+0x6cf0)||rd32(c,body+0xe28)!=hunter)return false;
+    // 0xadf978 publishes the resolved class+model before 0xadf9e0 attaches
+    // slot 7/8. Read the actual attachment, never infer a second component.
+    const u32 slot=body==m+0x5bf8?7:8;
+    const u32 packed=rd32(c,players+0x18+number*0x2a0+0x218+4*slot);
+    if(packed!=((u32(rd8(c,m+0x31))<<24)|transit.outfit[0]))return false;
+    for(int j=0;j<20;j+=4)
+        if(rd32(c,m+0x5c+j)!=rd32(c,transit.owner+0x5c+j))return false;
+    for(int j=0;j<168;++j){
+        const u32 offset=j<28?0x1c0+j:0x70+j-28;
+        if(rd8(c,m+offset)!=transit.kit[j]||rd8(c,transit.owner+0x98+j)!=transit.kit[j])return false;
+    }
+    return true;
+}
 static void modelHook(RCtx* c,RFunc original){
     const u32 lr=c->r[14],p=c->r[1];
     original(c);
-    if(enabled&&transit.outfit[0]&&((lr==0xbaa7f4&&valid(c->r[4])&&rd32(c,c->r[4]+0x460)==p-0x32)||
-       ((lr==0xae2608||lr==0xae271c)&&c->r[6]==p-0x32))&&fieldKit(c,p-0x32)&&c->r[0]==transit.base[0]){
-        c->r[0]=transit.outfit[0];trace(fmt::format("quest weapon {}",c->r[0]));return;
+    if(enabled&&transit.outfit[0]&&(lr==0xbaa7f4||lr==0xae2608||lr==0xae271c||lr==0x2d1fec)&&fieldWeapon(c)){
+        const u32 control=rd32(c,0xf976b8);
+        if(valid(control)){
+            if(lr==0x2d1fec){
+                if(fieldController(c,p,control)){c->r[0]=transit.outfit[0];return;}
+            }else{
+                const u32 data=p-0x32;
+                // 0x2ac2fc returns +0xa8 for the local player; +0x30c is its
+                // temporary record. Do not dress a namesake in another slot.
+                const bool local=data==control+0xa8||data==control+0x30c;
+                const bool requested=lr==0xbaa7f4
+                    ?valid(c->r[4])&&rd32(c,c->r[4]+0x460)==data
+                    :c->r[6]==data&&c->r[8]<4&&c->r[8]==rd8(c,control+0x2f);
+                if(local&&requested&&fieldKit(c,data)){c->r[0]=transit.outfit[0];return;}
+            }
+        }
     }
     if(!enabled||!s.bound||s.blocked||!s.next[0])return;
     const u32 m=s.obj;
@@ -318,7 +365,7 @@ static void frame(RCtx* c){
             if(++drift==6){trace("model drift");issue(c,s.live);drift=0;}
         }else drift=0;
         if(!s.awaiting&&(transit.kit!=k||transit.outfit!=s.live||transit.cells!=s.source||transit.slot!=s.slot||transit.who!=roleKey(c))){
-            transit={roleKey(c),k,s.live,s.source,s.base,s.paths,s.slot,s.save};
+            transit={roleKey(c),k,s.live,s.source,s.base,s.paths,s.slot,s.save,s.id};
             trace(fmt::format("carry slot {} targets {} {} {} {} {} {}",s.slot+1,target(0),target(1),target(2),target(3),target(4),target(5)));
         }
     }
