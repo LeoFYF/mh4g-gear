@@ -20,6 +20,7 @@ from gear_native_brand import _code, _immediate, patch_runtime_messages
 from gear_public_locale import locale_sources
 import gear_vertex_cache_host
 import gear_sections
+import gear_load74
 
 OFFICIAL_HOST_SHA256 = "34535a88ddb0da92727577b500a80103896ec8b752594ae0e087e5d7d2195849"
 PAGE = 0x4000
@@ -312,7 +313,7 @@ def _layout(data: bytearray, locate=identity) -> bytes:
     return struct.pack(f"<{len(instructions)}I", *instructions) + table
 
 
-def _append_executable_segment(data: bytearray, payload: bytes, state=STATE) -> None:
+def _append_executable_segment(data: bytearray, payload: bytes, state=STATE, size=STATE_BYTES) -> None:
     """Keep the original VMAs. Map the new headers together with the RX adapter."""
     phoff, = struct.unpack_from("<Q", data, 32)
     entsize, count = struct.unpack_from("<HH", data, 54)
@@ -321,8 +322,8 @@ def _append_executable_segment(data: bytearray, payload: bytes, state=STATE) -> 
     headers = [list(struct.unpack_from("<II6Q", data, phoff+i*entsize)) for i in range(count)]
     if headers[0][0] != 6 or headers[3][0:2] != [1, 6] or headers[3][3]+headers[3][6] != state:
         raise ValueError("unexpected official ELF writable segment")
-    headers[3][6] += STATE_BYTES
-    if ((state + STATE_BYTES + PAGE - 1) & -PAGE) > SEGMENT:
+    headers[3][6] += size
+    if ((state + size + PAGE - 1) & -PAGE) > SEGMENT:
         raise ValueError("official callback writable state overlaps executable segment")
     offset = (len(data)+PAGE-1) & -PAGE
     # Some Android native bridges require the program table in the first page.
@@ -387,7 +388,14 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
 
     with tempfile.TemporaryDirectory() as temp:
         sources = locale_sources(Path(temp), menu_font, version) if menu_font else ()
-        code, symbols = linked_callbacks(llvm_bin, official_linker_script(bool(sources), locate), sources)
+        measure = bool(profile and sources and version is not None and version >= 74)
+        linker = official_linker_script(bool(sources), locate)
+        if measure:
+            if locate(STATE) != 0xd5b1a0:
+                raise ValueError("unexpected writable state for diagnostics")
+            linker = gear_load74.LINK + linker
+            sources = (*sources, SCRIPTS / "gear_load74.c")
+        code, symbols = linked_callbacks(llvm_bin, linker, sources)
     if profile and sources:
         # 1.0.2.5 Interpreter::Run. A nested guest BL can bypass the translated entry hook.
         _patch_branch(data, 0x70FFBC, 0x9400CE25, symbols["gear_box_step"], True)
@@ -416,6 +424,8 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
                 _patch_startup_credits(data, symbols)
                 if version >= 72:
                     gear_sections.install(data, symbols, _patch_branch)
+                if measure:
+                    gear_load74.install(data, symbols, _patch_branch)
                 hook(0x60DB88, 0xD10243FF, symbols["mh4g_texture_rows"])
         hook(0x591D94, 0xB0FFDD69, locate(0x591EB0))  # Skip the redundant Import save row.
         hook(0x5968AC, 0xB0003853, locate(0x59693C))  # Preserve startup credits and manually opened cards.
@@ -498,5 +508,5 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         # The embedded font can be used even if the device has no stock sans path.
         hook(0x52DB2C, 0x3600017A, locate(0x52DB58))
         _code(data, locate(0x52DB54), "3700011a", "d503201f")
-    _append_executable_segment(data, payload, locate(STATE))
+    _append_executable_segment(data, payload, locate(STATE), 0xe50 if measure else STATE_BYTES)
     return bytes(data)

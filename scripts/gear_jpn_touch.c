@@ -505,6 +505,12 @@ LOCALE_CODE void jpn_frame_state(void *ctx) {
     jpn_touch_data.map_drawn = 0;
     jpn_touch_data.navigation_drawn = 0;
     gear_unlock_mutex(&game_state_mutex);
+#ifdef GEAR_LOAD74
+    extern void load74_scene(int, int, int, int, int, int, int, int);
+    const u32 finish = scene == 0x00e45074 ? read32(m, area + 0x48) : 0;
+    load74_scene(place, loading, !!hunter, !menu, panel, mode,
+                 place == 2 && m[0x0106317c] == 2, finish > 0 && finish < 0x100);
+#endif
 }
 
 /* Keep the move actually applied by the renderer, including the active layout rule. */

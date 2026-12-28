@@ -31,6 +31,8 @@ def linked_callbacks(llvm_bin, linker_script=None, locale_sources=()):
         elf = obj.with_suffix(".elf")
         out = obj.with_suffix(".bin")
         menu_defines = ["-DGEAR_MENU_LOCALE"] if locale_sources else []
+        if any(source.name == "gear_load74.c" for source in locale_sources):
+            menu_defines.append("-DGEAR_LOAD74")
         subprocess.run([tool("clang"), "--target=aarch64-linux-android29", "-c", *menu_defines,
                         SCRIPTS / "gear_jpn_menu.S", "-o", obj], check=True)
         objects = [obj, touch, aids]
