@@ -20,7 +20,7 @@ from pathlib import Path
 from gear_settings_android_zh import COMMON, SCREENS, localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 77
+APK_VERSION_CODE = 78
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -58,6 +58,12 @@ def wire(text):
 .end method
 """
     text += """
+.method public static editTouchDials()V
+    .locals 0
+    invoke-static {}, Lcom/mh4u/port/TouchDials;->edit()V
+    return-void
+.end method
+
 .method public static toggleTouchDials()V
     .locals 0
     invoke-static {}, Lcom/mh4u/port/TouchDials;->toggle()V
@@ -592,7 +598,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("TouchDials","GesturePad","TowerPanel", "PadEditor", "PadBridge", "SaveBrowse", "SaveBrowseSearch", "GearPaths", "OriginalQuests", "PathRules", "GearGX", "GearList", "BoxMod", "BoxUi", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
+    keep = ("TouchDials","GesturePad","DialEditor","NativeItemIcons","TowerPanel", "PadEditor", "PadBridge", "SaveBrowse", "SaveBrowseSearch", "GearPaths", "OriginalQuests", "PathRules", "GearGX", "GearList", "BoxMod", "BoxUi", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
             "GearUpdates", "GearVersion", "CheatVariables", "CodeVariants") + REPORT_CLASSES
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
@@ -686,6 +692,7 @@ def main():
             output.writestr("assets/wardrobe.menu", (ROOT / "box" / "wardrobe.menu").read_bytes().replace(b"\r\n", b"\n"),
                             compress_type=zipfile.ZIP_DEFLATED)
             output.writestr("assets/" + RELEASE_NOTES.name, notes, compress_type=zipfile.ZIP_DEFLATED)
+            output.writestr("assets/dial-icons.tsv", (RELEASE_NOTES.parent / "dial-icons.tsv").read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
             output.writestr("assets/dial-items.tsv", (RELEASE_NOTES.parent / "dial-items.tsv").read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
             quests = (RELEASE_NOTES.parent / "original-quests.zip").read_bytes()
             if hashlib.sha256(quests).hexdigest() != "67032f32591931ffb3a9c83c662bcef6ebcedc5c13dc37614c839db972578d36":

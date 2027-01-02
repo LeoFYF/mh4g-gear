@@ -178,6 +178,14 @@ static void draw_grid_marks(Rect top,u64 bits){
 void mh4g_touch_frame(int w, int h, const UiScreens *screens, _Bool controller, void *input) {
     stock_touch_frame(w, h, screens, controller, input);
 #ifdef GEAR_LOAD74
+    Dial92 *d = dial92();
+    if (d && screens && w>0 && h>0 && READ92(d->enabled)) {
+        Rect t = screens->top;
+        SET92(d->top[0],(int)(t.x * 1000000.f / w));
+        SET92(d->top[1],(int)(t.y * 1000000.f / h));
+        SET92(d->top[2],(int)(t.w * 1000000.f / w));
+        SET92(d->top[3],(int)(t.h * 1000000.f / h));
+    }
     dial92_frame(input,mh4g_screen_state.editing);
 #endif
     Editor *s = &mh4g_screen_state;

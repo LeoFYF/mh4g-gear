@@ -172,6 +172,97 @@ static int contains(u32 hash, const u32 *values, u32 count) {
     return first < count && values[first] == hash;
 }
 
+#ifdef GEAR_LOAD74
+extern float gear_top_aspect;
+extern void one_object(void *, u32, u32, u32, u32);
+
+/* JP 1.2 uses a 400 x 240 top target even with wide_render set. The 3D
+ * projection is handled separately. Never enlarge the original UI beyond
+ * its canvas, or apply the change to the physical lower screen. */
+static LOCALE_CODE float menu78_width(void) {
+    const float a = gear_top_aspect;
+    return gear_one_screen && japanese() && a > 400.f / 240.f && a <= 4.f
+        ? (400.f / 240.f) / a : 1.f;
+}
+
+enum { UI78_AUTO, UI78_LEFT, UI78_RIGHT, UI78_CENTRE, UI78_EDITABLE };
+static LOCALE_CODE int menu78_hud(u32 h) {
+    /* HUD_OBJECTS and HUD_GROUPS in hooks.cpp. A unit is a group, not an
+     * individual sprite: stamina fills, weapons and party markers stay aligned. */
+    static const u32 ids[] = {
+        0x2e7fa61d,0xd07f4aa2,0x8293d551,0xbd56507d,0xff5a1702,0xb2da1296,0x138be89e,
+        0x8ac1ccc4,0xfdc6fc52,0x64cfade8,0x13c89d7e,0x4639c2c3,0x60497133,0x174e41a5,
+        0x892ad406,
+        0x8d5c9685,0x74edbe16,0x836f2760,0x33733fb2,0x7f2f0061,0xed4909b6,0x9a4e3920,
+        0x363b1363,0x60e2cd34,0xaf07386b,0x506257b6,0x4c5c38e3,0xfbc91cf3,0x81f165c8,0xffc7e011,
+        0xee8ca3bf,0x4273292c, /* ui204_virus, ui222_point */
+        0xd2cb6311,0xa5cc5387,0x3cc5023d,0x4bc232ab,0xd5a6a708,0x7b56fb37 /* ui005 talk/chat */
+    };
+    static const u32 centred[] = {
+        0x8878d042,0xa8c69976,0x07e3ccfc,0x107c81aa, /* grab, fish, mount, stamp */
+        0xa4d1419a,0x3ad85dab,0xf87f1b04,0x4ddf6d3d, /* ui220 yes/no */
+        0x3f740df5,0xf6725d35,0x39f1c4c4,0x81756da3  /* ui221 yes/no */
+    };
+    for (u32 i=0; i<sizeof(ids)/sizeof(ids[0]); ++i) if (h==ids[i]) return UI78_LEFT;
+    for (u32 i=0; i<sizeof(centred)/sizeof(centred[0]); ++i) if (h==centred[i]) return UI78_CENTRE;
+    if (h==0x42a3e03d) return UI78_RIGHT; /* target */
+    if (h==0x1833e2c8 || h==0x3c598c15 || h==0x18afcc8c || h==0xd329c787 || h==0x68dbff2a)
+        return UI78_EDITABLE;
+    if ((gear_map_presence[(h & 0xffff) >> 3] & (1u << (h & 7))) &&
+        (contains(h,gear_map_area,gear_map_area_count) ||
+         contains(h,gear_map_whole,gear_map_whole_count) ||
+         contains(h,gear_map_icons,gear_map_icons_count))) return UI78_EDITABLE;
+    return UI78_AUTO;
+}
+
+static LOCALE_CODE void copy78_layout(void *ctx,u32 object,u32 draw,u32 constants,
+                                     float k,float anchor,const Move *editor) {
+    u8 *m = memory(ctx);
+    /* Restore a previous group's private constants via OneScreen's original
+     * no-placement path. This never writes the screen selector in cDraw. */
+    one_object(ctx,object,draw,constants,7);
+    const u32 block = read32(m,draw+0x824);
+    const u32 shader = read32(m,draw+8);
+    const u32 layout = shader ? read32(m,shader+0x614) : 0;
+    if (!block || (block&3) || block>0xffffff80u || !layout || read16(m,layout+0x14)<32) {
+        one_object(ctx,object,draw,constants,0);
+        if (editor && editor->scale!=1.f) gear_apply_move(ctx,object,draw,editor);
+        return;
+    }
+    /* sLayout's 3DS projection is rotated. Width is row 1 of the second
+     * matrix, including its translation. Let OneScreen copy and cache this
+     * projection with the ORIGINAL authored scale/offset, then restore the
+     * source before returning. No accumulating rescale across groups. */
+    float *row = (float *)(m+block)+17;
+    float saved[4];
+    for (int i=0;i<4;++i) { saved[i]=row[4*i]; row[4*i]=saved[i]*k; }
+    if (!editor) one_object(ctx,object,draw,constants,0);
+    if (editor || read32(m,draw+0x824)==block) {
+        /* The native copy cache keys on scale/tx/ty. Include the anchor
+         * correction in tx to keep left, right and centred copies distinct. */
+        Move move=editor ? *editor : (Move){1.f,0.f,0.f};
+        move.x+=(1.f/k-1.f)*anchor;
+        gear_apply_move(ctx,object,draw,&move);
+    }
+    for (int i=0;i<4;++i) row[4*i]=saved[i];
+}
+
+LOCALE_CODE void jpn_layout78(void *ctx, u32 object, u32 draw, u32 constants, u32 screen) {
+    const float k=screen ? 1.f : menu78_width();
+    const int kind=k==1.f ? UI78_AUTO : menu78_hud(read32(memory(ctx),object));
+    if (k==1.f || kind==UI78_EDITABLE ||
+        (kind==UI78_AUTO && gear_game_state.place>0 && gear_game_state.menu!=1 &&
+         !jpn_touch_data.navigation_drawn)) {
+        one_object(ctx,object,draw,constants,screen);
+        return;
+    }
+    const float anchor=kind==UI78_LEFT ? -200.f : kind==UI78_RIGHT ? 200.f : 0.f;
+    copy78_layout(ctx,object,draw,constants,k,anchor,(const Move*)0);
+}
+#else
+static float menu78_width(void) { return 1.f; }
+#endif
+
 __attribute__((section(".text.gear_hud")))
 void jpn_move_hud(void *ctx, u32 object, u32 draw, u32 constants, u32 screen) {
     if (screen != 0) return;
@@ -204,9 +295,16 @@ void jpn_move_hud(void *ctx, u32 object, u32 draw, u32 constants, u32 screen) {
         return;
     }
     const float scale = gear_hud_size * (map ? gear_map_hud_size : gear_item_hud_size);
-    if (scale != 1.0f) {
+    const float k = menu78_width();
+    if (scale != 1.0f || k != 1.f) {
         const Move move = {scale, (1.0f - scale) * (200.0f + dx),
                           (1.0f - scale) * ((map ? -120.0f : 120.0f) + dy)};
+#ifdef GEAR_LOAD74
+        if (k!=1.f) {
+            copy78_layout(ctx,object,draw,constants,k,200.f+dx,&move);
+            return;
+        }
+#endif
         gear_apply_move(ctx, object, draw, &move);
     }
 }
@@ -270,6 +368,7 @@ static void publish_map_hud(int hunting) {
     const int whole = jpn_touch_data.map_seen == 2;
     const float dx = gear_map_hud_dx, dy = gear_map_hud_dy;
     const float scale = gear_hud_size * gear_map_hud_size;
+    const float width_scale = scale * menu78_width();
     const float right = 400 + dx;
     HudPart *part = &gear_game_state.hud[4];
     part->seen = jpn_touch_data.map_seen != 0;
@@ -280,9 +379,9 @@ static void publish_map_hud(int hunting) {
     part->scale = scale;
     part->anchor[0] = right / 400;
     part->anchor[1] = dy / 240;
-    part->rect[0] = (right - (whole ? 128 : 100) * scale) / 400;
+    part->rect[0] = (right - (whole ? 128 : 100) * width_scale) / 400;
     part->rect[1] = (dy + (whole ? 16 : 44) * scale) / 240;
-    part->rect[2] = (right - (whole ? 0 : 33) * scale) / 400;
+    part->rect[2] = (right - (whole ? 0 : 33) * width_scale) / 400;
     part->rect[3] = (dy + (whole ? 144 : 121) * scale) / 240;
 }
 
@@ -290,6 +389,7 @@ __attribute__((section(".text.gear_hud"), noinline))
 static void publish_item_hud(int bar) {
     const float dx = gear_item_hud_dx, dy = gear_item_hud_dy;
     const float scale = gear_hud_size * gear_item_hud_size;
+    const float width_scale = scale * menu78_width();
     // jpn_frame uses the native 400x240 layout. The frontend maps the
     // normalized coordinates to the selected display aspect ratio.
     const float width = 400.0f, right = width + dx, bottom = 240.0f + dy;
@@ -304,15 +404,15 @@ static void publish_item_hud(int bar) {
     part->scale = scale;
     part->anchor[0] = right / width;
     part->anchor[1] = bottom / 240.0f;
-    part->rect[0] = (right - (ammo ? 131.0f : 127.0f) * scale) / width;
+    part->rect[0] = (right - (ammo ? 131.0f : 127.0f) * width_scale) / width;
     part->rect[1] = (bottom - (ammo ? 61.0f : 47.0f) * scale) / 240.0f;
-    part->rect[2] = (right - (ammo ? 10.0f : 22.0f) * scale) / width;
+    part->rect[2] = (right - (ammo ? 10.0f : 22.0f) * width_scale) / width;
     part->rect[3] = (bottom - scale) / 240.0f;
     gear_game_state.top_width = 400;
     gear_game_state.item_bar_shown = bar;
-    gear_game_state.item_bar[0] = unit((right - 127.0f * scale) / width);
+    gear_game_state.item_bar[0] = unit((right - 127.0f * width_scale) / width);
     gear_game_state.item_bar[1] = unit((bottom - 47.0f * scale) / 240.0f);
-    gear_game_state.item_bar[2] = unit((right - 22.0f * scale) / width);
+    gear_game_state.item_bar[2] = unit((right - 22.0f * width_scale) / width);
     gear_game_state.item_bar[3] = unit(part->rect[3]);
 }
 #endif
@@ -544,7 +644,11 @@ LOCALE_CODE _Bool jpn_touch_event(const TouchEvent *event, const void *screens) 
     const Finger *finger = gear_find_finger(event->finger_id);
     if (finger && finger->kind == 3 && !finger->moved && !finger->done &&
         gear_ticks_ns() - finger->down_at < 300000000 && gear_top_rect.w > 0 && gear_top_rect.h > 0) {
-        const float x = 400 * (finger->down_x - gear_top_rect.x) / gear_top_rect.w;
+        float x = 400 * (finger->down_x - gear_top_rect.x) / gear_top_rect.w;
+#ifdef GEAR_LOAD74
+        /* Undo the outer projection before undoing the group's placement. */
+        x = 200.f + (x - 200.f) / menu78_width();
+#endif
         const float y = 240 * (finger->down_y - gear_top_rect.y) / gear_top_rect.h;
         /* Native bottom-screen bounds of the quest lists and the three buttons. */
         static const float bounds[5][4] = {

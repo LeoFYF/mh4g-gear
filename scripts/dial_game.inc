@@ -16,6 +16,7 @@ static LOCALE_CODE void publish92(void *ctx,int drawn){
  SET92(s->drawn,drawn);
  __atomic_fetch_add(&s->seq,1,__ATOMIC_ACQ_REL);
  for(int i=0;i<50;i++)SET92(s->shown[i],out[i]);
+ for(int i=0;i<4;i++)SET92(s->bar[i],(int)(gear_game_state.item_bar[i]*1000000.f));
  __atomic_fetch_add(&s->seq,1,__ATOMIC_RELEASE);
  if(out[2])SET92(s->ack,out[2]);
 }

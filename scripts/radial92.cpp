@@ -11,7 +11,7 @@ BRIDGE92(void,mode)(JNIEnv*,jclass,jboolean enabled,jboolean ready){
 }
 BRIDGE92(void,press)(JNIEnv*,jclass,jint mask){
  if (!READ92(pool.ready)||!READ92(pool.active)) mask=0;
- mask &= 0xd03;
+ mask &= 0x30f03;
  int last=__atomic_exchange_n(&pool.held,mask,__ATOMIC_ACQ_REL);
  if (mask && mask!=last)SET92(pool.pending,mask);
 }
@@ -23,14 +23,18 @@ BRIDGE92(jint,sample)(JNIEnv*e,jclass,jintArray dest){
  timespec now{};clock_gettime(CLOCK_MONOTONIC,&now);
  SET92(pool.heartbeat,(unsigned long long)now.tv_sec*1000000000ull+now.tv_nsec);
  if (!READ92(pool.active)||!READ92(pool.enabled)||!READ92(pool.ready))return 0;
- if(!dest||e->GetArrayLength(dest)<50)return 0;
- int tmp[50];
+ if(!dest||e->GetArrayLength(dest)<58)return 0;
+ int tmp[58];
  for(int pass=0;pass<3;pass++){
   int n=READ92(pool.seq);
   if(n&1)continue;
   for(int i=0;i<50;i++)tmp[i]=READ92(pool.shown[i]);
+  for(int i=0;i<4;i++){
+   tmp[50+i]=READ92(pool.bar[i]);
+   tmp[54+i]=READ92(pool.top[i]);
+  }
   if(READ92(pool.seq)==n){
-   e->SetIntArrayRegion(dest,0,50,tmp);return 1;
+   e->SetIntArrayRegion(dest,0,58,tmp);return 1;
   }
  }
  return 2;

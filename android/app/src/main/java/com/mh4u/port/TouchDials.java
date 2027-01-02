@@ -21,7 +21,7 @@ public final class TouchDials extends FrameLayout implements Runnable {
     private final GesturePad pad;
     private final Wheel wheel;
     private boolean enabled,running,active,focused;
-    private final int[] snapshot=new int[50];
+    private final int[] snapshot=new int[58];
     private static SharedPreferences pref(Context c){return c.getSharedPreferences("touch_experiments",0);}
     public static void start(Activity a){
         try {
@@ -44,6 +44,11 @@ public final class TouchDials extends FrameLayout implements Runnable {
         mode(t.enabled,false);
         if(t.getParent() instanceof ViewGroup)((ViewGroup)t.getParent()).removeView(t);
     }
+    public static void edit(){
+        Activity a=SDLActivity.getContext();
+        if(a!=null)a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed())DialEditor.show(a);});
+    }
+    private int attackMask;
     public static void toggle(){
         Activity a=SDLActivity.getContext();
         if(a==null)return;
@@ -58,7 +63,7 @@ public final class TouchDials extends FrameLayout implements Runnable {
     }
     private TouchDials(Context c){
         super(c);setWillNotDraw(false);setMotionEventSplittingEnabled(true);
-        pad=new GesturePad(c,TouchDials::press);
+        pad=new GesturePad(c,m->{attackMask=m;press(m);});
         wheel=new Wheel(c);
         addView(pad,new FrameLayout.LayoutParams(-1,-1));
         addView(wheel,new FrameLayout.LayoutParams(-1,-1));
@@ -86,7 +91,7 @@ public final class TouchDials extends FrameLayout implements Runnable {
                 TouchDials.this.getLocationOnScreen(origin);
                 getLocationOnScreen(frame);
                 canvas.save();canvas.translate(origin[0]-frame[0],origin[1]-frame[1]);
-                if(wheel.finger<0)pad.draw(canvas);
+                if(!wheel.open)pad.draw(canvas);
                 wheel.draw(canvas);
                 canvas.restore();
             }
@@ -142,40 +147,44 @@ public final class TouchDials extends FrameLayout implements Runnable {
 
     static final class Dial {
         int page,sector=-1,turns;
-        double last,total;
-        boolean tracking;
-        void cancel(){total=0;tracking=false;sector=-1;turns=0;}
-        // Screen Y grows down. Unwrap at the left seam, cancel backtracking.
-        void move(double angle,int pages){
-            if(tracking){
-                double d=angle-last;
-                if(d>Math.PI)d-=Math.PI*2;
-                if(d< -Math.PI)d+=Math.PI*2;
-                if(Math.abs(d)<Math.PI*.68)total+=d;
-                if(Math.abs(total)>=Math.PI*2-1e-6){
-                    int step=total>0?1:-1;
-                    total-=step*Math.PI*2;
-                    page=(page+pages+step)%pages;turns++;
-                }
+        double last=Double.NaN;
+        boolean armed=true;
+        void cancel(){sector=-1;last=Double.NaN;armed=true;}
+        void move(double a,int pages){
+            // Angle from twelve o'clock, positive to the right. Only a crossing
+            // near the top can turn the page; do not count motion at six o'clock.
+            if(!Double.isNaN(last)&&Math.abs(a-last)>Math.PI/2)last=Double.NaN;
+            if(armed&&pages>1&&!Double.isNaN(last)&&
+               ((last<0&&a>=0)||(last>0&&a<=0))&&Math.max(Math.abs(last),Math.abs(a))<=Math.PI/2){
+                page=(page+pages+(a>last?1:-1))%pages;
+                turns++;armed=false;
             }
-            tracking=true;last=angle;
-            sector=((int)Math.floor((angle+Math.PI/2)*4/Math.PI+.5)+8)%8;
+            if(Math.abs(a)>Math.PI/18)armed=true;
+            last=a;
+            sector=((int)Math.floor(a*4/Math.PI+.5)+8)%8;
         }
     }
-    static final class Wheel extends View {
+    final class Wheel extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint image=new Paint();
+        final RectF ring=new RectF(),dst=new RectF();
         final String[] names=new String[1937];
-        int[] items=new int[50];
-        int finger=-1;
-        float x,y,r;
+        final int[] items=new int[58];
         final Dial dial=new Dial();
+        NativeItemIcons icons;
+        int finger=-1;
+        float x,y,r,bx,by,bw,bh,downX,downY;
+        final RectF bar=new RectF();
+        final Path marker=new Path();
+        boolean open,fromBar,dragging,consume;
         Wheel(Context c){
             super(c);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);
-            setContentDescription("八格道具罗盘。顺时针一圈翻到下一页，逆时针返回，滑回中心取消。");
+            setContentDescription("点击道具栏打开八格罗盘，从左向右滑过顶部翻到下一页，反向返回，滑回中心取消。");
         }
         void load(){
             if(names[0]!=null)return;
             names[0]="";
+            icons=new NativeItemIcons(getContext(),()->{if(layer!=null)layer.invalidate();});
             try(BufferedReader b=new BufferedReader(new InputStreamReader(getContext().getAssets().open("dial-items.tsv"),"UTF-8"))){
                 String line;
                 while((line=b.readLine())!=null){
@@ -188,72 +197,126 @@ public final class TouchDials extends FrameLayout implements Runnable {
         int pages(){return Math.max(1,(items[0]+7)/8);}
         void receive(int[] list){
             if(Arrays.equals(items,list))return;
-            if(finger>=0 && (list[3]!=1||list[0]!=items[0]||!Arrays.equals(Arrays.copyOfRange(items,4,50),Arrays.copyOfRange(list,4,50))))reset();
-            System.arraycopy(list,0,items,0,50);
+            if(open){
+                boolean changed=list[3]!=1||list[0]!=items[0];
+                for(int i=4;i<58&&!changed;i++)changed=list[i]!=items[i];
+                if(changed)reset();
+            }
+            System.arraycopy(list,0,items,0,58);
             if(items[0]>0)load();
             if(dial.page>=pages())dial.page=0;
-            invalidate();
+            place(getWidth(),getHeight());invalidate();
         }
-        void reset(){finger=-1;dial.cancel();invalidate();}
+        void reset(){finger=-1;open=fromBar=dragging=false;dial.cancel();invalidate();}
         @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
-            reset();r=Math.min(h*.165f,w*.111f);x=w*.815f;y=h*.758f;
+            reset();place(w,h);
         }
-        int item(int at){return at>=0 && at<8&&dial.page*8+at<items[0]?items[4+dial.page*8+at]:0;}
+        void place(int w,int h){
+            float left=items[54]*.000001f*w,top=items[55]*.000001f*h;
+            float sw=items[56]*.000001f*w,sh=items[57]*.000001f*h;
+            if(sw<=0||sh<=0){sw=w;sh=h;left=top=0;}
+            float x1=items[50]*.000001f,x2=items[52]*.000001f;
+            float y1=items[51]*.000001f,y2=items[53]*.000001f;
+            if(x2<=x1||y2<=y1){x1=.6825f;x2=.945f;y1=193/240f;y2=239/240f;}
+            bx=left+sw*(x1+(x2-x1)*56/105);
+            by=top+sh*(y1+(y2-y1)*15/46);
+            bw=Math.max(h*.055f,sw*(x2-x1)*.21f);
+            bh=Math.max(h*.052f,sh*(y2-y1)*.42f);
+            float padY=(y2-y1)*sh*.15f;
+            bar.set(left+x1*sw-padY,top+y1*sh-padY,left+x2*sw+padY,top+y2*sh+padY);
+            r=Math.min(h*.24445f,w*.245f);
+            x=Math.max(r*1.08f,Math.min(w-r*1.08f,bx+r*.48f));
+            y=Math.max(r*1.1f,Math.min(h-r*1.08f,by-r*.72f));
+            ring.set(x-r,y-r,x+r,y+r);
+        }
+        int item(int at){return at>=0&&at<8&&dial.page*8+at<items[0]?items[4+dial.page*8+at]:0;}
+        void track(float px,float py){
+            if(fromBar&&!dragging&&Math.hypot(px-downX,py-downY)<r*.10)return;
+            dragging=true;
+            double dx=px-x,dy=py-y,d=Math.hypot(dx,dy)/r;
+            if(d<.265||d>1.17){dial.cancel();return;}
+            int before=dial.turns;
+            dial.move(Math.atan2(dx,-dy),pages());
+            if(dial.turns!=before)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
         @Override public boolean onTouchEvent(MotionEvent e){
             int a=e.getActionMasked(),at=e.getActionIndex();
-            if(a==MotionEvent.ACTION_CANCEL){reset();return true;}
+            if(a==MotionEvent.ACTION_CANCEL){reset();consume=false;return true;}
             if(a==MotionEvent.ACTION_DOWN){
-                if(items[0]<=0||items[3]!=1||Math.hypot(e.getX()-x,e.getY()-y)>r*.40)return false;
-                finger=e.getPointerId(0);dial.cancel();invalidate();return true;
+                consume=false;
+                if(items[3]!=1||r<=0)return false;
+                downX=e.getX();downY=e.getY();fromBar=!open;
+                if(fromBar){
+                    if(pad.hit(downX,downY))return false;
+                    if(Math.abs(downX-bx)>bw||Math.abs(downY-by)>bh){
+                        consume=bar.contains(downX,downY);return consume;
+                    }
+                    if(items[0]<1||attackMask!=0){consume=true;return true;}
+                }else if(Math.hypot(downX-x,downY-y)>r*1.17){
+                    reset();return true;
+                }
+                open=true;finger=e.getPointerId(0);dial.cancel();dragging=false;
+                if(!fromBar)track(downX,downY);
+                invalidate();return true;
             }
-            if(finger<0)return false;
+            if(consume)return true;
+            if(finger<0)return open;
             int i=e.findPointerIndex(finger);
-            if(i<0){reset();return false;}
-            float dx=e.getX(i)-x,dy=e.getY(i)-y;
-            double dist=Math.hypot(dx,dy)/r;
-            if(dist<.36||dist>2.15)dial.cancel();
-            else{
-                int old=dial.turns;
-                dial.move(Math.atan2(dy,dx),pages());
-                if(dial.turns!=old&&pages()>1)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            }
+            if(i<0){reset();return true;}
+            for(int n=0;n<e.getHistorySize();n++)track(e.getHistoricalX(i,n),e.getHistoricalY(i,n));
+            track(e.getX(i),e.getY(i));
             if((a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP)&&e.getPointerId(at)==finger){
+                finger=-1;
+                if(fromBar&&!dragging){fromBar=false;return true;}
                 int packed=item(dial.sector);reset();
                 if(packed>0){if(serial==Integer.MAX_VALUE)serial=0;pick(packed,++serial);}
             }
             invalidate();return true;
         }
-        void circle(Canvas c,float cx,float cy,float rad,boolean lit){
-            p.setStyle(Paint.Style.FILL);p.setColor(lit?0xf295510c:0xcd21170d);c.drawCircle(cx,cy,rad,p);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,r*.019f));p.setColor(lit?0xffffed95:0xffbe9754);c.drawCircle(cx,cy,rad,p);
-            p.setStyle(Paint.Style.FILL);
-        }
-        void text(Canvas c,String name,float cx,float cy,float size,float width){
-            p.setColor(0xffffeab5);p.setTextSize(size);float len=p.measureText(name);
-            if(len>width)p.setTextSize(size*width/len);
-            c.drawText(name,cx,cy-(p.ascent()+p.descent())/2,p);
+        void text(Canvas c,String t,float cx,float cy,float size,float width,int col){
+            p.setStyle(Paint.Style.FILL);p.setTextSize(size);
+            float len=p.measureText(t);if(len>width)p.setTextSize(size*width/len);
+            float b=cy-(p.ascent()+p.descent())*.5f;
+            p.setColor(0xd0180e05);c.drawText(t,cx+r*.006f,b+r*.01f,p);
+            p.setColor(col);c.drawText(t,cx,b,p);
         }
         @Override public void onDraw(Canvas c){
-            if(items[3]!=1||items[0]<1||r<=0)return;
-            boolean open=finger>=0;
-            if(open){
-                for(int i=0;i<8;i++){
-                    double a=i*Math.PI/4;
-                    float cx=x+r*(float)Math.sin(a),cy=y-r*(float)Math.cos(a);
-                    int entry=item(i),id=entry&65535,count=(entry>>16)&255;
-                    circle(c,cx,cy,r*.355f,i==dial.sector&&id>0);
-                    if(id>0){
-                        String name=id<names.length?names[id]:null;
-                        if(name==null||name.isEmpty())name="#"+id;
-                        int split=name.length()>4?(name.length()+1)/2:0;
-                        if(split>0)text(c,name.substring(0,split),cx,cy-r*.146f,r*.146f,r*.535f);
-                        text(c,name.substring(split),cx,cy+(split==0?-.06f:.008f)*r,r*.16f,r*.615f);
-                        text(c,count==255?"∞":"×"+count,cx,cy+r*.17f,r*.133f,r*.45f);
-                    }
-                }
+            if(!open||items[3]!=1||items[0]<1||r<=0)return;
+            final int gold=0xffdfb770,cream=0xfffff1cd;
+            p.setStyle(Paint.Style.FILL);p.setColor(0xd224190f);c.drawCircle(x,y,r,p);
+            for(int i=0;i<8;i++){
+                p.setColor(i==dial.sector&&item(i)!=0?0xd5b87f2f:(i%2==0?0x0dfff5e1:0x10d19c52));
+                c.drawArc(ring,-112.5f+45*i,45,true,p);
+                double a=(i+.5)*Math.PI/4;
+                p.setColor(0xaed4af6c);p.setStrokeWidth(.008f*r);
+                c.drawLine(x,y,x+r*(float)Math.sin(a),y-r*(float)Math.cos(a),p);
             }
-            circle(c,x,y,r*(open?.325f:.355f),open);
-            text(c,open?(dial.page+1)+"/"+pages():"道具",x,y,r*.195f,r*.54f);
+            p.setColor(0xff30251a);c.drawCircle(x,y,r*.265f,p);
+            p.setColor(gold);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.013f*r);
+            c.drawCircle(x,y,r,p);p.setStrokeWidth(.006f*r);c.drawCircle(x,y,r*.975f,p);c.drawCircle(x,y,r*.265f,p);
+            p.setStyle(Paint.Style.FILL);
+            marker.reset();marker.moveTo(x,y-r);marker.lineTo(x-.045f*r,y-r*1.08f);
+            marker.lineTo(x+.045f*r,y-r*1.08f);marker.close();c.drawPath(marker,p);
+            for(int i=0;i<8;i++){
+                int entry=item(i),id=entry&65535,count=entry>>>16&255;
+                if(id<=0)continue;
+                double a=i*Math.PI/4;
+                float cx=x+.687f*r*(float)Math.sin(a),cy=y-.687f*r*(float)Math.cos(a);
+                Bitmap bmp=icons==null?null:icons.get(id);
+                if(bmp!=null){
+                    dst.set(cx-.246f*r,cy-.075f*r,cx-.096f*r,cy+.075f*r);
+                    c.drawBitmap(bmp,null,dst,image);
+                    cx+=.073f*r;
+                }
+                String name=id<names.length?names[id]:null;
+                if(name==null||name.isEmpty())name="#"+id;
+                int split=name.length()>4?(name.length()+1)/2:0;
+                if(split>0)text(c,name.substring(0,split),cx,cy-.094f*r,.079f*r,.30f*r,cream);
+                text(c,name.substring(split),cx,cy+(split>0?0:-.045f*r),.093f*r,.308f*r,cream);
+                text(c,count==255?"∞":"×"+count,cx,cy+(split>0?.098f:.074f)*r,.084f*r,.28f*r,gold);
+            }
+            text(c,(dial.page+1)+" / "+pages(),x,y-.045f*r,.133f*r,.39f*r,cream);
+            text(c,"取消",x,y+.11f*r,.084f*r,.32f*r,gold);
         }
     }
 }

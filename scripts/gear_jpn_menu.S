@@ -158,7 +158,11 @@ jpn_object:
     mov w2, w21
     mov w3, w22
     mov w4, w23
+#ifdef GEAR_LOAD74
+    bl jpn_layout78
+#else
     bl one_object
+#endif
 #ifdef GEAR_MENU_LOCALE
     mov x0, x19
     mov w1, w20

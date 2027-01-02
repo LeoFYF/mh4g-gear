@@ -164,11 +164,12 @@ static void dial_editor(void *rows) {
             int on=s && READ92(s->enabled);
             section_set_text((GearString *)(row+0x30),!s ? menu_label("切换","Toggle","Cambiar") :
                     on ? menu_label("开启","On","Sí") : menu_label("关闭","Off","No"));
-            section_set_text((GearString *)(row+0x60),menu_label("狩猎时按住攻击键或 R 滑动，道具转一圈翻页。即时生效。",
-                "Slide from attack or R in hunts. Turn the item wheel once to change pages.",
-                "Desliza desde ataque o R. Gira la rueda para cambiar de página."));
+            section_set_text((GearString *)(row+0x60),menu_label("狩猎时滑动四向键。点道具栏，划过盘顶翻页，回中心取消。",
+                "Slide from attack or R in hunts. Tap the item bar and cross the top to change pages.",
+                "Desliza desde ataque o R. Cruza la parte superior para cambiar de página."));
         }
     }
+    append_activity(rows,"touch.dial.keys",menu_label("罗盘改键与位置","Dial bindings and positions","Botones y posición de las ruedas"),"editTouchDials",1,0);
 }
 #endif
 static void pad_editor(void *rows) {

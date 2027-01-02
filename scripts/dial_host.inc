@@ -19,6 +19,10 @@ static void dial92_frame(void *input,int editing) {
  }
  SET92(s->active,1);
  unsigned *pad=(unsigned*)input;
+ // Match UiInput and the pinned 1.0.2.5 stock merge at 0x534ab8.
+ // The two extended triggers follow both sticks, outside buttons.
+ u8 *triggers=(u8*)input+12;
+ const int busy=(*pad&0xffffu)||triggers[0]||triggers[1];
  int held=READ92(s->held),edge=__atomic_exchange_n(&s->pending,0,__ATOMIC_ACQ_REL);
  if(edge){s->pulse=edge;s->pulseEnd=now+44000000;}
  if(held)s->pulse=held;
@@ -27,13 +31,13 @@ static void dial92_frame(void *input,int editing) {
  int ack=READ92(s->ack);
  if(ack && ack!=s->consumed){
     s->consumed=ack;
-    if(!mask && !(*pad&0xffff) && READ92(s->selected)==READ92(s->request)){
+    if(!mask && !busy && READ92(s->selected)==READ92(s->request)){
       s->fireEnd=now+54000000;
       s->secondAt=0;
       s->secondUntil=READ92(s->drawn)==1?now+2500000000ull:0;
     }
  }
- if(mask||(*pad&0xffff)||READ92(s->selected)!=READ92(s->request))s->secondUntil=s->fireEnd=0;
+ if(mask||busy||READ92(s->selected)!=READ92(s->request))s->secondUntil=s->fireEnd=0;
  if(s->secondUntil>now){
    if(READ92(s->drawn)!=0)s->secondAt=0;
    // Match the stock item's buffer. The sheathed flag changes at the
@@ -45,7 +49,9 @@ static void dial92_frame(void *input,int editing) {
       s->fireEnd=now+68000000;s->secondUntil=0;
    }
  }
- *pad |= mask | (now<s->fireEnd?2048:0);
+ *pad |= (mask&0xffffu) | (now<s->fireEnd?2048u:0u);
+ if(mask&0x10000u)triggers[0]=1;
+ if(mask&0x20000u)triggers[1]=1;
 }
 // Filter the host's layout selector, common to paint and hit testing. Leave
 // the stick, camera, ZL/ZR, L, ranged aim, menus, HUD and editor alone.
@@ -54,6 +60,8 @@ __attribute__((naked)) void dial92_controls(void){
          "ldr w10,[x9,#8]\ncbz w10,1f\ncmp w0,#2\nb.ls 2f\ncmp w0,#9\nb.eq 2f\n"
          "sub w10,w0,#11\ncmp w10,#2\nb.ls 2f\n"
          "sub w10,w0,#16\ncmp w10,#5\nb.hi 3f\ncmp w0,#18\nb.ne 2f\n"
-         "3: sub w10,w0,#48\ncmp w10,#3\nb.ls 2f\ncmp w0,#53\nb.eq 2f\n"
+         // C_ITEML / C_ITEMR, not the ranged ammo controls (22, 23).
+         "3: sub w10,w0,#27\ncmp w10,#1\nb.ls 2f\n"
+         "sub w10,w0,#48\ncmp w10,#3\nb.ls 2f\ncmp w0,#53\nb.eq 2f\n"
          "1: stp x29,x30,[sp,#-32]!\nb dial92_host_controls\n2: mov w0,wzr\nret\n");
 }
