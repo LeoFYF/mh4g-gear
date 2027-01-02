@@ -5,9 +5,12 @@ static Dial92 pool{};
 extern "C" JNIEXPORT Dial92 *gear_dial92_ref(){return &pool;}
 #define BRIDGE92(ret,n) extern "C" JNIEXPORT ret JNICALL Java_com_mh4u_port_TouchDials_##n
 BRIDGE92(void,mode)(JNIEnv*,jclass,jboolean enabled,jboolean ready){
- SET92(pool.ready,0);SET92(pool.held,0);SET92(pool.pending,0);
+ SET92(pool.ready,0);SET92(pool.tickPending,0);SET92(pool.held,0);SET92(pool.pending,0);
  SET92(pool.request,0); SET92(pool.serial,0);
  SET92(pool.enabled,int(enabled)); SET92(pool.ready,int(ready));
+}
+BRIDGE92(void,tick)(JNIEnv*,jclass){
+ if(READ92(pool.ready)&&READ92(pool.active)) SET92(pool.tickPending,1);
 }
 BRIDGE92(void,press)(JNIEnv*,jclass,jint mask){
  if (!READ92(pool.ready)||!READ92(pool.active)) mask=0;

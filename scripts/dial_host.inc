@@ -1,9 +1,22 @@
 #include "radial92.h"
 extern u64 gear_steady_now(void);
 extern _Bool scene_settings_open(void),stock_touch_editing(void);
-extern u8 stock_touch_visible;
+extern u8 stock_touch_visible,stock_touch_stick_on,stock_stick_sprint,stock_touch_menu;
+extern void stock_haptic_tap(void);
 static void dial92_frame(void *input,int editing) {
  Dial92 *s=dial92(); if(!s)return;
+ // Use the stick's own hysteresis (1.60 on / 1.45 off). A release,
+ // an unrelated R press or the item-use movement gate is not a rim crossing.
+ int tick=__atomic_exchange_n(&s->tickPending,0,__ATOMIC_ACQ_REL);
+ // A touch dispatch can recompute the run flag between two frames.
+ // Compare the actual run output to the last delivered state.
+ const int tracking=stock_touch_stick_on && !stock_touch_menu && !editing && stock_touch_visible;
+ const int sprint=tracking && stock_stick_sprint;
+ const int changed=sprint!=s->sprint;
+ s->sprint=sprint;
+ if(changed && tracking && !stock_touch_editing() && !scene_settings_open()){
+   stock_haptic_tap();tick=0;
+ }
  const u64 now=gear_steady_now();
  const u64 last=READ92(s->heartbeat);
  const int scene=READ92(s->scene);
@@ -13,6 +26,7 @@ static void dial92_frame(void *input,int editing) {
    if(READ92(s->active)){
     SET92(s->active,0);SET92(s->held,0);SET92(s->pending,0);
     SET92(s->serial,0);s->secondUntil=s->fireEnd=s->pulseEnd=0;
+    s->neutralUntil=s->useAt=0;
     s->consumed=READ92(s->ack);
    }
    return;
@@ -23,14 +37,19 @@ static void dial92_frame(void *input,int editing) {
  if(prior && now>prior+175000000ull){
    SET92(s->held,0);SET92(s->pending,0);SET92(s->serial,0);
    s->consumed=READ92(s->ack);s->secondUntil=s->fireEnd=s->pulseEnd=0;
+   s->neutralUntil=s->useAt=0;
  }
+ if(tick && prior && now<=prior+175000000ull)stock_haptic_tap();
  SET92(s->inputFrame,now);
  SET92(s->active,1);
  unsigned *pad=(unsigned*)input;
  // Match UiInput and the pinned 1.0.2.5 stock merge at 0x534ab8.
  // The two extended triggers follow both sticks, outside buttons.
  u8 *triggers=(u8*)input+12;
- const int busy=(*pad&0xffffu)||triggers[0]||triggers[1];
+ // Circle pad x/y occupy bytes 4..7. The native stick also holds
+ // R beyond its sprint rim. Preserve other buttons and the camera.
+ const int moving=pad[1]!=0;
+ const int busy=(*pad & (moving?0xfeffu:0xffffu))||triggers[0]||triggers[1];
  int held=READ92(s->held),edge=__atomic_exchange_n(&s->pending,0,__ATOMIC_ACQ_REL);
  if(edge){s->pulse=edge;s->pulseEnd=now+44000000;}
  if(held)s->pulse=held;
@@ -40,13 +59,24 @@ static void dial92_frame(void *input,int editing) {
  if(ack && ack!=s->consumed){
     s->consumed=ack;
     if(!mask && !busy && READ92(s->selected)==READ92(s->request)){
-      s->fireEnd=now+54000000;
+      s->fireEnd=0;
+      s->useAt=moving ? now+100000000ull : now;
+      s->neutralUntil=moving ? now+265000000ull : 0;
       s->secondAt=0;
       s->secondUntil=READ92(s->drawn)==1?now+2500000000ull:0;
     }
  }
- if(mask||busy||READ92(s->selected)!=READ92(s->request))s->secondUntil=s->fireEnd=0;
- if(s->secondUntil>now){
+ if(mask||busy||READ92(s->selected)!=READ92(s->request)){
+   s->secondUntil=s->fireEnd=s->useAt=s->neutralUntil=0;
+ }
+ if(s->useAt && now>=s->useAt){
+   s->useAt=0;s->fireEnd=now+75000000ull;
+ }
+ if(now<s->neutralUntil || s->secondUntil>now || now<s->fireEnd){
+   if(moving)*pad &= ~256u;
+   pad[1]=0;
+ }
+ if(!s->useAt && s->secondUntil>now){
    if(READ92(s->drawn)!=0)s->secondAt=0;
    // Match the stock item's buffer. The sheathed flag changes at the
    // start of putting the weapon away. Wait for the next hunter action.
@@ -54,7 +84,7 @@ static void dial92_frame(void *input,int editing) {
       s->awayAction=READ92(s->action);
       s->secondAt=now+60000000;
    }else if(now>=s->secondAt && READ92(s->action)!=s->awayAction){
-      s->fireEnd=now+68000000;s->secondUntil=0;
+      s->fireEnd=now+75000000;s->neutralUntil=now+150000000;s->secondUntil=0;
    }
  }
  *pad |= (mask&0xffffu) | (now<s->fireEnd?2048u:0u);

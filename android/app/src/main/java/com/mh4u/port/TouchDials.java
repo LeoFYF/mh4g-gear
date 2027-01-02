@@ -14,6 +14,7 @@ import org.libsdl.app.SDLActivity;
 public final class TouchDials extends FrameLayout implements Runnable {
     private static native void mode(boolean enabled,boolean running);
     private static native void press(int mask);
+    private static native void tick();
     private static native void pick(int packed,int serial);
     private static native int sample(int[] dest);
     private static TouchDials current;
@@ -32,7 +33,7 @@ public final class TouchDials extends FrameLayout implements Runnable {
                 if(root==null)return;
                 current=new TouchDials(a);
                 root.setMotionEventSplittingEnabled(true);
-                root.addView(current,new FrameLayout.LayoutParams(-1,-1));
+                root.addView(current,new FrameLayout.LayoutParams(-1,-1,Gravity.RIGHT|Gravity.TOP));
             }
             current.resume();
         } catch(LinkageError|RuntimeException err){android.util.Log.w("TouchDials","not available",err);}
@@ -63,7 +64,10 @@ public final class TouchDials extends FrameLayout implements Runnable {
     }
     private TouchDials(Context c){
         super(c);setWillNotDraw(false);setMotionEventSplittingEnabled(true);
-        pad=new GesturePad(c,m->{attackMask=m;press(m);});
+        pad=new GesturePad(c,new GesturePad.Sink(){
+            public void button(int m){attackMask=m;press(m);}
+            public void tick(){TouchDials.tick();}
+        });
         wheel=new Wheel(c);
         addView(pad,new FrameLayout.LayoutParams(-1,-1));
         addView(wheel,new FrameLayout.LayoutParams(-1,-1));
@@ -88,7 +92,7 @@ public final class TouchDials extends FrameLayout implements Runnable {
             @Override protected void onDraw(Canvas canvas){
                 if(!active)return;
                 int[] origin=new int[2],frame=new int[2];
-                TouchDials.this.getLocationOnScreen(origin);
+                pad.getLocationOnScreen(origin);
                 getLocationOnScreen(frame);
                 canvas.save();canvas.translate(origin[0]-frame[0],origin[1]-frame[1]);
                 if(!wheel.open)pad.draw(canvas);
@@ -108,6 +112,22 @@ public final class TouchDials extends FrameLayout implements Runnable {
             mode(enabled,false);
             focused=false;
         }
+    }
+    // Android gives a second finger to an existing target before asking it
+    // to hit-test again. Keep the default left half outside our actual bounds.
+    // Children stay in screen coordinates, including during cross-screen drags.
+    private int inset;
+    @Override protected void onMeasure(int wSpec,int hSpec) {
+        super.onMeasure(wSpec,hSpec);
+        int w=getMeasuredWidth(),h=getMeasuredHeight();
+        inset=Math.min(w/2,pad.firstPadPixel(w,h));
+        if(wheel.items[3]==1 && wheel.r>0 && wheel.getWidth()==w)
+            inset=Math.max(0,Math.min(inset,(int)Math.min(wheel.bar.left,wheel.x-wheel.r*1.17f)));
+        setMeasuredDimension(w-inset,h);
+    }
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+        pad.layout(-inset,0,r-l,b-t);
+        wheel.layout(-inset,0,r-l,b-t);
     }
     @Override protected void dispatchDraw(Canvas c){} // only the attached panel paints
     @Override public boolean dispatchTouchEvent(MotionEvent e){
@@ -194,7 +214,7 @@ public final class TouchDials extends FrameLayout implements Runnable {
                 }
             }catch(Exception unavailable){android.util.Log.w("TouchDials","item names unavailable");}
         }
-        int pages(){return Math.max(1,(items[0]+7)/8);}
+        int pages(){return Math.max(1,(items[0]+6)/7);}
         void receive(int[] list){
             if(Arrays.equals(items,list))return;
             if(open){
@@ -202,7 +222,10 @@ public final class TouchDials extends FrameLayout implements Runnable {
                 for(int i=4;i<58&&!changed;i++)changed=list[i]!=items[i];
                 if(changed)reset();
             }
+            boolean reposition=items[3]!=list[3];
+            for(int i=50;i<58;i++)reposition|=items[i]!=list[i];
             System.arraycopy(list,0,items,0,58);
+            if(reposition)requestLayout();
             if(items[0]>0)load();
             if(dial.page>=pages())dial.page=0;
             place(getWidth(),getHeight());invalidate();
@@ -229,15 +252,18 @@ public final class TouchDials extends FrameLayout implements Runnable {
             y=Math.max(r*1.1f,Math.min(h-r*1.08f,by-r*.72f));
             ring.set(x-r,y-r,x+r,y+r);
         }
-        int item(int at){return at>=0&&at<8&&dial.page*8+at<items[0]?items[4+dial.page*8+at]:0;}
+        int item(int at){
+            int slot=dial.page*7+at-1;
+            return at>0 && at<8 && slot<items[0] ? items[4+slot] : 0;
+        }
         void track(float px,float py){
             if(fromBar&&!dragging&&Math.hypot(px-downX,py-downY)<r*.10)return;
             dragging=true;
             double dx=px-x,dy=py-y,d=Math.hypot(dx,dy)/r;
-            if(d<.265||d>1.17){dial.cancel();return;}
-            int before=dial.turns;
+            if(d<.24){dial.cancel();return;}
+            int before=dial.turns,old=dial.sector;
             dial.move(Math.atan2(dx,-dy),pages());
-            if(dial.turns!=before)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if(dial.turns!=before || (old!=dial.sector && item(dial.sector)>0))tick();
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             int a=e.getActionMasked(),at=e.getActionIndex();
@@ -252,9 +278,11 @@ public final class TouchDials extends FrameLayout implements Runnable {
                         consume=bar.contains(downX,downY);return consume;
                     }
                     if(items[0]<1||attackMask!=0){consume=true;return true;}
-                }else if(Math.hypot(downX-x,downY-y)>r*1.17){
+                }else if(Math.hypot(downX-x,downY-y)>r*1.35){
+                    if(downX<getWidth()/2f)return false;
                     reset();return true;
                 }
+                if(fromBar)tick();
                 open=true;finger=e.getPointerId(0);dial.cancel();dragging=false;
                 if(!fromBar)track(downX,downY);
                 invalidate();return true;
@@ -264,7 +292,10 @@ public final class TouchDials extends FrameLayout implements Runnable {
             int i=e.findPointerIndex(finger);
             if(i<0){reset();return true;}
             for(int n=0;n<e.getHistorySize();n++)track(e.getHistoricalX(i,n),e.getHistoricalY(i,n));
-            track(e.getX(i),e.getY(i));
+            // Do not re-aim an already highlighted item on a noisy lift.
+            boolean lift=(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP)&&e.getPointerId(at)==finger;
+            if(!lift || !dragging || Math.hypot(e.getX(i)-x,e.getY(i)-y)<r*.24)
+                track(e.getX(i),e.getY(i));
             if((a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP)&&e.getPointerId(at)==finger){
                 finger=-1;
                 if(fromBar&&!dragging){fromBar=false;return true;}

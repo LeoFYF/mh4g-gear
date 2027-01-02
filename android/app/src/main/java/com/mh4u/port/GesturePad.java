@@ -14,6 +14,7 @@ public final class GesturePad extends View {
     public interface Sink {
         /** Complete state of these two pads only. Other input sources are merged by the host. */
         void button(int mask);
+        default void tick() {}
     }
 
     private static final int A=1,B=2,R=256,L=512,X=1024,Y=2048,ZL=65536,ZR=131072;
@@ -55,7 +56,7 @@ public final class GesturePad extends View {
             if(view!=null && view.getContext().getApplicationContext()==c.getApplicationContext()){
                 view.release();
                 view.profile.load(c);
-                view.layoutPads(view.getWidth(),view.getHeight());
+                view.layoutPads(view.getWidth(),view.getHeight());view.requestLayout();
                 view.invalidate();
             }
         }
@@ -87,7 +88,10 @@ public final class GesturePad extends View {
             return sector<0 ? (index==1?R:0) : map[sector];
         }
         void clear() { id=sector=-1; }
+        boolean charging() { return sector>=0 && (mask() & (X|A))!=0; }
         void move(float px,float py) {
+            // A committed charge belongs to this pointer until UP or CANCEL.
+            if(charging())return;
             float dx=px-x,dy=py-y, rr=r*r, d=dx*dx+dy*dy;
             if(d<.11f*rr) {
                 sector=-1;
@@ -130,6 +134,11 @@ public final class GesturePad extends View {
     }
     private static float clamp(float v,float max,float edge){
         return Math.max(edge,Math.min(max-edge,v));
+    }
+    int firstPadPixel(int w,int h) {
+        float unit=Math.min(w/1280f,h/720f);
+        float first=Math.min(profile.px[0],profile.px[1])*w;
+        return Math.max(0,(int)(first-75*unit));
     }
     private void layoutPads(int w,int h) {
         unit=Math.min(w/1280f,h/720f);
@@ -187,6 +196,7 @@ public final class GesturePad extends View {
             if(a==MotionEvent.ACTION_DOWN) release();
             int n=e.getActionIndex(),id=e.getPointerId(n);
             for(Key k:keys) if(k.down(id,e.getX(n),e.getY(n))) {
+                if(!editing) sink.tick();
                 changed();
                 return true;
             }
@@ -197,12 +207,13 @@ public final class GesturePad extends View {
             boolean dirty=false;
             for(Key k:keys) if(k.id>=0) {
                 int n=e.findPointerIndex(k.id);
-                if(n<0 || !(e.getX(n)>=0 && e.getX(n)<getWidth() && e.getY(n)>=0 && e.getY(n)<getHeight())) {
+                if(n<0 || !k.charging() && !(e.getX(n)>=0 && e.getX(n)<getWidth() && e.getY(n)>=0 && e.getY(n)<getHeight())) {
                     k.clear(); dirty=true;
                 } else {
                     if(editing){reposition(k,e.getX(n),e.getY(n));continue;}
                     int old=k.sector;
                     k.move(e.getX(n),e.getY(n));
+                    if(old!=k.sector && k.sector>=0 && k.mask()!=0) sink.tick();
                     dirty|=old!=k.sector;
                 }
             }
@@ -226,7 +237,7 @@ public final class GesturePad extends View {
         super.onWindowFocusChanged(focused);
         if(!focused) release();
         else if(!editing && keys!=null){
-            profile.load(getContext());layoutPads(getWidth(),getHeight());invalidate();
+            profile.load(getContext());layoutPads(getWidth(),getHeight());requestLayout();invalidate();
         }
     }
     @Override protected void onVisibilityChanged(View v,int visibility) {

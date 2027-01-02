@@ -20,7 +20,7 @@ from pathlib import Path
 from gear_settings_android_zh import COMMON, SCREENS, localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 79
+APK_VERSION_CODE = 80
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -40,7 +40,7 @@ def wire(text):
     pause = ".method protected onPause()V\n    .locals 0\n"
     if text.count(pause) != 1:
         raise ValueError("expected injected GameActivity.onPause")
-    text = text.replace(pause, pause + "    invoke-static {}, Lcom/mh4u/port/TouchDials;->stop()V\n    invoke-static {}, Lcom/mh4u/port/PadBridge;->release()V\n")
+    text = text.replace(pause, pause + "    invoke-static {}, Lcom/mh4u/port/AspectReminder;->stop()V\n    invoke-static {}, Lcom/mh4u/port/TouchDials;->stop()V\n    invoke-static {}, Lcom/mh4u/port/PadBridge;->release()V\n")
     for event, name in (("KeyEvent", "KeyEvent"), ("MotionEvent", "GenericMotionEvent")):
         sig = f"dispatch{name}(Landroid/view/{event};)Z"
         if sig in text:
@@ -301,6 +301,7 @@ def patch_smali(decoded):
         f"    invoke-static {{p0}}, {updates}->resumeGame({ACTIVITY})V\n"
         f"    invoke-static {{p0}}, {GAME_IMPORTS}->showPaths({CONTEXT})V\n"
         f"    invoke-static {{p0}}, {PACKAGE}GearGX;->resumePanel({ACTIVITY})V\n"
+        f"    invoke-static {{p0}}, {PACKAGE}AspectReminder;->start({ACTIVITY})V\n"
         f"    invoke-static {{p0}}, {PACKAGE}TouchDials;->start({ACTIVITY})V"))
     if ".method protected onPause()V" in text:
         raise ValueError("expected GameActivity to inherit onPause")
@@ -598,7 +599,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("TouchDials","GesturePad","DialEditor","NativeItemIcons","TowerPanel", "PadEditor", "PadBridge", "SaveBrowse", "SaveBrowseSearch", "GearPaths", "OriginalQuests", "PathRules", "GearGX", "GearList", "BoxMod", "BoxUi", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
+    keep = ("AspectReminder","TouchDials","GesturePad","DialEditor","NativeItemIcons","TowerPanel", "PadEditor", "PadBridge", "SaveBrowse", "SaveBrowseSearch", "GearPaths", "OriginalQuests", "PathRules", "GearGX", "GearList", "BoxMod", "BoxUi", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
             "GearUpdates", "GearVersion", "CheatVariables", "CodeVariants") + REPORT_CLASSES
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):

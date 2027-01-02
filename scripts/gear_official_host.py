@@ -395,7 +395,11 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         if measure:
             if locate(STATE) != 0xd5b1a0:
                 raise ValueError("unexpected writable state for diagnostics")
-            linker = "gear_dial92 = 0xd5bff0; dial92_host_controls = 0x540518;\n" + gear_load74.LINK + linker
+            # Use the stock 1.0.2.5 click, including the user's Controls/Haptics setting.
+            if (locate(0xc94410)!=0xc97410 or data[0x53922c:0x539230]!=bytes.fromhex("fd7bbaa9")
+                    or data[0x5349d0:0x5349d4]!=bytes.fromhex("28411739")):
+                raise ValueError("Unexpected stock touch/haptic layout")
+            linker = "stock_haptic_tap = 0x53922c; stock_stick_sprint = 0xc975d0; gear_dial92 = 0xd5bff0; dial92_host_controls = 0x540518;\n" + gear_load74.LINK + linker
             sources = (*sources, SCRIPTS / "gear_load74.c")
         code, symbols = linked_callbacks(llvm_bin, linker, sources)
     if profile and sources:
