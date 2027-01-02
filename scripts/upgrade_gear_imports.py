@@ -20,7 +20,7 @@ from pathlib import Path
 from gear_settings_android_zh import COMMON, SCREENS, localize
 
 ROOT = Path(__file__).resolve().parents[1]
-APK_VERSION_CODE = 75
+APK_VERSION_CODE = 77
 RELEASE_NOTES = ROOT / "android/app/src/main/assets/gear-release-notes.json"
 SOURCE_SHA256 = "70e037564206362e44884f5448546e2656c5808fd9391fdd13e709e86f6b2cbc"
 PACKAGE = "Lcom/mh4u/port/"
@@ -35,6 +35,36 @@ GAME_IMPORTS = PACKAGE + "GameImports;"
 CENTER = PACKAGE + "ImportCenter;"
 SAVE_PARTS = PACKAGE + "SaveParts;"
 
+
+def wire(text):
+    pause = ".method protected onPause()V\n    .locals 0\n"
+    if text.count(pause) != 1:
+        raise ValueError("expected injected GameActivity.onPause")
+    text = text.replace(pause, pause + "    invoke-static {}, Lcom/mh4u/port/TouchDials;->stop()V\n    invoke-static {}, Lcom/mh4u/port/PadBridge;->release()V\n")
+    for event, name in (("KeyEvent", "KeyEvent"), ("MotionEvent", "GenericMotionEvent")):
+        sig = f"dispatch{name}(Landroid/view/{event};)Z"
+        if sig in text:
+            raise ValueError(f"GameActivity already dispatches {event}")
+        text += f"""
+.method public {sig}
+    .locals 1
+    invoke-static {{p0, p1}}, Lcom/mh4u/port/PadBridge;->dispatch(Landroid/content/Context;Landroid/view/{event};)Z
+    move-result v0
+    if-nez v0, :consumed
+    invoke-super {{p0, p1}}, Lorg/libsdl/app/SDLActivity;->{sig}
+    move-result v0
+    :consumed
+    return v0
+.end method
+"""
+    text += """
+.method public static toggleTouchDials()V
+    .locals 0
+    invoke-static {}, Lcom/mh4u/port/TouchDials;->toggle()V
+    return-void
+.end method
+"""
+    return text
 
 def once(text, old, new):
     if text.count(old) != 1:
@@ -264,7 +294,8 @@ def patch_smali(decoded):
         f"    invoke-static {{p0}}, {power_log}->start({ACTIVITY})V\n"
         f"    invoke-static {{p0}}, {updates}->resumeGame({ACTIVITY})V\n"
         f"    invoke-static {{p0}}, {GAME_IMPORTS}->showPaths({CONTEXT})V\n"
-        f"    invoke-static {{p0}}, {PACKAGE}GearGX;->resumePanel({ACTIVITY})V"))
+        f"    invoke-static {{p0}}, {PACKAGE}GearGX;->resumePanel({ACTIVITY})V\n"
+        f"    invoke-static {{p0}}, {PACKAGE}TouchDials;->start({ACTIVITY})V"))
     if ".method protected onPause()V" in text:
         raise ValueError("expected GameActivity to inherit onPause")
     text += f"""
@@ -320,6 +351,18 @@ def patch_smali(decoded):
     if-nez v0, :handled
     invoke-super {{p0,p1,p2,p3}}, {sdl_activity}->onActivityResult(II{INTENT})V
     :handled
+    return-void
+.end method
+
+.method public static showPadEditor()V
+    .locals 0
+    invoke-static {{}}, {PACKAGE}PadEditor;->show()V
+    return-void
+.end method
+
+.method public static showOriginalQuests()V
+    .locals 0
+    invoke-static {{}}, {PACKAGE}GearPaths;->showOriginalQuests()V
     return-void
 .end method
 
@@ -408,6 +451,7 @@ def patch_smali(decoded):
                 f"    invoke-static {{p0}}, {CENTER}->configureTextures({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {PACKAGE}GearHud;->configure({CONTEXT})V\n"
                 f"    invoke-static {{p0}}, {PACKAGE}ExtraImportActivity;->applyPending({CONTEXT})V")
+    text = wire(text)
     write(name, text)
 
     name = "Notices"
@@ -548,7 +592,7 @@ def compile_extension(work, java, javac, android_jar, d8):
     subprocess.run([javac, "-encoding", "UTF-8", "--release", "8", "-classpath", android_jar,
                     "-d", classes, "@" + str(args)], check=True)
     input_jar = work / "extension.jar"
-    keep = ("GearPaths", "PathRules", "GearGX", "GearList", "BoxMod", "BoxUi", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
+    keep = ("TouchDials","GesturePad","TowerPanel", "PadEditor", "PadBridge", "SaveBrowse", "SaveBrowseSearch", "GearPaths", "OriginalQuests", "PathRules", "GearGX", "GearList", "BoxMod", "BoxUi", "GameImports", "FolderBrowser", "ImportCenter", "SaveParts", "TexturePackCheck", "GearHud", "GearPowerLog",
             "GearUpdates", "GearVersion", "CheatVariables", "CodeVariants") + REPORT_CLASSES
     with zipfile.ZipFile(input_jar, "w") as jar:
         for file in (classes / "com/mh4u/port").glob("*.class"):
@@ -570,7 +614,7 @@ def compile_wardrobe(work, llvm):
                     "-O1", "-fvisibility=hidden", "-static-libstdc++", "-Wl,--strip-all",
                     "-Wl,-z,max-page-size=16384,-soname,libwardrobe.so,--exclude-libs,ALL",
                     "-I"+str(ROOT/"mh4n/port/src"), "-I"+str(n/"third_party/fmt/include"),
-                    "-ffile-prefix-map="+str(ROOT)+"=.", "-I"+str(n/"include"), ROOT/"box/bridge.cpp",
+                    "-ffile-prefix-map="+str(ROOT)+"=.", "-I"+str(n/"include"), ROOT/"box/bridge.cpp", ROOT/"scripts/radial92.cpp",
                     n/"src/services/cfg/sha256.cpp", "-ldl", "-llog", "-o", lib], check=True)
     return lib.read_bytes()
 
@@ -642,6 +686,11 @@ def main():
             output.writestr("assets/wardrobe.menu", (ROOT / "box" / "wardrobe.menu").read_bytes().replace(b"\r\n", b"\n"),
                             compress_type=zipfile.ZIP_DEFLATED)
             output.writestr("assets/" + RELEASE_NOTES.name, notes, compress_type=zipfile.ZIP_DEFLATED)
+            output.writestr("assets/dial-items.tsv", (RELEASE_NOTES.parent / "dial-items.tsv").read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+            quests = (RELEASE_NOTES.parent / "original-quests.zip").read_bytes()
+            if hashlib.sha256(quests).hexdigest() != "67032f32591931ffb3a9c83c662bcef6ebcedc5c13dc37614c839db972578d36":
+                raise ValueError("unexpected original quest archive")
+            output.writestr("assets/original-quests.zip", quests, compress_type=zipfile.ZIP_STORED)
 
 
 if __name__ == "__main__":

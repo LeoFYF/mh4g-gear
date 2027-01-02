@@ -99,6 +99,9 @@ static void save_directories(void *r) {
     directory_row(r, "save.extra", menu_label("副存档","Extra save","Datos adicionales"),
                   "MH4G_EXTRA_SAVE_DISPLAY","showExtraSavePath");
     append_activity(r, "save.export", menu_label("导出存档","Export save","Exportar partida"),"showSaveExport",1,"export");
+    heading(r,"save.dlc.head",menu_label("DLC 配信","DLC","DLC"));
+    append_activity(r,"save.quests",menu_label("原版配信任务","Original event quests","Misiones de evento originales"),
+                    "showOriginalQuests",1,0);
 }
 static void reset_texture(void) {
     section_hd_reset();
@@ -148,6 +151,42 @@ ENTRY(gear_pad_reset) { r->call=no_rows; ADD("controls/pad",81); }
 /* The pinned host constructs a 0x170-byte Row. A help string is at +0x60,
  * enabled at +0x78, toggle at +0x80. Check size and ids before touching it. */
 typedef struct { u8 *first, *end, *capacity; } RowList;
+#ifdef GEAR_LOAD74
+#include "radial92.h"
+static void dial_editor(void *rows) {
+    RowList *list = rows;
+    const char *id = "touch.dial92";
+    append_activity(rows,id,menu_label("双键罗盘（测试）","Twin dials (test)","Doble rueda (prueba)"),"toggleTouchDials",1,0);
+    if (list->first && list->end-list->first >= 0x170) {
+        u8 *row = list->end-0x170;
+        if (same_text(row_string((GearString *)row), id)) {
+            Dial92 *s=dial92();
+            int on=s && READ92(s->enabled);
+            section_set_text((GearString *)(row+0x30),!s ? menu_label("切换","Toggle","Cambiar") :
+                    on ? menu_label("开启","On","Sí") : menu_label("关闭","Off","No"));
+            section_set_text((GearString *)(row+0x60),menu_label("狩猎时按住攻击键或 R 滑动，道具转一圈翻页。即时生效。",
+                "Slide from attack or R in hunts. Turn the item wheel once to change pages.",
+                "Desliza desde ataque o R. Gira la rueda para cambiar de página."));
+        }
+    }
+}
+#endif
+static void pad_editor(void *rows) {
+    RowList *list = rows;
+    const char *id = "pad.editor";
+    append_activity(rows, id, menu_label("手柄映射与摇杆", "Controller mapping and sticks",
+                                         "Botones y palancas del mando"), "showPadEditor", 1, 0);
+    if (list->first && list->end-list->first >= 0x170) {
+        u8 *row = list->end-0x170;
+        if (same_text(row_string((GearString *)row), id)) {
+            section_set_text((GearString *)(row+0x30), menu_label("设置", "Set up", "Configurar"));
+            section_set_text((GearString *)(row+0x60),
+                menu_label("调整手柄按键映射和摇杆设置。", "Configure controller buttons and sticks.",
+                           "Configura los botones y las palancas del mando."));
+        }
+    }
+    heading(rows, "touch.head", menu_label("触屏操作", "Touch controls", "Controles táctiles"));
+}
 // Host MENU_PAGE owns navigation, back stack, focus, and grouping. No link
 // copied from the removed pages: their callbacks know the old draft layout.
 #define EXT_PAGE(fn, path, title, order) \
@@ -227,6 +266,10 @@ ENTRY(gear_gather_extra) {
 }
 ENTRY(gear_no_reset) {
     /* Reuse an empty-reset registration for actions without a draft. */
+    r->call=pad_editor; ADD(mh4g_controls_page,5);
+#ifdef GEAR_LOAD74
+    r->call=dial_editor; ADD(mh4g_controls_page,15);
+#endif
     r->call=mods_first; ADD(mods,10);
     r->call=mods_rest; ADD(mods,13);
     r->call=external_list; ADD("mods/external",10);

@@ -72,6 +72,12 @@ section_add_choice = 0x5b8dd4;
 """
 
 def install(data, symbols, patch_branch):
+    # gear_no_reset also registers the always-visible pad editor. Both the
+    # reset and visibility functors must be empty at that registration site.
+    if (struct.unpack_from("<I", data, 0x60716c)[0] != 0xf9002bff or
+            struct.unpack_from("<I", data, 0x607188)[0] != 0xf90013ff):
+        raise ValueError("unexpected menu reset or visibility callback")
+
     # Keep the existing touch control and native gamepad dispatch. All four
     # sites are verified against the pinned 1.0.2.5 Android host.
     for site, word, name, link in (

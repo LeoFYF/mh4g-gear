@@ -410,6 +410,7 @@ public class GameActivity extends SDLActivity {
     }
 
     /** Settings -> Cheats -> Import cheats (app_native/content.cpp): ImportActivity, over the game. */
+    public static void showPadEditor() { PadEditor.show(); }
     public static void showMainSavePath() { GearPaths.pick(0); }
     public static void showExtraSavePath() { GearPaths.pick(1); }
     public static void showTextureFolder() { GearPaths.pick(2); }

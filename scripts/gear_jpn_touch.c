@@ -100,6 +100,9 @@ static int data_pointer(u32 p) {
 
 #include "gear_jpn_buttons.inc"
 #include "gear_jpn_scene72.inc"
+#ifdef GEAR_LOAD74
+#include "dial_game.inc"
+#endif
 
 __attribute__((section(".text.gear_hud")))
 void jpn_lock_input(void *ctx, u32 pad, u32 buttons) {
@@ -506,6 +509,7 @@ LOCALE_CODE void jpn_frame_state(void *ctx) {
     jpn_touch_data.navigation_drawn = 0;
     gear_unlock_mutex(&game_state_mutex);
 #ifdef GEAR_LOAD74
+    publish92(ctx,drawn);
     extern void load74_scene(int, int, int, int, int, int, int, int);
     const u32 finish = scene == 0x00e45074 ? read32(m, area + 0x48) : 0;
     load74_scene(place, loading, !!hunter, !menu, panel, mode,

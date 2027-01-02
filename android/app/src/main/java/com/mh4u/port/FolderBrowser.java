@@ -93,9 +93,27 @@ final class FolderBrowser {
         return open(a, at, title, mark, hint, use, system, writable, preferred, false);
     }
 
-    /** The path chooser keeps the current app-private folder reachable. It never performs write probes. */
-    static Dialog openRead(Activity a, File at, String title, String instruction, Use use) {
-        return open(a, at, title, dir -> false, (dir, ok) -> instruction, use, null, false, null, true);
+    /** Let the user's file manager open the live directory without changing the path setting. */
+    static void viewDirectory(Activity a, File current) {
+        try {
+            File dir = PathRules.directory(current, false);
+            for (File volume : roots(a, false)) {
+                File base = volume.getCanonicalFile();
+                if (!dir.toPath().startsWith(base.toPath())) continue;
+                String id = volume.equals(Environment.getExternalStorageDirectory()) ? "primary" : volume.getName();
+                Uri uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
+                        id + ":" + base.toPath().relativize(dir.toPath()));
+                android.content.Intent view = new android.content.Intent(android.content.Intent.ACTION_VIEW)
+                        .setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+                        .putExtra(DocumentsContract.EXTRA_INITIAL_URI, uri);
+                a.startActivity(android.content.Intent.createChooser(view, "打开目录"));
+                return;
+            }
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // Missing volumes, private locations and blocked viewers fall back to a visible path.
+        }
+        TowerPanel.show(a, "打开目录", current.getAbsolutePath(), "无法请求外部访问此目录。请检查存储位置和权限。",
+                null, null, "返回", null);
     }
 
     static Dialog openFileAt(Activity a, File at, String title, String formats, FileFilter preferred, Use use) {

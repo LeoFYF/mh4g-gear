@@ -20,6 +20,9 @@ extern void stock_free(void *);
 extern unsigned long mh4g_dynamic_bridge(void *, u32, u32, u32);
 extern Mh4gPatchState *mh4g_dynamic_state_addr(void);
 
+#ifdef GEAR_LOAD74
+#include "radial92.h"
+#endif
 extern void *box_open(const char*,int);
 extern void *box_sym(void*,const char*);
 extern void box_interpret(void*,u32);
@@ -93,6 +96,10 @@ int mh4g_dynamic_init(const Host *original, CodeInfo *info, CodeInit init) {
         s->dirty_first = ~0u;
         if(s->bitmap && info->text_crc32==0xabc3b6dbu){
             void *h=box_open("libwardrobe.so",6); // RTLD_NOW | RTLD_NOLOAD
+#ifdef GEAR_LOAD74
+            Dial92 *(*ref92)(void)=h?(Dial92 *(*)(void))box_sym(h,"gear_dial92_ref"):0;
+            if(ref92) SET92(gear_dial92,ref92());
+#endif
             Bind bind=h?(Bind)box_sym(h,"gear_bind_box"):0;
             if(bind)*box_slot()=bind(info,s,box_interpret);
             if(*box_slot()){

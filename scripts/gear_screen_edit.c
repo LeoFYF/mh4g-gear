@@ -172,8 +172,14 @@ static void draw_grid_marks(Rect top,u64 bits){
     }
 }
 
+#ifdef GEAR_LOAD74
+#include "dial_host.inc"
+#endif
 void mh4g_touch_frame(int w, int h, const UiScreens *screens, _Bool controller, void *input) {
     stock_touch_frame(w, h, screens, controller, input);
+#ifdef GEAR_LOAD74
+    dial92_frame(input,mh4g_screen_state.editing);
+#endif
     Editor *s = &mh4g_screen_state;
     if (!s->editing && screens) draw_grid_marks(screens->top,gear_grid_marks());
     if (!s->editing || s->mode == 3) return;

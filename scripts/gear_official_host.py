@@ -232,6 +232,8 @@ def official_linker_script(with_locale=False, locate=identity) -> str:
         symbols += "    stock_find = 0xa21618; stock_map = 0xa28ffc;\n"
     else:
         symbols += "    stock_find = 0; stock_map = 0;\n"
+    if locate is gear_vertex_cache_host.address:
+        symbols += "gear_top_aspect = 0xc950b4; gear_vertical_fov = 0xc950d0; gear_fov_atanf = 0xc4dcf0; gear_fov_tanf = 0xc4dd00;\n"
     symbols += gear_sections.LINK
     return symbols + relocated.replace(
         "    /DISCARD/", f"    . = {CODE+0x2000:#x};\n"
@@ -393,7 +395,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         if measure:
             if locate(STATE) != 0xd5b1a0:
                 raise ValueError("unexpected writable state for diagnostics")
-            linker = gear_load74.LINK + linker
+            linker = "gear_dial92 = 0xd5bff0; dial92_host_controls = 0x540518;\n" + gear_load74.LINK + linker
             sources = (*sources, SCRIPTS / "gear_load74.c")
         code, symbols = linked_callbacks(llvm_bin, linker, sources)
     if profile and sources:
@@ -426,6 +428,7 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
                     gear_sections.install(data, symbols, _patch_branch)
                 if measure:
                     gear_load74.install(data, symbols, _patch_branch)
+                    _patch_branch(data, 0x540514, 0xa9be7bfd, symbols["dial92_controls"], False)
                 hook(0x60DB88, 0xD10243FF, symbols["mh4g_texture_rows"])
         hook(0x591D94, 0xB0FFDD69, locate(0x591EB0))  # Skip the redundant Import save row.
         hook(0x5968AC, 0xB0003853, locate(0x59693C))  # Preserve startup credits and manually opened cards.
@@ -508,5 +511,5 @@ def patch_official_host(original: bytes, llvm_bin=None, menu_font=None, *, verte
         # The embedded font can be used even if the device has no stock sans path.
         hook(0x52DB2C, 0x3600017A, locate(0x52DB58))
         _code(data, locate(0x52DB54), "3700011a", "d503201f")
-    _append_executable_segment(data, payload, locate(STATE), 0xe50 if measure else STATE_BYTES)
+    _append_executable_segment(data, payload, locate(STATE), 0xe60 if measure else STATE_BYTES)
     return bytes(data)

@@ -132,9 +132,40 @@ void jpn_after_aids(void *ctx) {
     }
 }
 
-static void jpn_projection(void *ctx, GuestFunction original) {
+static LOCALE_CODE void jpn_projection(void *ctx, GuestFunction original) {
     const u32 matrix = ((u32 *)ctx)[0], camera = ((u32 *)ctx)[1];
     original(ctx);
+#ifdef GEAR_MENU_LOCALE
+    /* Only the verified 1.0.2.5 host exports these settings and libm stubs.
+     * Japan's uMhCamera always renders 400x240, even with wide_render enabled.
+     * Correct the 3D projection rather than scaling input rectangles or HUD. */
+    extern float gear_top_aspect __attribute__((weak));
+    extern float gear_vertical_fov __attribute__((weak));
+    extern float gear_fov_atanf(float) __attribute__((weak));
+    extern float gear_fov_tanf(float) __attribute__((weak));
+    if (gear_one_screen && &gear_top_aspect && &gear_vertical_fov && matrix &&
+        !(matrix & 3) && matrix <= 0xffffffc0u) {
+        float *m = (float *)(memory(ctx) + matrix);
+        if (m[15] == 0.f && m[0] > 0.f && m[5] > 0.f) {
+            const float aspect = gear_top_aspect;
+            if (aspect >= 1.f && aspect <= 4.f && aspect != 400.f / 240.f)
+                m[0] *= (400.f / 240.f) / aspect;
+            /* Match the host slider: multiply the vertical angle, preserving
+             * the off-centre frustum. The disabled/1x cases are exact no-ops. */
+            const float fov = gear_vertical_fov;
+            if (fov >= .5f && fov <= 2.f && fov != 1.f &&
+                gear_fov_atanf && gear_fov_tanf) {
+                const float half = gear_fov_atanf(1.f / m[5]);
+                const float wanted = half * fov;
+                const float limited = wanted < .025f ? .025f : wanted > 1.5f ? 1.5f : wanted;
+                const float k = gear_fov_tanf(half) / gear_fov_tanf(limited);
+                m[0] *= k;
+                m[5] *= k;
+            }
+        }
+    }
+#endif
+    /* Hit numbers must see precisely the same matrix as the hunter. */
     stock_projection(ctx, camera, matrix);
 }
 
