@@ -21,7 +21,12 @@ BRIDGE92(void,pick)(JNIEnv*,jclass,jint item,jint serial){
 }
 BRIDGE92(jint,sample)(JNIEnv*e,jclass,jintArray dest){
  timespec now{};clock_gettime(CLOCK_MONOTONIC,&now);
- SET92(pool.heartbeat,(unsigned long long)now.tv_sec*1000000000ull+now.tv_nsec);
+ const unsigned long long t=(unsigned long long)now.tv_sec*1000000000ull+now.tv_nsec;
+ SET92(pool.heartbeat,t);
+ // A paused F1 menu stops the touch callback without losing window focus.
+ // Drop both the visible overlay and its hit targets on the next UI poll.
+ const auto frame=READ92(pool.inputFrame);
+ if(!frame || t>frame+175000000ull)return 0;
  if (!READ92(pool.active)||!READ92(pool.enabled)||!READ92(pool.ready))return 0;
  if(!dest||e->GetArrayLength(dest)<58)return 0;
  int tmp[58];

@@ -17,6 +17,14 @@ static void dial92_frame(void *input,int editing) {
    }
    return;
  }
+ // The settings loop can suspend touch frames while the Android panel
+ // keeps polling. Do not replay a pending gesture when the hunt resumes.
+ const u64 prior=READ92(s->inputFrame);
+ if(prior && now>prior+175000000ull){
+   SET92(s->held,0);SET92(s->pending,0);SET92(s->serial,0);
+   s->consumed=READ92(s->ack);s->secondUntil=s->fireEnd=s->pulseEnd=0;
+ }
+ SET92(s->inputFrame,now);
  SET92(s->active,1);
  unsigned *pad=(unsigned*)input;
  // Match UiInput and the pinned 1.0.2.5 stock merge at 0x534ab8.

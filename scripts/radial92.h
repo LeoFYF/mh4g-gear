@@ -12,6 +12,7 @@ typedef struct {
  int action,awayAction;
  // Normalized top-screen rect and native pouch HUD bounds in millionths.
  int top[4],bar[4];
+ unsigned long long inputFrame;
 } Dial92;
 #define READ92(x) __atomic_load_n(&(x),__ATOMIC_ACQUIRE)
 #define SET92(x,v) __atomic_store_n(&(x),(v),__ATOMIC_RELEASE)
